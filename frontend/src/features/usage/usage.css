@@ -1,0 +1,68 @@
+/* Usage. Cool neutrals and ink, same as everywhere else — the only colour on
+   this page is a red badge on something that actually failed. */
+
+.usage { max-width: 1040px; padding-bottom: 48px; }
+
+.u-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+.usage h1 { font-size: 22px; font-weight: 600; margin: 0 0 4px; }
+.u-sub { color: var(--text-soft); font-size: 13px; margin: 0; max-width: 64ch; }
+.u-sub2 { color: var(--text-dim); font-size: 12px; display: block; margin-top: 2px; }
+
+.u-controls { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+.u-select { width: auto; min-width: 150px; padding: 7px 10px; font-size: 13px; }
+
+.u-days { display: inline-flex; border: 1px solid var(--border-strong); border-radius: 10px; overflow: hidden; }
+.u-day { padding: 7px 12px; font-size: 13px; background: var(--surface); border: 0;
+         color: var(--text-soft); cursor: pointer; }
+.u-day + .u-day { border-left: 1px solid var(--border); }
+.u-day.on { background: var(--accent); color: #fff; }
+
+.u-error { margin: 14px 0; padding: 10px 12px; border-radius: var(--radius-sm);
+           background: var(--red-soft); border: 1px solid #f3c6c6; color: #a32d2d; font-size: 13px; }
+.u-empty { color: var(--text-dim); font-size: 13px; padding: 22px 0; }
+
+/* Headline numbers. Flat tiles, no borders — they are a summary, not objects
+   to click, and a card border would suggest otherwise. */
+.u-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+           gap: 10px; margin: 20px 0 8px; }
+.u-card { background: var(--accent-soft); border-radius: var(--radius-sm); padding: 12px 14px; }
+.u-card span { display: block; font-size: 12px; color: var(--text-soft); margin-bottom: 3px; }
+.u-card strong { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.u-tabs { display: flex; gap: 4px; margin: 18px 0 2px; border-bottom: 1px solid var(--border); }
+.u-tab { padding: 9px 14px; font-size: 13px; font-weight: 500; background: none;
+         border: 0; border-bottom: 2px solid transparent; color: var(--text-soft); cursor: pointer; }
+.u-tab.on { color: var(--text); border-bottom-color: var(--accent); }
+
+.u-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.u-table th { text-align: left; font-size: 11px; font-weight: 600; text-transform: uppercase;
+              letter-spacing: .04em; color: var(--text-dim); padding: 10px;
+              border-bottom: 1px solid var(--border); }
+.u-table td { padding: 12px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+/* Tabular figures and right alignment, so columns of numbers can be compared
+   by eye without reading each one. */
+.u-table .u-num { text-align: right; font-variant-numeric: tabular-nums; }
+
+.u-id { display: block; font-size: 11px; color: var(--text-dim); margin-top: 2px; }
+.u-gone { color: var(--text-dim); font-style: italic; }
+
+.u-runs { display: inline-flex; align-items: baseline; gap: 8px; font-variant-numeric: tabular-nums; }
+.u-runs em { font-style: normal; font-size: 11px; padding: 1px 7px; border-radius: 999px; }
+.u-failed { background: var(--red-soft); color: var(--red); }
+/* Stopped is grey, not red: it is a choice someone made, not a fault. */
+.u-cancelled { background: var(--accent-soft); color: var(--text-soft); }
+
+.u-fails { margin-top: 30px; }
+.u-fails h2 { font-size: 15px; font-weight: 600; margin: 0 0 3px; }
+.u-fails ul { list-style: none; padding: 0; margin: 12px 0 0; }
+.u-fails li { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
+              padding: 9px 0; border-bottom: 1px solid var(--border); font-size: 13px; }
+.u-err { color: var(--red); font-size: 12px; }
+
+@media (max-width: 720px) {
+  .u-head { flex-direction: column; }
+  .u-table thead { display: none; }
+  .u-table tr { display: block; padding: 10px 0; border-bottom: 1px solid var(--border); }
+  .u-table td { display: block; border: 0; padding: 2px 0; text-align: left; }
+  .u-table .u-num { text-align: left; }
+}

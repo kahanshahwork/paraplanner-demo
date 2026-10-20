@@ -1,0 +1,87 @@
+/* Saved CCM record — read-only view of what the SoA is written from. */
+
+.ccm-stats {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px;
+  margin-bottom: 16px;
+}
+
+.ccm-tabs {
+  display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px;
+}
+.ccm-tab {
+  border: 1px solid var(--border-strong); background: var(--surface);
+  color: var(--text-soft); border-radius: 999px;
+  padding: 7px 14px; font-size: 13px; font-weight: 600;
+  display: inline-flex; align-items: center; gap: 7px;
+}
+.ccm-tab:hover { background: var(--accent-soft); }
+.ccm-tab.active {
+  background: var(--accent); border-color: var(--accent); color: #fff;
+}
+.ccm-tabcount {
+  font-size: 11px; font-weight: 700;
+  background: rgba(0,0,0,.08); border-radius: 999px; padding: 0 6px;
+}
+.ccm-tab.active .ccm-tabcount { background: rgba(255,255,255,.22); }
+
+.ccm-panel { padding: 6px 20px 18px; }
+
+.ccm-param {
+  display: flex; align-items: flex-start; gap: 14px;
+  padding: 13px 0; border-top: 1px solid var(--border);
+}
+.ccm-param:first-child { border-top: none; }
+.ccm-param-main { flex: 1; min-width: 0; }
+.ccm-param-label {
+  font-size: 14px; font-weight: 600;
+  display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap;
+}
+.ccm-canon {
+  font-size: 11px; font-weight: 600; color: var(--accent);
+  background: var(--accent-soft); border-radius: 5px; padding: 1px 7px;
+  font-family: ui-monospace, Consolas, monospace;
+}
+.ccm-derived {
+  font-size: 10.5px; font-weight: 700; text-transform: uppercase;
+  color: var(--purple); background: var(--purple-soft);
+  border-radius: 5px; padding: 1px 6px;
+}
+.ccm-param-sub { font-size: 12px; color: var(--text-dim); margin-top: 3px; }
+.ccm-prov {
+  font-size: 11.5px; color: var(--text-dim); margin-top: 4px;
+  display: flex; gap: 12px; flex-wrap: wrap;
+}
+.ccm-conflict {
+  margin-top: 6px; display: flex; gap: 10px; flex-wrap: wrap; font-size: 12.5px;
+}
+.ccm-conflict span {
+  background: var(--red-soft); color: var(--red);
+  border-radius: 6px; padding: 2px 9px;
+}
+.ccm-conflict span.chosen { background: var(--green-soft); color: var(--green); }
+.ccm-param-value {
+  font-size: 14px; font-weight: 600; text-align: right;
+  min-width: 120px; flex-shrink: 0;
+}
+
+.ccm-list { display: flex; flex-direction: column; }
+.ccm-listitem {
+  padding: 12px 0; border-top: 1px solid var(--border); font-size: 14px;
+}
+.ccm-listitem:first-child { border-top: none; }
+.ccm-narrtype {
+  font-size: 10.5px; font-weight: 800; text-transform: uppercase;
+  letter-spacing: .5px; color: var(--text-dim); margin-bottom: 4px;
+}
+.ccm-narrtext { line-height: 1.55; }
+.ccm-structured {
+  margin-top: 7px; display: flex; gap: 14px; flex-wrap: wrap;
+  font-size: 12.5px; color: var(--text-soft);
+}
+.ccm-structured em { color: var(--text-dim); font-style: normal; font-weight: 600; }
+
+@media (max-width: 720px) {
+  .ccm-stats { grid-template-columns: repeat(2, 1fr); }
+  .ccm-param { flex-wrap: wrap; }
+  .ccm-param-value { text-align: left; min-width: 0; }
+}

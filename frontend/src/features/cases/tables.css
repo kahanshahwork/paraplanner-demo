@@ -1,0 +1,35 @@
+.tbl-note { margin: 0 0 12px; font-size: 13px; line-height: 1.5; }
+.tbl-warn { border: 1px solid var(--warn, #d9a21b); background: var(--warn-soft, #fff7e0); border-radius: 8px;
+  padding: 10px 14px; margin-bottom: 12px; font-size: 13px; line-height: 1.5; }
+.tbl-warn strong { display: block; margin-bottom: 2px; }
+.tbl-card { border: 1px solid var(--border); border-radius: 10px; margin-bottom: 14px; background: var(--surface); }
+.tbl-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; flex-wrap: wrap; }
+.tbl-title { font-weight: 600; font-size: 14px; }
+.tbl-when { font-size: 12px; }
+.tbl-badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+.tbl-badge.warn { background: #fff1cc; color: #7a5200; }
+.tbl-badge.bad { background: #fde2e1; color: #9b1c1c; }
+.tbl-params { padding: 0 14px 10px; font-size: 12.5px; line-height: 1.6; }
+.tbl-params .tbl-chip { display: inline-block; margin: 2px 6px 2px 0; padding: 1px 8px; border-radius: 999px;
+  background: var(--accent-soft); color: var(--text); cursor: pointer; border: 0; font: inherit; }
+.tbl-params .tbl-chip:hover { outline: 1px solid var(--accent); }
+.tbl-body { padding: 0 14px 14px; }
+.tbl-toggle { margin-left: auto; }
+
+.shwrap { display: flex; flex-direction: column; }
+.shtabs { display: flex; gap: 4px; flex-wrap: wrap; margin-bottom: 6px; }
+.shtab { border: 1px solid var(--border); background: var(--surface-2, #f4f4f6); padding: 4px 12px; border-radius: 6px 6px 0 0;
+  cursor: pointer; font-size: 12.5px; color: var(--text-dim); }
+.shtab.on { background: var(--surface); color: var(--accent); font-weight: 600; }
+.shmeta { font-size: 11.5px; margin-bottom: 4px; }
+.shgrid-scroll { overflow: auto; max-height: 520px; border: 1px solid var(--border); }
+.shgrid { border-collapse: collapse; font-size: 12px; }
+.shgrid th, .shgrid td { border: 1px solid var(--border); padding: 3px 8px; white-space: nowrap; text-align: left; vertical-align: top; }
+.shgrid thead th { background: var(--accent-soft); position: sticky; top: 0; z-index: 1; }
+.shgrid tbody th { background: var(--accent-soft); position: sticky; left: 0; font-weight: 500; color: var(--text-dim); }
+.shgrid td.shmerged { background: var(--surface-2, #f7f7f9); }
+.shmore { margin-top: 8px; align-self: flex-start; }
+.shempty { padding: 8px 0; }
+
+.prow-tablelink { border: 0; background: none; color: var(--accent); cursor: pointer; font-size: 12px; padding: 2px 0; margin-right: 12px; }
+.prow-tablelink:hover { text-decoration: underline; }

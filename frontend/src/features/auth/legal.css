@@ -1,0 +1,116 @@
+/* The copyright notice and terms. Plain and readable: these are read once, by
+   people who want to get on with their work, and must still be legible. */
+
+.legal-bar {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
+  display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center;
+  gap: 4px 18px; padding: 9px 18px;
+  background: rgba(246, 245, 242, .96); border-top: 1px solid var(--line, #e3e1d9);
+  font-size: 11.5px; line-height: 1.45; color: var(--muted, #6b6a65);
+  text-align: center;
+}
+.legal-bar-line { max-width: 980px; }
+.legal-bar-line strong { color: var(--text, #1c1c1a); font-weight: 600; }
+.legal-bar-meta { white-space: nowrap; }
+.legal-link {
+  background: none; border: 0; padding: 0; margin-left: 6px; font: inherit;
+  color: var(--accent, #2f6f4f); text-decoration: underline; cursor: pointer;
+}
+/* Leave room so the fixed bar never sits on top of a form. */
+.auth-page, .auth-shell { padding-bottom: 110px; }
+
+.legal-notice {
+  padding: 12px 14px; border-radius: 8px; margin-bottom: 14px;
+  background: #fff8e6; border: 1px solid #f0dfae; color: #5b4a12;
+  font-size: 13px; line-height: 1.5;
+}
+.legal-notice strong { display: block; margin-bottom: 4px; color: #3f3209; }
+.legal-notice p { margin: 0 0 6px; }
+.legal-copy { font-size: 12px; font-weight: 600; }
+
+.legal-terms {
+  border: 1px solid var(--line, #d9d7cf); border-radius: 8px; background: #fff;
+  max-height: 52vh; overflow: auto; padding: 4px 16px 14px; text-align: left;
+}
+.legal-terms h3 { font-size: 15px; margin: 12px 0 8px; }
+.legal-terms-text { font-size: 13px; line-height: 1.55; }
+.legal-terms-text p { margin: 0 0 10px; white-space: pre-line; }
+.legal-terms-text h4 { font-size: 14px; margin: 18px 0 8px; padding-top: 10px; border-top: 1px solid var(--line, #d9d7cf); }
+.legal-terms-text h4:first-child { border-top: 0; padding-top: 0; margin-top: 8px; }
+.legal-terms-text ul, .legal-terms-text ol { margin: 0 0 10px; padding-left: 22px; }
+.legal-terms-text li { margin: 0 0 4px; }
+.legal-table-wrap { overflow-x: auto; margin: 0 0 12px; }
+.legal-terms-text table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+.legal-terms-text th, .legal-terms-text td {
+  border: 1px solid var(--line, #d9d7cf); padding: 6px 8px; text-align: left; vertical-align: top;
+}
+.legal-terms-text th { background: #f3f2ee; font-weight: 600; }
+.legal-loading { color: var(--muted, #6b6a65); font-size: 13px; }
+
+.legal-backdrop {
+  position: fixed; inset: 0; z-index: 1000; display: grid; place-items: center;
+  background: rgba(20, 20, 18, .45); padding: 20px;
+}
+.legal-modal {
+  width: 100%; max-width: 680px; max-height: 92vh; overflow: auto;
+  background: #fff; border-radius: 14px; padding: 20px 22px 16px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, .25);
+}
+.legal-actions { display: flex; justify-content: flex-end; margin-top: 12px; }
+.legal-actions button, .legal-gate button.primary {
+  padding: 9px 18px; border: 0; border-radius: 8px; cursor: pointer;
+  background: var(--accent, #2f6f4f); color: #fff; font: inherit; font-weight: 500;
+}
+
+/* ---- the screen that stands between a sign-in and the app ---------------- */
+.legal-gate {
+  min-height: 100vh; display: flex; align-items: center; justify-content: center;
+  padding: 24px 24px 110px; background: var(--bg, #f6f5f2);
+}
+.legal-gate-card {
+  width: 100%; max-width: 720px; background: #fff; border-radius: 14px; padding: 26px;
+  border: 1px solid var(--line, #e3e1d9);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .04), 0 8px 24px rgba(0, 0, 0, .05);
+}
+.legal-gate-card h1 { font-size: 19px; margin: 0 0 6px; }
+.legal-gate-card .sub { color: var(--muted, #6b6a65); font-size: 13px; margin: 0 0 14px; }
+.legal-agree { display: flex; gap: 10px; align-items: flex-start; margin: 16px 0 4px;
+               font-size: 13.5px; line-height: 1.45; cursor: pointer; }
+.legal-agree input { margin-top: 3px; }
+.legal-gate-actions { display: flex; align-items: center; gap: 14px; margin-top: 14px; }
+.legal-gate-actions .primary:disabled { opacity: .5; cursor: default; }
+.legal-gate-actions .quiet {
+  background: none; border: 0; font: inherit; color: var(--muted, #6b6a65);
+  text-decoration: underline; cursor: pointer; padding: 0;
+}
+
+/* ---- forgotten password ---------------------------------------------------- */
+.forgot-choice { display: grid; gap: 10px; margin-top: 14px; }
+.auth-card .forgot-choice button {
+  width: 100%; margin-top: 0; text-align: left; padding: 12px 14px;
+  background: #fff; color: inherit; border: 1px solid var(--line, #d9d7cf); border-radius: 10px;
+}
+.auth-card .forgot-choice button:hover { border-color: var(--accent, #2f6f4f); }
+.forgot-choice button strong { display: block; font-size: 14px; }
+.forgot-choice button span { display: block; font-size: 12.5px; color: var(--muted, #6b6a65); margin-top: 2px; }
+.forgot-code {
+  font-size: 38px; font-weight: 700; letter-spacing: .28em; text-align: center;
+  padding: 14px 0 14px .28em; margin: 14px 0 8px; border-radius: 12px;
+  background: #f1f7f3; border: 1px solid #cfe3d6; color: #1f5a3d;
+  font-variant-numeric: tabular-nums;
+}
+.forgot-steps { margin: 10px 0 0; padding-left: 18px; font-size: 13px; line-height: 1.6; color: var(--muted, #6b6a65); }
+.forgot-id { margin: 12px 0; padding: 10px 12px; border-radius: 8px; background: #f1f7f3; border: 1px solid #cfe3d6; font-size: 13.5px; }
+.forgot-id code { font-weight: 700; font-size: 14px; }
+.forgot-back { margin-top: 14px; }
+.auth-card .forgot-back button { background: none; border: 0; width: auto; color: var(--muted, #6b6a65);
+                      text-decoration: underline; padding: 0; margin: 0; font-size: 12.5px; cursor: pointer; }
+
+/* ---- sidebar footer ------------------------------------------------------- */
+.rail-copy { padding: 6px 10px 10px; font-size: 10.5px; line-height: 1.4; color: var(--rail-text-dim, #8a8880); }
+.rail-copy button { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
+
+.auth-card select {
+  width: 100%; padding: 9px 11px; border: 1px solid var(--line, #d9d7cf);
+  border-radius: 8px; font: inherit; font-size: 14px; background: #fff;
+}

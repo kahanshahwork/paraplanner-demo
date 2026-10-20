@@ -1,0 +1,13 @@
+{
+  "channel": "demo",
+  "label": "DEMO",
+  "app_name": "ParaIQ DEMO",
+  "port": 8001,
+  "data_dir": "ParaIQ-Demo",
+  "install_dir": "ParaIQ-Demo",
+  "app_id": "{9F6F2C8A-D50C-4149-A48E-9676343D5ACF}",
+  "mutex": "ParaIQDemoSingleInstance",
+  "log_dir": "ParaIQ-Demo",
+  "firewall_rule": "ParaIQ Demo",
+  "installer_prefix": "ParaIQSetup-demo"
+}

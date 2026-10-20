@@ -1,0 +1,80 @@
+/* Orin. The mascot is flat ink on transparent, so it needs no background of its
+   own — it sits directly on the paper field. */
+
+.orin {
+  display: block;
+  user-select: none;
+  -webkit-user-drag: none;
+  flex: 0 0 auto;
+}
+
+/* A slow bob, not a bounce. The eyes already move inside the SVG; adding a
+   second fast motion on top reads as fidgeting. Six seconds is slow enough to
+   notice only when you look. */
+.orin-bob { animation: orin-bob 6s ease-in-out infinite; }
+
+@keyframes orin-bob {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-5px); }
+}
+
+/* Anyone who has asked their system to stop moving things gets a still Orin.
+   The eye animation inside the SVG is small and ambient; this outer motion is
+   the one that causes trouble. */
+@media (prefers-reduced-motion: reduce) {
+  .orin-bob { animation: none; }
+}
+
+/* ---- greeting, shown in an empty chat ---- */
+.orin-greet {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 4px;
+  padding: 56px 24px 40px;
+  margin: 0 auto;
+  max-width: 46ch;
+}
+.orin-greet-title {
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text);
+  margin: 14px 0 0;
+}
+.orin-greet-sub {
+  font-size: 14px;
+  line-height: 1.65;
+  color: var(--text-soft);
+  margin: 6px 0 0;
+}
+
+/* ---- thinking ---- */
+.orin-thinking {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--text-soft);
+  padding: 6px 0;
+}
+
+/* ---- an avatar beside a message ---- */
+.orin-avatar {
+  width: 28px; height: 28px;
+  border-radius: 50%;
+  background: var(--bg);
+  display: grid; place-items: center;
+  flex: 0 0 auto;
+}
+
+/* Orin beside the greeting in the top bar. No plate here — the top bar is
+   paper, so the ink mark sits on it directly, the same way it does in the
+   chat. A plate would make it look like a button. */
+.topbar-orin { margin-right: 14px; flex: 0 0 auto; }
+
+@media (max-width: 720px) {
+  /* The greeting text matters more than the mascot on a narrow screen. */
+  .topbar-orin { display: none; }
+}

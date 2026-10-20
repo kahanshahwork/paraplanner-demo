@@ -1,0 +1,21 @@
+/* reset lives in theme.css */
+
+/* ── shared model + reasoning picker ─────────────────────────────────────── */
+.mp { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mp-model { min-width: 210px; }
+.mp-effort { min-width: 150px; }
+.mp-meta { font-size: 11.5px; width: 100%; }
+.mp-compact .mp-meta { display: none; }
+.mp-err { font-size: 11.5px; color: var(--red); width: 100%; }
+
+/* ── live reasoning / token panel ────────────────────────────────────────── */
+.rs { border: 1px solid var(--border); border-radius: 12px; margin: 16px 0; overflow: hidden; }
+.rs-head { display: flex; align-items: center; gap: 10px; padding: 10px 14px;
+  background: #fafbfd; border-bottom: 1px solid var(--border); font-size: 12.5px; }
+.rs-tok { font-variant-numeric: tabular-nums; font-size: 11.5px; }
+.rs-body { max-height: 260px; overflow: auto; padding: 12px 14px; }
+.rs-think { font-size: 11.5px; line-height: 1.55; color: var(--text-dim);
+  white-space: pre-wrap; font-style: italic; margin: 0; }
+.rs-out { font-size: 11.5px; line-height: 1.5; white-space: pre-wrap; margin: 8px 0 0; }
+.rs-caret { animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0; } }

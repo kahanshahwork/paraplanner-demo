@@ -1,0 +1,73 @@
+/* The pet preview page. Uses the theme tokens and the .card / .btn primitives, so it
+   looks like the rest of the app. The stage is the one deliberately different thing:
+   a quiet desktop-coloured area the pets can be dragged around. */
+
+.pets { max-width: 980px; padding-bottom: 48px; }
+.pets h1 { font-size: 22px; font-weight: 600; margin: 0 0 4px; display: flex; align-items: center; gap: 10px; }
+.pets-new {
+  font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+  padding: 3px 8px; border-radius: 999px; background: var(--green-soft); color: var(--green);
+}
+.pets-sub { color: var(--text-soft); font-size: 13px; line-height: 1.6; margin: 0 0 6px; max-width: 70ch; }
+.pets-build { color: var(--text-dim); font-size: 12px; margin: 0 0 16px; }
+
+.pets-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
+.pets-seg { display: inline-flex; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); overflow: hidden; background: var(--surface); }
+.pets-seg button {
+  font: inherit; font-size: 13px; padding: 7px 12px; border: 0; background: transparent;
+  color: var(--text-soft); cursor: pointer;
+}
+.pets-seg button + button { border-left: 1px solid var(--border-strong); }
+.pets-seg button.on { background: var(--accent); color: #fff; }
+
+.pets-stage {
+  position: relative; height: 340px; overflow: hidden; touch-action: none;
+  border: 1px solid var(--border-strong); border-radius: var(--radius);
+  background:
+    radial-gradient(1200px 400px at 20% 0%, rgba(255,255,255,.7), transparent 60%),
+    linear-gradient(135deg, #dfe3e8, #c9cfd8);
+}
+.pets-slot { position: absolute; left: 0; top: 0; cursor: grab; outline-offset: 4px; border-radius: 16px; }
+.pets-slot:active { cursor: grabbing; }
+.pets-slot:focus-visible { outline: 2px solid var(--info); }
+.pets-hint { position: absolute; right: 12px; bottom: 8px; font-size: 12px; color: rgba(10,10,12,.5); pointer-events: none; }
+.pets-off { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px; color: var(--text-soft); font-size: 14px; }
+.pets-off p { margin: 0; }
+
+.pets-cases { margin-top: 16px; padding: 16px 18px; }
+.pets-cases h2 { font-size: 15px; font-weight: 600; margin: 0 0 2px; }
+.pets-note { color: var(--text-soft); font-size: 12.5px; margin: 0 0 10px; }
+.pets-case { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; padding: 8px 0; border-top: 1px solid var(--border); }
+.pets-case-name { font-size: 13px; min-width: 0; flex: 1 1 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pets-case-btns { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.pets-chip {
+  font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--border-strong); background: var(--surface); color: var(--text-soft);
+}
+.pets-chip.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+@media (max-width: 720px) {
+  .pets-stage { height: 320px; }
+}
+
+/* ---- the real desktop pets panel (0.7.17) ---- */
+.pets-real { padding: 16px 18px 14px; margin-bottom: 22px; }
+.pets-real h2 { font-size: 15px; font-weight: 600; margin: 0 0 6px; }
+.pets-real h3 { font-size: 13px; font-weight: 600; margin: 16px 0 6px; }
+.pets-h2 { font-size: 15px; font-weight: 600; margin: 4px 0 10px; }
+.pets-status { font-size: 13px; margin: 0 0 12px; padding: 7px 10px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--surface); }
+.pets-status-ok { border-color: var(--green); color: var(--green); background: var(--green-soft); }
+.pets-status-warn { border-color: var(--amber, #b7791f); }
+.pets-status-off, .pets-status-info { color: var(--text-soft); }
+.pets-check { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text-soft); }
+.pets-seg button:disabled, .pets-real .btn:disabled { opacity: .55; cursor: not-allowed; }
+.pets-err { color: var(--danger, #b3261e); font-size: 13px; margin: 8px 0 0; }
+.pets-live { display: flex; flex-wrap: wrap; gap: 14px; padding: 6px 0 2px; }
+.pets-private { margin-top: 12px; }
+
+/* narrow screens: the real pets are 216 wide, so the row scrolls inside its card
+   instead of pushing the whole page sideways */
+.pets-real { min-width: 0; }
+.pets-live { overflow-x: auto; max-width: 100%; padding-bottom: 8px; }
+.pets-live > .pet { flex: none; }
+.pets-check { flex: 1 1 260px; min-width: 0; }

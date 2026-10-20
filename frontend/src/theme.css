@@ -1,0 +1,15 @@
+
+/* ── team grouping ──────────────────────────────────────────────────────────
+   An owner sees the whole firm, so a flat list of advisors or clients hides
+   the one thing they need: which team each belongs to. The heading carries the
+   team's own counts so the shape is readable without opening anything.
+   Rendered only when a list spans more than one team — on a single-team firm a
+   heading above the only team is noise. */
+.team-group { margin-bottom: 22px; }
+.team-group-head { display: flex; align-items: baseline; gap: 12px;
+  padding: 0 4px 8px; }
+.team-group-head h3 { margin: 0; font-size: 14px; font-weight: 600;
+  letter-spacing: .02em; }
+.team-group-head .muted { font-size: 12.5px; }
+.team-group-head::after { content: ""; flex: 1; border-bottom: 1px solid var(--border);
+  transform: translateY(-4px); }

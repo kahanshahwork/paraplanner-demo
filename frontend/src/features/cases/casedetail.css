@@ -1,0 +1,65 @@
+/* Case pipeline — five steps with a connecting spine, each carrying its own
+   live state so the page reads as progress rather than a menu. */
+
+.pipe { position: relative; display: flex; flex-direction: column; gap: 10px; }
+
+.pipe-step {
+  position: relative;
+  display: flex; align-items: flex-start; gap: 16px;
+  padding: 18px 20px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-card);
+  transition: border-color .12s, transform .08s;
+}
+.pipe-step:not(.pipe-locked) { cursor: pointer; }
+.pipe-step:not(.pipe-locked):hover { border-color: var(--accent); }
+.pipe-step:not(.pipe-locked):active { transform: translateY(1px); }
+.pipe-step:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* the spine linking the markers */
+.pipe-step::before {
+  content: "";
+  position: absolute;
+  left: 39px; top: -10px; height: 10px; width: 2px;
+  background: var(--border-strong);
+}
+.pipe-step:first-child::before { display: none; }
+
+.pipe-marker { flex-shrink: 0; }
+.pipe-num {
+  width: 32px; height: 32px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 13px; font-weight: 700;
+  background: var(--accent-soft); color: var(--accent);
+}
+.pipe-done .pipe-num { background: var(--green-soft); color: var(--green); }
+.pipe-locked .pipe-num { background: var(--accent-soft); color: var(--text-dim); }
+
+.pipe-body { flex: 1; min-width: 0; }
+.pipe-title { font-weight: 600; font-size: 15px; }
+.pipe-desc { font-size: 13px; color: var(--text-soft); margin-top: 3px; line-height: 1.45; }
+.pipe-status {
+  font-size: 12.5px; color: var(--text-dim); margin-top: 7px; font-weight: 600;
+}
+.pipe-status.tone-red { color: var(--red); }
+.pipe-status.tone-amber { color: var(--amber); }
+.pipe-status.tone-green { color: var(--green); }
+
+.pipe-action { flex-shrink: 0; align-self: center; }
+.pipe-locked { opacity: .62; }
+
+/* "next" is the one step being pointed at; "open" is reachable but not the
+   suggested move — full contrast, clickable, just no emphasis. Verify sits here
+   whenever a draft exists but Initial review has not been run, because review
+   informs verification without gating it. */
+.pipe-next { border-color: var(--accent); }
+.pipe-open .pipe-num { background: var(--accent-soft); color: var(--text-soft); }
+
+@media (max-width: 720px) {
+  .pipe-step { flex-wrap: wrap; }
+  .pipe-action { width: 100%; padding-left: 48px; }
+}
+
+.pipe-when { margin-top: 2px; font-size: 12px; color: var(--text-dim); }

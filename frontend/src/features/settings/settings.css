@@ -1,0 +1,142 @@
+/* Settings. Reuses the theme tokens and the .card / .btn / .input primitives
+   from theme.css rather than restating colours — this screen should look like
+   the rest of the app, not like a page somebody added later.
+
+   Laid out as a single column of cards, deliberately. Every field here is one a
+   person reads, considers and changes on its own; a two-column grid would put
+   the OpenRouter key beside the licence key and invite editing the wrong one. */
+
+.settings { max-width: 720px; padding-bottom: 48px; }
+
+.set-head {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: 16px; margin-bottom: 4px;
+}
+.settings h1 { font-size: 22px; font-weight: 600; margin: 0 0 4px; }
+.set-sub { color: var(--text-soft); font-size: 13px; margin: 0 0 8px; max-width: 60ch; }
+
+.set-loading { color: var(--text-dim); font-size: 14px; padding: 24px 0; }
+
+.set-error, .set-notice {
+  margin: 14px 0; padding: 10px 12px; border-radius: var(--radius-sm);
+  font-size: 13px; line-height: 1.5;
+}
+.set-error  { background: var(--red-soft);   border: 1px solid #f3c6c6; color: #a32d2d; }
+/* Was blue-on-blue from the old accent. Ink on warm neutral now — a
+   notice is not a status, so it should not borrow green or amber. */
+.set-notice { background: var(--accent-soft); border: 1px solid var(--border-strong); color: var(--text); }
+/* The data-location warning is an error by severity, not by type: the app is
+   reading a folder that is not the one holding the firm's cases. */
+.set-warn { font-weight: 500; white-space: pre-wrap; }
+
+/* ---- a section ---- */
+.set-card { padding: 18px 20px; margin-top: 16px; }
+.set-cardhead { margin-bottom: 14px; }
+.set-card h2 { font-size: 15px; font-weight: 600; margin: 0 0 3px; }
+.set-cardhead p { color: var(--text-soft); font-size: 13px; margin: 0; max-width: 58ch; }
+
+.set-field { margin-bottom: 16px; }
+.set-field:last-of-type { margin-bottom: 10px; }
+.set-help { color: var(--text-dim); font-size: 12px; margin: 0 0 8px; max-width: 58ch; line-height: 1.5; }
+
+.set-row { display: flex; gap: 8px; align-items: center; }
+.set-row .input { flex: 1; }
+
+/* A field the .env file owns. Shown, not hidden — a firm that cannot work out
+   why their typed key has no effect will look here first. */
+.set-locked {
+  background: var(--accent-soft); border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-sm); padding: 10px 12px;
+}
+.set-locked code { font-size: 13px; word-break: break-all; }
+.set-locked .badge { margin-left: 8px; vertical-align: 2px; }
+.set-locked p { color: var(--text-dim); font-size: 12px; margin: 6px 0 0; line-height: 1.5; }
+
+/* ---- status ---- */
+.set-status {
+  display: flex; align-items: flex-start; gap: 8px;
+  font-size: 13px; line-height: 1.5; padding: 9px 12px;
+  border-radius: var(--radius-sm); margin-top: 4px;
+}
+.set-dot {
+  width: 7px; height: 7px; border-radius: 50%;
+  background: currentColor; flex: 0 0 auto; margin-top: 6px;
+}
+.set-status.ok       { background: var(--green-soft); color: #12693a; }
+.set-status.bad      { background: var(--red-soft);   color: #a32d2d; }
+/* "Off" is not "broken". Reporting that nobody switched on is a choice, and
+   colouring it red teaches people to ignore red. */
+.set-status.off      { background: var(--amber-soft); color: #92500a; }
+.set-status.checking { background: var(--accent-soft); color: var(--text-soft); }
+
+/* ---- the reporting breakdown ---- */
+.set-reporting { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 14px; }
+.set-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.set-actions .set-help { margin: 0; flex: 1; min-width: 220px; }
+
+.set-testresult {
+  display: flex; flex-direction: column; gap: 3px;
+  margin-top: 12px; padding: 10px 12px; border-radius: var(--radius-sm);
+  font-size: 13px; line-height: 1.5;
+}
+.set-testresult.ok  { background: var(--green-soft); color: #12693a; }
+.set-testresult.bad { background: var(--red-soft);   color: #a32d2d; }
+
+.set-checks { list-style: none; margin: 14px 0 0; padding: 0; }
+.set-checks li {
+  display: flex; gap: 9px; align-items: flex-start;
+  padding: 7px 0; border-bottom: 1px solid var(--border);
+}
+.set-checks li:last-child { border-bottom: 0; }
+.set-checks strong { font-size: 13px; font-weight: 600; display: block; }
+.set-checks p { margin: 2px 0 0; font-size: 12px; color: var(--text-soft); line-height: 1.5; }
+.set-checks li.ok      { color: var(--green); }
+.set-checks li.bad     { color: var(--red); }
+.set-checks li.unknown { color: var(--text-dim); }
+.set-checks li strong  { color: var(--text); }
+
+.set-counters {
+  display: flex; gap: 18px; flex-wrap: wrap;
+  margin-top: 12px; font-size: 12px; color: var(--text-soft);
+}
+.set-counters strong { color: var(--text); font-size: 13px; }
+
+.set-note { font-size: 12px; color: var(--text-dim); margin: 10px 0 0; line-height: 1.5; }
+.set-note code { background: var(--accent-soft); padding: 1px 5px; border-radius: 4px; }
+
+/* ---- save ---- */
+.set-savebar {
+  position: sticky; bottom: 0; margin-top: 18px;
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 0; background: linear-gradient(to top, var(--bg) 70%, transparent);
+}
+.set-savebar .set-help { margin: 0; }
+
+/* ---- installation facts ---- */
+.set-facts { margin: 0; display: grid; gap: 10px; }
+.set-facts > div { display: flex; gap: 12px; align-items: baseline; }
+.set-facts dt { font-size: 12px; font-weight: 600; color: var(--text-soft); min-width: 120px; }
+.set-facts dd { margin: 0; font-size: 13px; word-break: break-all; }
+.set-facts code { font-size: 12px; background: var(--accent-soft); padding: 2px 6px; border-radius: 4px; }
+
+@media (max-width: 640px) {
+  .set-head { flex-direction: column; }
+  .set-row { flex-direction: column; align-items: stretch; }
+  .set-facts > div { flex-direction: column; gap: 2px; }
+}
+
+/* A supplied value, shown and not editable. Deliberately NOT a disabled input:
+   a greyed-out box invites clicking, and someone always tries to type in it. */
+.set-row { display:flex; justify-content:space-between; gap:12px;
+           padding:8px 0; border-bottom:1px solid rgba(127,127,127,.14); }
+.set-row:last-child { border-bottom:0; }
+.set-label { color:rgba(127,127,127,.95); }
+.set-value { font-weight:600; }
+
+.set-warn-inline { color: #e0a43a; }
+
+/* a small "new" tag beside a card title */
+.set-pill {
+  margin-left: 8px; font-size: 10px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase;
+  padding: 2px 7px; border-radius: 999px; background: var(--green-soft); color: var(--green); vertical-align: middle;
+}

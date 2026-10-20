@@ -1,0 +1,129 @@
+/* Teams and users.
+   A tree, shown as a tree: the firm, its teams, and who is in each. The old
+   version was two flat lists side by side and left the reader to join them by
+   eye on a "team" column. */
+
+.admin { max-width: 900px; }
+.admin h1 { font-size: 22px; font-weight: 600; margin: 0 0 4px; }
+.admin .muted { color: var(--muted, #6b6a65); font-size: 13px; }
+.admin .spacer { flex: 1; }
+
+.admin-error {
+  margin: 14px 0; padding: 10px 12px; border-radius: 8px;
+  background: #fcebeb; border: 1px solid #f3c6c6; color: #a32d2d; font-size: 13px;
+}
+
+/* ---- the firm, once, at the top ---------------------------------------- */
+.firm-head {
+  padding: 12px 0 16px; margin-bottom: 8px;
+  border-bottom: 1px solid var(--line, #e3e1d9);
+}
+.firm-name { font-size: 17px; font-weight: 600; }
+
+/* ---- one card per team -------------------------------------------------- */
+.team-card {
+  border: 1px solid var(--line, #e3e1d9); border-radius: 12px;
+  background: #fff; margin: 14px 0; overflow: hidden;
+}
+/* The owner's team of one. Marked, not decorated: it sits first and says what
+   it is, so it does not read as an oddly named ordinary team. */
+.team-card.is-owner { border-color: #cfe0d5; }
+.team-card.is-orphan { border-style: dashed; background: #fbfaf7; }
+
+.team-head {
+  display: flex; align-items: center; gap: 12px;
+  padding: 12px 14px; border-bottom: 1px solid var(--line, #eeece6);
+}
+.team-title { display: flex; align-items: center; gap: 8px; }
+.team-title strong { font-size: 15px; }
+
+/* ---- per-team usage, on the same card ----------------------------------- */
+/* "Who is in this team" and "what does it cost" are asked together, so they
+   are answered together rather than on a separate page. */
+.team-usage {
+  display: grid; grid-template-columns: repeat(4, 1fr);
+  gap: 1px; background: var(--line, #eeece6);
+  border-bottom: 1px solid var(--line, #eeece6);
+}
+.usage-cell {
+  background: #fbfaf7; padding: 10px 12px;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.usage-num { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.usage-label { font-size: 11px; color: var(--muted, #6b6a65); }
+.usage-none {
+  grid-column: 1 / -1; background: #fbfaf7; padding: 8px 12px;
+  font-size: 12px; color: var(--muted, #6b6a65);
+}
+
+/* ---- people inside a team ----------------------------------------------- */
+.team-people { display: flex; flex-direction: column; }
+.person {
+  display: flex; align-items: center; gap: 10px;
+  padding: 10px 14px; font-size: 14px;
+  border-bottom: 1px solid var(--line, #f1efe9);
+}
+.person:last-child { border-bottom: 0; }
+.person.is-disabled { opacity: .62; }
+.person-who { display: flex; flex-direction: column; min-width: 0; }
+.person-username { font-size: 12px; color: var(--muted, #6b6a65); }
+.person-actions { display: flex; gap: 6px; }
+
+/* ROLE AND STATUS ARE DIFFERENT THINGS AND LOOK DIFFERENT.
+   They shared one badge before — coloured by status, captioned by role — so a
+   disabled team admin showed their ROLE in red. */
+.tag {
+  font-size: 11px; padding: 2px 8px; border-radius: 99px;
+  border: 1px solid; white-space: nowrap;
+}
+.tag.role      { background: #f3f2ee; color: #5c5a53; border-color: #e1ded4; }
+.tag.off       { background: #fbeaea; color: #a32d2d; border-color: #f0cbcb; }
+.tag.you       { background: #eef2fb; color: #3a5a9b; border-color: #cfd9ef; }
+.tag.owner-tag { background: #e1f5ee; color: #0f6e56; border-color: #9fe1cb; }
+
+/* ---- adding somebody, in the team they are being added to --------------- */
+.add-link {
+  margin: 10px 14px 14px; align-self: flex-start;
+  font-size: 13px; color: var(--accent, #2f6f4f);
+}
+.add-person {
+  padding: 12px 14px 14px; border-top: 1px solid var(--line, #eeece6);
+  background: #fbfaf7;
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
+}
+.field { display: flex; flex-direction: column; gap: 4px; }
+.field label { font-size: 12px; font-weight: 600; color: #4a4841; }
+.field input, .field select {
+  padding: 8px 10px; border: 1px solid var(--line, #d9d7cf);
+  border-radius: 8px; font: inherit; font-size: 14px; background: #fff;
+}
+.field .hint { font-size: 11px; color: var(--muted, #6b6a65); }
+.add-actions { grid-column: 1 / -1; display: flex; gap: 8px; }
+
+/* ---- adding a team ------------------------------------------------------ */
+.add-team {
+  display: flex; align-items: flex-end; gap: 10px;
+  margin-top: 18px; padding-top: 16px;
+  border-top: 1px solid var(--line, #e3e1d9);
+}
+.add-team .field { flex: 1; max-width: 320px; }
+
+/* ---- buttons ------------------------------------------------------------ */
+.admin button {
+  padding: 8px 14px; border: 0; border-radius: 8px;
+  background: var(--accent, #2f6f4f); color: #fff; font: inherit;
+  font-size: 14px; cursor: pointer;
+}
+.admin button:disabled { opacity: .55; cursor: default; }
+.admin button.ghost {
+  padding: 5px 10px; font-size: 12px; border-radius: 7px;
+  border: 1px solid var(--line, #d9d7cf); background: #fff;
+  color: inherit; cursor: pointer;
+}
+.admin button.ghost.danger { color: #a32d2d; border-color: #eccaca; }
+
+@media (max-width: 640px) {
+  .team-usage { grid-template-columns: repeat(2, 1fr); }
+  .add-person { grid-template-columns: 1fr; }
+  .person { flex-wrap: wrap; }
+}

@@ -1,0 +1,73 @@
+/* Drawn replies: tables, figures, rules, quotes. Scoped to .rich-root so nothing
+   leaks into the rest of the app. */
+.rich-root { display: block; }
+.rich-html > :last-child { margin-bottom: 0; }
+.rich-root hr { border: 0; border-top: 1px solid var(--border-strong); margin: 22px 0; }
+.rich-root blockquote { margin: 0 0 12px; padding: 2px 0 2px 14px;
+  border-left: 3px solid var(--border-strong); color: var(--text-soft); }
+.rich-root a { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
+.rich-root h3 { font-size: 20px; margin-top: 26px; }
+
+/* ── tables ── */
+.rt { margin: 6px 0 16px; border: 1px solid var(--border-strong); border-radius: 8px;
+  overflow: hidden; background: var(--surface); }
+.rt-bar { display: flex; justify-content: flex-end; padding: 4px 8px;
+  background: #fafafb; border-bottom: 1px solid var(--border); opacity: .55;
+  transition: opacity .15s; }
+.rt:hover .rt-bar, .rt-bar:focus-within { opacity: 1; }
+.rt-copy { border: none; background: none; font: 600 11.5px/1 inherit; color: var(--text-soft);
+  padding: 4px 9px; border-radius: 6px; cursor: pointer; font-family: inherit; }
+.rt-copy:hover { background: var(--accent-soft); color: var(--text); }
+.rt-scroll { overflow-x: auto; }
+.rt table { border-collapse: collapse; width: 100%; font-size: 13.5px; line-height: 1.55; }
+.rt th, .rt td { padding: 9px 12px; text-align: left; vertical-align: top;
+  border-top: 1px solid var(--border); border-left: 1px solid var(--border); }
+.rt th:first-child, .rt td:first-child { border-left: none; }
+.rt thead th { background: #eceef2; font-weight: 650; border-top: none; }
+.rt tbody tr:first-child td { border-top: none; }
+.rt thead + tbody tr:first-child td { border-top: 1px solid var(--border); }
+.rt tbody td:first-child:not(:last-child) { background: #f6f6f8; font-weight: 600; width: 22%; min-width: 120px; }
+.rt td p, .rt th p { margin: 0 0 6px; }
+.rt td p:last-child, .rt th p:last-child { margin-bottom: 0; }
+.rt td ul, .rt td ol { margin: 0 0 6px; padding-left: 18px; }
+.rt td li { margin: 2px 0; }
+
+/* ── figures ── */
+.fig { margin: 8px 0 20px; padding: 14px 16px 10px; border: 1px solid var(--border);
+  border-radius: 10px; background: #fff; }
+.fig-title { font-weight: 650; font-size: 14.5px; margin: 0 0 10px; }
+.fig-art { margin: 0 auto; }
+.fig-art svg { width: 100%; height: auto; display: block; }
+.fig-caption { margin-top: 8px; font-size: 12.5px; color: var(--text-soft); font-style: italic; }
+.fig-actions { display: flex; gap: 4px; align-items: center; margin-top: 8px;
+  opacity: .55; transition: opacity .15s; }
+.fig:hover .fig-actions, .fig-actions:focus-within { opacity: 1; }
+.fig-actions button { border: none; background: none; color: var(--text-soft);
+  font: 600 12px/1 inherit; font-family: inherit; padding: 5px 9px; border-radius: 6px; cursor: pointer; }
+.fig-actions button:hover { background: var(--accent-soft); color: var(--text); }
+.fig-flash { font-size: 12px; color: var(--text-soft); }
+.fig-pending { color: var(--text-dim); font-size: 13px; border-style: dashed; }
+.fig-failed { background: #fafafb; }
+.fig-note { font-size: 12.5px; color: var(--text-soft); margin-bottom: 8px; }
+.fig-source { margin: 0; padding: 10px 12px; background: #0f1b2d; color: #dce6f5;
+  border-radius: 8px; font-size: 12.5px; overflow-x: auto; white-space: pre-wrap; }
+
+/* ── adviser notes ── */
+.adv-notes { margin: 18px 0 4px; border: 1px solid var(--border); border-radius: 10px;
+  background: #fafafb; }
+.adv-notes > summary { cursor: pointer; padding: 10px 14px; font-size: 13px; font-weight: 650;
+  list-style: none; display: flex; align-items: center; gap: 8px; }
+.adv-notes > summary::-webkit-details-marker { display: none; }
+.adv-notes > summary::before { content: "▸"; font-size: 10px; }
+.adv-notes[open] > summary::before { content: "▾"; }
+.adv-notes > summary small { font-weight: 500; color: var(--text-dim); }
+.adv-body { padding: 2px 16px 12px; border-top: 1px solid var(--border); padding-top: 12px; }
+.adv-actions { display: flex; gap: 4px; padding: 0 10px 10px; }
+.adv-actions button { border: none; background: none; color: var(--text-soft);
+  font: 600 12px/1 inherit; font-family: inherit; padding: 5px 9px; border-radius: 6px; cursor: pointer; }
+.adv-actions button:hover { background: var(--accent-soft); color: var(--text); }
+.chat-notice { max-width: 820px; margin: 0 auto 16px; width: calc(100% - 56px);
+  box-sizing: border-box; padding: 10px 14px; border-radius: 8px; font-size: 13.5px;
+  background: #fff8e6; border: 1px solid #f0d090; color: #6b4e00;
+  display: flex; gap: 12px; align-items: flex-start; }
+.chat-notice > div { flex: 1; }

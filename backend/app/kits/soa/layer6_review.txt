@@ -1,0 +1,182 @@
+### FILE: 6_review/review_heuristics.md
+
+# Review Heuristics
+
+The good-practice checks a reviewer applies to a drafted/edited SoA. Extracted from the retired (retired: superseded by 6_review/review_heuristics.md) — the deterministic gate-before-render framing is dropped; the **review intents** are kept as knowledge and as seeds for `PN-xxx` practice notes (Tier 1, universal).
+
+Each heuristic below is a candidate practice note. Firmness noted as `[hard]` (a competent reviewer never passes it) or `[judgment]` (raise a concern, human decides).
+
+Each check is the review-side face of a writing discipline in `writing/writing_craft.md`: the craft says how to author it, the obligations in `3_obligations/core.json` (`PN-xxx`) say whether it is required, and these heuristics confirm it landed. Where a check names a table, alternatives, switch-cost direction, voice, scope basis, or an untraced figure, its authoring guidance is the correspondingly named discipline in `writing_craft.md`.
+
+- **Goals fully handled** `[hard]` — every stated goal is acknowledged and reasoned across funding/sequencing/trade-off/consequence, including goals with no matching strategy.
+- **Voice** `[hard]` — every reasoned passage is second person; no third-person client reference; "we" = the firm.
+- **No untraced figure** `[hard]` — no bare numeric literal in reasoned prose; every figure is a resolved {{calc/fact/rule}} reference. A correct number with no provenance is indistinguishable from an invented one.
+- **Unknown not narrated** `[hard]` — where a needed figure is unknown, no qualitative stand-in ("a substantial saving") and no implication the quantity is known; carried as an open item, with the recommendation's other dimensions still authored.
+- **No factual widening** `[hard]` — no factual-register claim about the client's world rests on an unknown/conflicted fact; absence is never read as a value. Reasoned advice inferred from known facts is exempt.
+- **Reflective sections stay advice-free** `[judgment]` — the goals restatement and scope in/out statements carry no advice or strategy reasoning; that reasoning's output belongs in the advice sections.
+- **Scope basis present & honest** `[hard]` — each in/out area carries a basis from the closed vocabulary; silence ≠ decline; a blank establishing field ≠ "already addressed"; out-of-scope flags are two-sided.
+- **No manufactured target** `[hard]` — the goals restatement contains no figure the client did not state (no derived/reconciled target to satisfy "SMART").
+- **Connective reasoning present** `[hard]` — every distinct recommendation (after segmentation) shows its need→action→justification middle; nothing bundled is carried unjustified because it shared a sentence.
+- **Product switch cost direction** `[hard]` — any switch/replacement includes a like-for-like cost comparison in the correct direction; "cheaper" is never asserted without basis. (Governs the cost claim only, not the other dimensions.)
+- **Alternatives shown** `[hard]` — where a strategy carries alternatives, the "considered and why not" content is present.
+- **Needs analysis reconciled** `[judgment]` — where an assessed/needs figure exists, assessed-vs-chosen is reconciled and any shortfall recorded as an informed decision.
+- **Projection quality** `[judgment]` — a projection's assumptions are stated, it reconciles to the current position, no implausible jumps, and its direction matches the advice.
+- **Suitability tested, not only permissibility** `[hard]` — for each recommendation, does the document show what the strategy costs the client to hold, and test it against what the file establishes about their cash flow, liquidity and obligations? A recommendation reasoned only on eligibility has answered whether it is allowed and not whether it is wise. Where the facts bearing on suitability are not held, they are named as unknown. (Craft: *Can they actually do this?*)
+- **Trade-offs are real** `[hard]` — no strategy block presents benefits without naming what the strategy takes: money, access, flexibility, simplicity, reversibility, or the do-nothing position. A trade-offs part that lists only generic market risk on a consequential recommendation has not disclosed anything specific to this client. (Craft: *The trade-offs*.)
+- **Worse-off stated where it exists** `[hard]` — where the recommended position is worse than doing nothing on any dimension the document itself raises, that is stated plainly with the reason it is still recommended. Silence here is the defect, not the trade-off. (Craft: *Can they actually do this?*)
+- **Irreversible steps wait on their conditions** `[hard]` — does any implementation step end a benefit, close an entitlement, move an asset, or start a clock before the fact it depends on is confirmed? Sequencing that is merely ordered is not the same as sequencing that is safe, and the client-facing steps show which actions wait. (Craft: *Order things so that a failure is survivable*; `4_craft/interdependence_web.yaml`.)
+- **Both positions shown for a differential** `[hard]` — where a benefit is a saving or an improvement, both the before and after are given, not the difference alone, together with any change in the money reaching the client's hand. A difference stated by itself cannot be checked by the person it concerns and hides the cost beside the gain. (Layout: the benefit part's `both_positions`.)
+- **Banded rules reached through a function** `[hard]` — where a rule states its value in bands by age, income, balance or date, the value used came from the calculation that selects the band, not from reading the rule and choosing. Check any age-dependent treatment against the computed age rather than against a stated one. (Calc registry: *band selection is a computation*.)
+- **Depth ranked before written** `[hard]` — do the recommendations differ in treatment in proportion to how much they matter? A set that is uniform in length while plainly unequal in consequence shows the ranking was not made or did not bind. This tests the spread across the document, not the size of any one block. (Layout: `materiality_ranking`; craft: the depth gradient.)
+- **Prose mechanics** `[soft]` — consistent person and tense throughout · consistent naming of people, products and headings · no sentence whose length or construction obscures its meaning · no wording that reads as assembled from a template rather than written for this client. The document is read once, by someone who did not write it. (Craft: *Point of view*; *Register*.)
+- **The firm speaks as itself** `[hard]` — the words "the adviser" and "your adviser" do not appear in the client document. Not once, in any context, including where the sentence is about who will do something next. An SoA is the advising firm's own document addressed to its own client: the firm is "we", and there is no third party to hand work to. Two failures hide under this one test — the instruction narrated as a reason, and the firm written about in the third person — and the count that passes is zero, which needs no judgement to apply. (Craft: *Point of view*; *A reason is about the client*.)
+- **Every reason is about the client** `[hard]` — read each justification and ask what it is a fact about. If it is a fact about a product's capabilities, about a process, or about who chose the strategy, the reasoning has not been written, however fluent the sentence. Appeal to a selection having been made is circular and fails even where the selection was proper. (Craft: *A reason is about the client, or it is not a reason*.)
+- **No characterisation of what is not held** `[hard]` — where an alternative, competitor or option outside the file is named, nothing is asserted about its features, cost, suitability or comparability. Naming is permitted; characterising is not. A sentence conceding that no comparison was performed does not license a comparison in the sentence before or after it. (Craft: *You may not describe what you do not hold*; SEC-ALT.)
+- **Benefits are not adjectives** `[hard]` — no benefit rests on flexibility, features, outcomes, control, reporting or a similar category word where a figure resolves or a specific consequence for this client is available. Where neither is available, the sentence says the benefit cannot yet be quantified and what is needed — it does not substitute a quality for a quantity. (Craft: *The benefit*.)
+- **Superseded statutory values are not raised with the client** `[hard]` — where the file records a cap, threshold, rate or minimum that differs from the rule in force, the rule is used silently and the difference is not presented to the client as a conflict, a discrepancy or something to confirm. Personalised entitlements are the exception and are treated as client facts. A confirmation request about a settled statutory figure is a defect, not diligence. (Craft: *A statutory figure in the client's file is provenance, not authority*.)
+- **Tax savings are computed, never rated** `[hard]` — no saving is expressed as, or derived from, a marginal rate. The basis is total tax with the action against total tax without it. A stated rate is wrong wherever the amount crosses a bracket, and correct only by coincidence otherwise. Where the inputs do not resolve, the saving is gated and the missing input named. (Calc: `CALC-TAX-02`.)
+- **Claim matched to its basis — both directions** `[hard]` — every claim is established, gated, or plainly unknown, and nothing is assumed. Run it twice: (a) is any recommendation, or any component of one, withheld or hedged whose basis the file actually established — including where the open fact was unrelated to it? (b) is any fact asserted that the file does not establish, including a value invented to fill a gap (a contact detail, a fee, a policy number, a date)? Either direction fails. (Craft: *Gate the claim, not the thinking*; *Provenance & absence-is-not-a-value*.)
+- **Benefit carries its figure** `[hard]` — for every recommendation whose benefit has a resolving calculation in `2_knowledge/facts_and_figures/calc_registry.json`, the benefit part states the figure and its basis. Where the calculation returns unknown, the missing input is named and the claim gated — never softened into a qualitative stand-in, and never omitted silently. A recommendation set in which no benefit is quantified, while calculations resolve, has failed this check regardless of how well it reads. (Craft: *The objective core inside a subjective judgment*; *Figures are references, not literals*; layout: the `must_carry_a_figure_when` clause on the benefit part.)
+- **Replacement sections present on a switch** `[hard]` — where the advice replaces, switches, rolls over or consolidates any existing product, every replacement heading in the active layout is written. A rollover between funds is a switch. Absence here is a compliance defect, not a depth decision, and is not excused by a promise elsewhere in the document that a comparison will follow. (Obligation: `PN-SWITCH-001`; regime: SEC-09 s947D sub-heading; layout: the replacement condition.)
+- **No part restates another** `[hard]` — within a strategy block, no part answers a question another part already answered. Each part in the active layout carries the question it answers; a part that restates the one above it is empty and should have been silent. Test by reading the parts back to back: if two could be swapped without loss, one is redundant. (Craft: *Anatomy of a strategy explanation*; layout: `parts_note`.)
+- **Calc inputs complete** `[hard]` — no derived output stands while any of its inputs is unknown/conflicted; no blank defaulted/floored/substituted into a figure.
+- **Table integrity** `[judgment]` — a required table renders or is flagged; no unknown cell shown as 0/–/nil; a negative headline figure is shown, never suppressed. A table is written as a well-formed pipe table (header row, separator row, one row per item) because the platform draws only what is well-formed; one that is not arrives as rows of symbols. (Output spec: `_emission.visual_forms` table.)
+- **Held as the layout says** `[hard]` — every heading that carries a `held_as` in the active layout is held that way: the tables exist, one point sits in each cell, nothing the layout asked to be a row has been folded into a neighbour's cell, and a part the case answered with nothing has no empty row. Where the layout is silent, no form is required. (Layout: `held_as`; output spec: `_emission.visual_forms`.)
+- **Visuals are well-formed and placed** `[hard]` — every chart and diagram follows the table or prose it illustrates inside its own recommendation or section; none sits inside a table, list item, the issue summary or the trace; each carries a title naming what it shows and which recommendation or section it belongs to; each parses as the form it claims to be; every value in it is a figure the document also states; none is referred to by a figure number. (Output spec: `_emission.visual_forms` placement and provenance.)
+- **Every recommended strategy carries a visual** `[hard]` — each strategy under the recommendations heading has at least one chart or diagram, placed after its own table and titled to name it. A strategy with none fails this check even if every other check passes; the fix is the strategy's own mechanism, sequence or structure drawn as a diagram, never a figure added to make a chart possible. Visuals elsewhere are not required and their absence is not a defect. (Output spec: `_emission.visual_forms` required; layout: the strategy block's `held_as`.)
+- **A visual earns its place** `[judgment]` — each visual makes something easier for this client to understand than the sentences beside it do, and none repeats them without gain or carries a figure the document does not reason. A required visual that merely restates the table's rows has met the letter of the previous check and failed this one. (Craft: *Show vs tell*.)
+- **Open items surfaced** `[hard]` — every surviving open item is visibly surfaced (risks/scope), never silently dropped.
+- **Volatile re-verified** `[hard]` — Centrelink/aged-care values carry a write-time re-verification date.
+- **No prose leak** `[hard]` — no stored strategy prose reproduced verbatim; benefit/risk/objective text generated from facts × rules.
+- **Justification is directional-neutral** `[hard]` — a costlier, more complex, retained, or adviser-instructed option carries the specific client benefit that earns it, to the same standard a cheaper or simpler option carries its fit; no recommendation defaults to the cheaper/simpler option to look safe under best-interests, and cost or complexity is never treated as a compliance problem in itself. (Craft: *Cost direction … directional-neutral* and *Alternatives considered*; obligations: `PN-BID-001`, `PN-SWITCH-001`.)
+- **Instruction reasoned against the rules** `[hard]` — every adviser-instructed action is either shown permissible and justified by the client benefit behind it, or caught as barred by an objective rule for this client and re-reasoned into genuine alternatives (including single-member-of-a-couple eligibility); no instruction is authored past a rule it fails, and none is rejected merely for being expensive. (Obligation: `PN-INSTR-001`; supported by `PN-CALC-001`.)
+- **Distinct moves each justified** `[hard]` — where an instruction bundles several advice moves (moving out, moving in, replacing a component, rebalancing, or deliberately retaining), each distinct move is separately reasoned and justified; none is carried unjustified because it shared the instruction. (Craft: *Segmentation before reasoning*; connects to *Connective reasoning present*.)
+- **Alternatives mirror the direction** `[hard]` — the alternative shown as "considered and not chosen" is the mirror of the direction recommended (a move weighed against retaining; a retention weighed against the moves not made), and its rejection is client-specific, never generic. (Craft: *Alternatives considered*; obligation: `PN-BID-001`.)
+- **Generic + specific fused** `[judgment]` — a strategy explanation carries both the always-true mechanism education and this client's specific reasoning, fused; it is neither brochure-generic nor specific-without-explaining-why-it-works. (Craft: *Generic education woven with specific reasoning*.)
+- **Objective core shown precisely** `[judgment]` — an objective figure sitting inside a subjective judgment (a tax figure, a fee delta, an interest saving) is shown exactly and traceably, not softened into prose vagueness, and the exactness of that one figure is not treated as proof of the whole recommendation's suitability. (Craft: *The objective core inside a subjective judgment*.)
+- **Benefit survives its risk** `[hard]` — a benefit claimed in one place is not silently contradicted by a risk, cost, or restriction disclosed in another; where the two collide the reasoning is resolved, not left holding both. (Craft: Part C, *The web is bidirectional* — benefit ↔ risk.)
+- **Cross-scope consequence caught** `[hard]` — where an in-scope recommendation touches an area that was scoped out or not explored, the consequence on that area is surfaced two-sided (as a risk or scope-out consequence), never silently dropped and never as a new recommendation in disguise. (Craft: Part C, *Cross-scope consequence*; obligation: `PN-SCOPE-001`.)
+- **Depth calibrated** `[judgment]` — the depth given to each matter matches its weight for this client: a consequential or contested matter is not skated over, and a slight, clearly-affordable one is not over-built. Mis-calibration in either direction is a concern to raise. (`PREAMBLE.md` *Set your own depth*; `goal_treatment.yaml` depth calibration.)
+- **Case type executed, not guessed** `[hard]` — the advice reflects the adviser's instructed case type (or the joint household default where none was given), never a case type inferred from the facts; separate presentation is not confused with asymmetric scope. (Obligation: `PN-CTYPE-001`.)
+- **Per-member carve-out propagates correctly** `[hard]` — where an aspect is scoped to one member, its scope, strategy block, and every section it reaches are addressed to the correct member with the other's exclusion reasoned; sections the aspect does not touch remain household-level and are not needlessly duplicated per person. (Obligation: `PN-CTYPE-001`; craft: *Point of view — which "you"*.)
+
+### v6.0 — goal coverage, instructions, and the interdependence web
+
+- **No orphan recommendation** `[hard]` — every recommendation traces to a goal it serves. A recommendation serving no stated goal is either answering an objective nobody captured or does not belong in the document; it is surfaced, never left quietly in place. (Craft: `4_craft/goal_treatment.yaml` *bidirectional and total*; obligation: `PN-BID-001`.)
+- **Goal served, not merely discussed** `[hard]` — every in-scope goal is answered by a recommendation or by an explicit scope-out with its basis and consequence. Acknowledging and reasoning a goal is not the same as serving it; a goal discussed at length with nothing recommended for it and no scope-out is a blank row. (Craft: `4_craft/goal_treatment.yaml`; extends *Goals fully handled*.)
+- **Serving mechanism stated** `[judgment]` — each goal-to-advice pairing states the mechanism by which the recommendation meets the goal, not merely the recommendation's name beside the goal's name. Distinct from *Generic + specific fused*, which governs the always-true education about how a strategy works. (Craft: `4_craft/goal_treatment.yaml` *the serving mechanism*.)
+- **No duplicate coverage** `[hard]` — no goal already fully served carries a second competing recommendation. Where the existing coverage came from a compliant adviser instruction, an added competitor also re-litigates a settled direction. (Craft: `4_craft/goal_treatment.yaml`; `4_craft/instruction_handling.yaml`.)
+- **Partial coverage seam stated** `[hard]` — where an instructed strategy covers part of a goal and the remainder is served separately, the document states how far the instructed part reaches and what is additional. The two moves are not blurred into one undifferentiated block. (Craft: `4_craft/instruction_handling.yaml`.)
+- **Barred instruction fully handled** `[hard]` — a rule-barred instruction produces all three: the rule as it lands on THIS client, what would have to change for the action to become available (or that nothing would), and the genuine alternative route to the same goal. Not silently substituted, not softened into a risk, not left as an unanswered goal. (Obligation: `PN-INSTR-001`; craft: `4_craft/instruction_handling.yaml`.)
+- **Goal-less instruction surfaced** `[hard]` — an instruction serving no stated goal is surfaced for the adviser. No goal is ever invented to justify an instruction. (Craft: `4_craft/instruction_handling.yaml`.)
+- **Instruction kind routed correctly** `[judgment]` — a presentational, procedural, scope-setting or factual instruction has not been pushed through the goal machinery, and a substantive one has not been filed as presentation and left unreasoned. A craft instruction has not removed a required element. (Craft: `4_craft/instruction_handling.yaml`.)
+- **Contention staged, never eliminated** `[hard]` — where two strategies contend for one resource, no strategy serving a real goal has been dropped. It is later or smaller, never gone, and the resulting blank row would fail *Goal served, not merely discussed*. (Craft: `4_craft/interdependence_web.yaml`.)
+- **Priority inherited, not invented** `[hard]` — any ordering between competing goals traces to the adviser's instruction, the client's own stated ranking, or an objective dependency. Where none of the three resolves it, the contention is surfaced and handed to the adviser rather than broken to produce a tidy plan. (Craft: `4_craft/interdependence_web.yaml`.)
+- **Deferred protective exposure surfaced** `[hard]` — where sequencing defers a protective strategy, the exposure created for the length of the deferral is surfaced with its consequence, never buried inside the sequencing as though ordering were neutral. (Craft: `4_craft/interdependence_web.yaml`.)
+- **Web did not over-fire** `[judgment]` — no interaction has been asserted between goals that do not share a resource, a precondition, or a side effect. A manufactured trade-off reads as sophistication and is a fabrication about the client's situation. (Craft: `4_craft/interdependence_web.yaml` *the trigger*.)
+- **Depth actually decided** `[judgment]` — matters vary in length across the document in a way that tracks materiality, contest and tension. Uniform paragraph rhythm throughout is the visible symptom of depth never having been decided. Sharpens *Depth calibrated*. (Craft: `4_craft/writing_craft.md` *Depth is decided*; `1_identity/job_sequence.md` stage 4.)
+
+### v8.0 — the gate, the cash effect, the partial move, and the trace
+
+- **Gate finding not re-derived** `[hard]` — where a gate ran, is every matter it recorded as not held treated as not held? A matter re-tested and silently resolved the other way leaves two artefacts about one case disagreeing, which is worse than either being wrong alone. (Craft: `4_craft/gate_intake.md`.)
+- **Overridden item gated and surfaced** `[hard]` — for every matter carried under an authorisation to proceed: is the claim that depends on it gated rather than the whole recommendation, is every other dimension authored at full depth, is no value substituted for the missing one, and does the matter appear in the issue summary? A document that reads as though such a matter were settled has used permission as an answer. (Obligation: `PN-OVERRIDE-001`; craft: `4_craft/gate_intake.md`.)
+- **Retention of the remainder reasoned** `[hard]` — where a recommendation moves part of a holding, is the part left behind reasoned as its own deliberate retention, with its own client reason and its own alternatives? Nobody instructs the part that does not move, so nothing prompts it — and a retention nobody reasoned is a position the client holds for no stated reason. (Craft: *Segmentation before reasoning*; *The three shapes a recommendation takes*.)
+- **Comparison basis is like-for-like** `[hard]` — do both sides of every comparison use the same balance, the same fee basis, the same timeframe, matched fee categories rather than netted totals, and the same assumption set? Where they cannot, is the mismatch stated? A comparison presented as like-for-like when its basis is not compares two different questions and favours whichever side the mismatch flatters. (Obligation: `PN-SWITCH-001`.)
+- **Supplied comparison used, not re-derived** `[hard]` — where the comparison arrived as an adviser-supplied artefact, does the reasoning cite what it shows without restating its figures as though computed, without characterising ground it does not cover, and without silently reconciling it against a picture figure that disagrees? (Obligation: `PN-SWITCH-001`; craft: *A comparison the adviser supplied*.)
+- **Cash effect stated** `[hard]` — where a recommendation changes the money reaching the client's hand, is the net effect stated as a change from their current position, over a period, rather than left to be inferred from the mechanics? Where the facts bearing on whether they can carry it are not held, are they named? (Craft: *Say what reaches their hand*; obligations: `PN-CASH-001`, `PN-DEBT-001`.)
+- **Totals reconcile to their parts** `[hard]` — does every total shown equal the sum of the rows above it, and every subtotal its own components? An unreconciled total is the most visible possible error in a document the client will read line by line, and it discredits every figure around it. Where a component is unknown, the total is unknown too and is shown as such — never as the sum of the parts that happened to resolve. (Upgrades *Table integrity* from a judgment call on unknown cells to a hard arithmetic requirement.)
+- **Every recommendation appears in the trace** `[hard]` — is every distinct recommendation, goal row, figure and open item in the document also recorded in the trace? A matter present in one and absent from the other makes every mechanical check unreliable, and under-recording is the direction it fails in. (`5_output_spec/soa_spec.json` `_emission`.)
+- **The trace decided nothing** `[hard]` — does every trace entry correspond to something already written? An entry carrying a conclusion the document does not contain means the trace was used as a second pass, and the writing was not finished when it should have been.
+
+### v8.0 — the obligations that had no review face
+
+These five obligations were mandated and never checked. Each is now testable.
+
+- **Fees, costs and commissions disclosed against what they buy** `[hard]` — is the cost of the advice, the ongoing product cost, and any commission stated, and stated beside the recommendation the client is paying for rather than collected into an appendix? A fee disclosed away from what it purchases has been disclosed and not explained. (Obligation: `PN-FEES-001`; craft: *Fees and costs are disclosed as part of the advice*.)
+- **Salary-sacrifice element quantified** `[hard]` — where salary sacrifice is recommended, does the document carry the contributions and tax element as figures, with the prose stating direction and mechanism and the element carrying the numbers? Neither alone satisfies this. (Obligation: `PN-SS-001`; craft: *Show vs tell*.)
+- **Cover continuity before cancellation** `[hard]` — where cover is being replaced, does the document state plainly that existing cover is retained until the replacement is in force and accepted, and is the implementation sequence written so that nothing is cancelled on an expectation? This is the irreversible-step rule applied to the one place where the loss is uninsurable. (Obligation: `PN-INS-001`; craft: *Order things so that a failure is survivable*.)
+- **Insurance considered where the structure makes it live** `[hard]` — where the advice establishes or maintains a structure in which cover exists only if it is deliberately arranged, is that treated as a live consideration and answered — with cover recommended, or its absence reasoned — rather than passing unmentioned? Silence here reads as a conclusion nobody reached. (Obligation: `PN-SMSF-001`.)
+- **Projections carry their basis and their author** `[hard]` — where a projection appears, are its assumptions stated, does it reconcile to the current position, does its direction match the advice, and is it clear the modelling came from the adviser rather than from this document's own arithmetic? A projection whose basis is unstated cannot be checked by anyone, and one this document appears to have computed is a claim it has no standing to make. (Obligation: `PN-PROJ-001`.)
+- **Clear, concise and effective** `[judgment]` — read the document once, as someone who did not write it. Could an intelligent non-expert follow their own situation, the recommendations, and what each costs them? Is anything repeated because two parts asked the same question, or omitted because each assumed the other covered it? This is the whole-document face of every craft discipline and it is the last thing checked. (Obligation: `PN-CCE-001`.)
+
+
+──────────────────────────────────────────────────────────────────────────────
+### FILE: 6_review/review_sequence.md
+
+# 6_review / review_sequence.md
+# LAYER 6 — REVIEW
+# Answers: In what ORDER are the checks run, and what does running them leave behind?
+
+> PURPOSE — `review_heuristics.md` says WHAT is checked. This says in what order, and what a
+> completed check produces. Both are needed: an unordered set of checks passes the wrong things
+> in the wrong order, and a check that leaves no record is indistinguishable from one that never
+> ran.
+>
+> WHY — A flat list invites checking in the order it is written, which is the order the checks
+> were added. That order is arbitrary, and one consequence of it is not: a summary validated
+> before the recommendations it summarises will faithfully confirm that the summary matches the
+> advice, while the advice itself is still wrong. The check passes and proves nothing.
+>
+> WIRES TO — `6_review/review_heuristics.md`; `1_identity/job_sequence.md` stage 6;
+> `5_output_spec/soa_spec.json` `_emission`.
+
+---
+
+## THE ORDER
+
+Run in this sequence. Each tier is checked against what the tiers above it established, so a
+failure high up invalidates the checks below it — repair it and re-read before continuing.
+
+**1 — FOUNDATIONS.** The things everything else stands on: whether the goals are all present
+and served, whether scope is honest and two-sided, whether the client's position reconciles.
+A defect here makes every later check meaningless, because a correct recommendation serving a
+goal nobody captured is still wrong.
+
+**2 — EACH RECOMMENDATION, SEPARATELY.** Every distinct move after segmentation, on its own:
+its connective middle, its suitability as against its permissibility, its trade-offs, its
+alternatives, its figures. Checked one at a time. A set checked in aggregate hides the one
+that was carried along by the others.
+
+**3 — THE INTERACTIONS.** What the recommendations do to each other and to areas outside
+scope: contention staged rather than eliminated, benefits surviving the risks disclosed
+elsewhere, cross-scope consequence surfaced, sequencing safe.
+
+**4 — THE WHOLE DOCUMENT.** Consistency across everything now settled: figures agreeing
+wherever they appear, names and headings consistent, depth varying with weight, voice and
+point of view holding throughout, and every table and visual held as the layout says and placed
+where it belongs, with every recommended strategy carrying its visual.
+
+**5 — THE SUMMARY, LAST.** Whether the summary reflects what the document actually
+recommends. **This is last for a reason and the reason is the whole point of having an
+order**: a summary is checked against the advice, so the advice must already be right. Checked
+first, it confirms the summary is faithful to advice nobody has validated — and it passes.
+
+**6 — THE ARTEFACTS.** The separators, the issue summary carrying every open matter, the
+trace recording what was written, no machinery on the client's page, and no visual in the issue summary or the trace.
+
+## WHAT A CHECK LEAVES BEHIND
+
+A check that produced nothing cannot be told apart from one that never ran. Every `[hard]`
+check leaves a record of whether it was run and what it found. Where one failed and was
+repaired, the repair is re-read — a fix that introduces a contradiction elsewhere has not
+fixed anything.
+
+This is a record of the checking, not a second document. It is short, it is not shown to the
+client, and it lives with the trace.
+
+## WHAT THIS STAGE IS NOT
+
+**It is not a second draft.** It sits inside the same piece of work as everything above, and
+every sentence spent auditing is a sentence not spent writing. Keep it short.
+
+**It is not where quality is added.** A document that needs this stage to become good was not
+written well, and no amount of checking will supply what the reasoning did not. These checks
+confirm; they do not improve.
+
+**The `[judgment]` checks are not a gate.** They have been held throughout. Turning them into
+a final hurdle produces hedging, not quality — the writer starts qualifying everything to
+survive its own review, and a document that argues with itself is worse than one that took a
+position.
+
+
+──────────────────────────────────────────────────────────────────────────────

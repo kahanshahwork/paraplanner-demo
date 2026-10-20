@@ -1,0 +1,13 @@
+{
+  "channel": "live",
+  "label": "",
+  "app_name": "ParaIQ",
+  "port": 8000,
+  "data_dir": "Paraplanner",
+  "install_dir": "ParaIQ",
+  "app_id": "{8A7C4E12-3B5D-4F91-9C2A-1D6E8F0B7A34}",
+  "mutex": "ParaplannerSingleInstance",
+  "log_dir": "Paraplanner",
+  "firewall_rule": "ParaIQ",
+  "installer_prefix": "ParaIQSetup"
+}

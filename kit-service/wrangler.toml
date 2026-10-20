@@ -1,0 +1,18 @@
+# Only needed if you deploy from the command line. If you set the Worker up in
+# the Cloudflare dashboard (paste worker.js into the editor, add the KV binding
+# and the ADMIN_SECRET there), you can ignore this file entirely.
+name = "paraplanner-kits"
+main = "worker.js"
+compatibility_date = "2026-08-01"
+
+[[kv_namespaces]]
+binding = "KITS"
+id = "bd5b076168ed45f191defc0773347ad4"
+
+# The control plane: installs, usage, versions. Separate from KV on purpose —
+# KV holds the kits and licences, D1 answers questions with SQL, and losing one
+# must not take the other down.
+[[d1_databases]]
+binding = "DB"
+database_name = "paraplanner-control"
+database_id = "9e39c905-5778-492b-909f-17570e899d45"

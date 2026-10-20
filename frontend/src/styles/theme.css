@@ -1,0 +1,156 @@
+:root {
+  /* ParaIQ — ink and paper.
+   *
+   * WHY THIS CHANGED. Orin is drawn in flat ink: #0a0a0c on #f9f9f9, no chroma
+   * at all. The old palette was a cool SaaS blue on blue-grey, and a warm
+   * monochrome mascot sitting on a cold blue field looked borrowed rather than
+   * designed — the two never agreed on a temperature.
+   *
+   * So the app is built from the mascot outwards. Near-black warm ink for text
+   * and the rail, warm paper for the field, and ONE restrained accent. Colour
+   * is reserved for meaning: a green badge means something, and it only reads
+   * that way because nothing else on screen is competing for attention.
+   *
+   * THE NEUTRALS ARE COOL, NOT WARM. They were cream — greys carrying yellow —
+   * and beside a pure #0a0a0c mark that reads as light brown rather than as
+   * paper. The greys here have no hue at all, so the only thing on screen with
+   * a colour is something that means something. */
+
+  /* The rail: the mascot's own ink. It was #171613, a warm near-black chosen
+   * before the accent was settled — close enough to read as "dark" and far
+   * enough from #0a0a0c that Orin sat on it like a sticker rather than
+   * belonging to it. Now they are the same family, and the logo dissolves into
+   * the rail instead of floating on top of it. */
+  --rail-bg: #111113;
+  --rail-bg-2: #0a0a0c;
+  --rail-active: #26262a;
+  --rail-text: #b4b4b8;
+  --rail-text-dim: #76767b;
+  --rail-heading: #5c5c61;
+
+  /* Paper. Warm, low-contrast against white cards — a page, not a screen. */
+  --bg: #f7f7f8;
+  --surface: #ffffff;
+  --border: #ececed;
+  --border-strong: #dcdcde;
+
+  /* Ink. --text is the mascot's own black, so type and Orin match exactly. */
+  --text: #0a0a0c;
+  --text-soft: #5b5b60;
+  --text-dim: #8e8e94;
+
+  /* THE ACCENT IS INK, NOT A COLOUR.
+   *
+   * It was #3a4668, a muted indigo-slate. Low-chroma, defensible on its own —
+   * and wrong here. Orin has no chroma whatsoever, so ANY hue used for primary
+   * buttons became the loudest thing on screen and pulled against the one
+   * element the eye should land on. Two things asking to be looked at is one
+   * thing too many.
+   *
+   * So the primary action is ink on paper. It is the highest contrast the
+   * palette can produce, which makes it unmissable without being colourful,
+   * and it leaves green, amber and red as the only colours in the interface —
+   * which is what lets them still mean something. */
+  --accent: #0a0a0c;
+  --accent-hover: #26262a;
+  --accent-soft: #f1f1f2;
+
+  /* Informational status only — never an interactive element. This is the old
+   * accent, demoted. A case that is mid-pipeline needs to look different from
+   * one that has not started, and grey cannot say that. Kept low-chroma so it
+   * still sits quietly on warm paper. */
+  --info: #3a4668;
+  --info-soft: #edeef4;
+
+  /* Status colours, desaturated to sit on warm paper. The old ones were pure
+   * screen colours and glowed against a cream field. */
+  --green: #2f7d57;
+  --green-soft: #e8f2eb;
+  --amber: #9a6216;
+  --amber-soft: #f7efdf;
+  --red: #a33b34;
+  --red-soft: #f7eae8;
+  --purple: #5f4b8b;
+  --purple-soft: #efecf5;
+
+  --radius: 14px;
+  --radius-sm: 10px;
+  /* Warm-tinted shadow. A grey shadow on warm paper reads as dirt. */
+  --shadow-card: 0 1px 2px rgba(17,17,19,.04), 0 1px 3px rgba(17,17,19,.06);
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+}
+
+* { box-sizing: border-box; }
+html, body, #root { height: 100%; margin: 0; }
+body {
+  font-family: var(--font);
+  background: var(--bg);
+  color: var(--text);
+  -webkit-font-smoothing: antialiased;
+}
+
+a { color: inherit; text-decoration: none; }
+button { font-family: inherit; cursor: pointer; }
+
+/* ---- reusable primitives ---- */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-card);
+}
+
+.btn {
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 9px 16px; border-radius: 10px; font-size: 14px; font-weight: 600;
+  border: 1px solid var(--border-strong); background: var(--surface); color: var(--text);
+  transition: background .12s, border-color .12s;
+}
+.btn:hover { background: var(--accent-soft); }
+.btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+/* Was #1a54c2 — a bright blue left over from the old theme, which meant the
+ * primary button turned vivid on hover no matter what --accent said. Lifting
+ * toward grey instead: the button gets lighter under the cursor, which reads as
+ * a response without introducing a colour the palette does not contain. */
+.btn-primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); }
+.btn-danger { color: var(--red); border-color: var(--red-soft); background: var(--red-soft); }
+.btn-ghost { border-color: transparent; background: transparent; color: var(--text-soft); }
+.btn-sm { padding: 6px 12px; font-size: 13px; }
+
+.badge {
+  display: inline-flex; align-items: center; padding: 3px 10px;
+  border-radius: 999px; font-size: 12px; font-weight: 600;
+}
+.badge-green { background: var(--green-soft); color: var(--green); }
+.badge-amber { background: var(--amber-soft); color: var(--amber); }
+/* NOT the accent any more. This badge marks an informational state — a case
+ * that has been extracted, work in progress — and pointing it at an ink accent
+ * made it identical to badge-gray, so "extracted" and "created" became the same
+ * pill. The old indigo was never the problem; using it for BUTTONS was. Kept
+ * here, where a distinct hue still carries meaning, and nowhere else. */
+.badge-blue  { background: var(--info-soft); color: var(--info); }
+.badge-gray  { background: #f1f1f2; color: var(--text-soft); }
+
+.input {
+  width: 100%; padding: 10px 14px; border: 1px solid var(--border-strong);
+  border-radius: 10px; font-size: 14px; background: var(--surface); color: var(--text);
+}
+/* --accent-soft is nearly the paper colour, so an outline in it was an
+ * invisible focus ring — fine to look at, impossible to navigate by keyboard.
+ * A translucent ink halo is visible on both white cards and warm paper. */
+.input:focus {
+  outline: 2px solid rgba(10, 10, 12, .16);
+  outline-offset: 1px;
+  border-color: var(--accent);
+}
+
+.label { font-size: 12px; font-weight: 600; color: var(--text-soft); margin-bottom: 6px; display: block; }
+
+.muted { color: var(--text-dim); }
+.hstack { display: flex; align-items: center; gap: 12px; }
+.vstack { display: flex; flex-direction: column; gap: 12px; }
+.spacer { flex: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; animation: none !important; }
+}

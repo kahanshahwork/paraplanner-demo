@@ -1,0 +1,85 @@
+/* Backups, and the shared delete dialog. Uses the theme tokens rather than
+   restating colours, so this looks like the rest of the app. */
+
+.backups { max-width: 980px; padding-bottom: 48px; }
+
+.bk-head {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: 16px; margin-bottom: 18px;
+}
+.backups h1 { font-size: 22px; font-weight: 600; margin: 0 0 4px; }
+.bk-sub { color: var(--text-soft); font-size: 13px; margin: 0; max-width: 62ch; }
+
+.bk-error, .bk-notice {
+  margin: 12px 0; padding: 10px 12px; border-radius: var(--radius-sm);
+  font-size: 13px; line-height: 1.5;
+}
+.bk-error  { background: var(--red-soft);   border: 1px solid #f3c6c6; color: #a32d2d; }
+.bk-notice { background: var(--green-soft); border: 1px solid #c3e6d0; color: #12693a; }
+
+.bk-empty {
+  color: var(--text-soft); font-size: 13px; line-height: 1.6;
+  padding: 28px 0; max-width: 60ch;
+}
+.bk-empty p { margin: 0 0 8px; }
+
+.bk-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.bk-table th {
+  text-align: left; font-size: 11px; font-weight: 600; text-transform: uppercase;
+  letter-spacing: .04em; color: var(--text-dim);
+  padding: 8px 10px; border-bottom: 1px solid var(--border);
+}
+.bk-table td { padding: 12px 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
+
+.bk-label { font-weight: 500; }
+.bk-meta { display: flex; gap: 6px; margin-top: 5px; flex-wrap: wrap; }
+/* Tabular figures so timestamps line up down the column and a glance can
+   compare them without reading each one. */
+.bk-when { color: var(--text-soft); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bk-size { color: var(--text-soft); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bk-files { color: var(--text-dim); }
+
+.bk-actions { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
+.bk-actions .btn { text-decoration: none; }
+
+/* A manifest whose archive has gone. Dimmed rather than hidden — a firm
+   believing they hold a copy they do not is the worse failure. */
+.bk-missing { opacity: .55; }
+
+.bk-note {
+  margin-top: 18px; font-size: 12px; color: var(--text-dim);
+  line-height: 1.6; max-width: 62ch;
+}
+
+/* ------------------------------------------------- the delete dialog ------ */
+.del-dialog { font-size: 13px; line-height: 1.55; }
+.del-what { margin: 0 0 10px; }
+.del-what strong { font-weight: 600; }
+
+.del-warning {
+  background: var(--amber-soft); border: 1px solid #f0dcae; color: #92500a;
+  padding: 9px 11px; border-radius: var(--radius-sm); margin: 0 0 10px;
+}
+/* Reassurance, so it reads as calm rather than as another alarm. The point of
+   the sentence is to change the decision, not to add to the noise. */
+.del-backup {
+  background: var(--green-soft); border: 1px solid #c3e6d0; color: #12693a;
+  padding: 9px 11px; border-radius: var(--radius-sm); margin: 0 0 14px;
+}
+.del-error {
+  background: var(--red-soft); border: 1px solid #f3c6c6; color: #a32d2d;
+  padding: 9px 11px; border-radius: var(--radius-sm); margin: 12px 0 0;
+}
+.del-dialog .label { display: block; margin-bottom: 6px; font-size: 12px; }
+.del-dialog .input { width: 100%; }
+.del-actions {
+  display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px;
+}
+
+@media (max-width: 720px) {
+  .bk-head { flex-direction: column; }
+  .bk-table thead { display: none; }
+  .bk-table td { display: block; border: 0; padding: 3px 0; }
+  .bk-table tr { display: block; padding: 12px 0; border-bottom: 1px solid var(--border); }
+  .bk-actions { justify-content: flex-start; margin-top: 8px; }
+}

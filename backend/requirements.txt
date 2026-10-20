@@ -1,0 +1,39 @@
+fastapi==0.115.0
+uvicorn[standard]==0.30.6
+pydantic==2.9.2
+httpx==0.27.2
+python-multipart==0.0.12
+openpyxl==3.1.5
+python-dotenv==1.0.1
+
+# --- document rendering -------------------------------------------------
+# img2pdf wraps an image's ORIGINAL compressed stream in a PDF container
+# without decoding it, so a JPEG survives byte-identical. Pillow would
+# re-encode and cost a generation of quality on every pass; it is here only
+# as the fallback for GIF/BMP/TIFF, which img2pdf cannot embed directly and
+# which are normalised through lossless PNG.
+img2pdf==0.5.1
+pillow==10.4.0
+
+# Reads the produced PDF back to verify the conversion carried the content.
+pypdf==5.1.0
+
+# --- Windows only: native Office automation -----------------------------
+# Word, Excel and PowerPoint are the reference implementation of their own
+# formats. Installed conditionally so the backend still starts on Linux for
+# development, where conversion is refused rather than silently degraded.
+pywin32==306; sys_platform == 'win32'
+psutil==6.1.0; sys_platform == 'win32'
+
+
+# --- kit service client -------------------------------------------------
+# Encrypts the on-disk kit cache. Not protection against someone holding the
+# licence key (they can just ask the server) — it stops the kit sitting in a
+# readable file on a shared office machine, which is the realistic exposure.
+#
+# A RANGE, not a pin. cryptography is a shared dependency: pyopenssl, requests
+# and anything doing TLS pull it in too, and an exact pin here wins the
+# resolution and silently DOWNGRADES it under those packages. The result is a
+# broken pyopenssl and TLS failures somewhere unrelated to kits. Fernet's API
+# has been stable for years, so the range costs nothing.
+cryptography>=45.0.7,<47
