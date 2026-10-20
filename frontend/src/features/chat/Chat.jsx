@@ -133,6 +133,18 @@ export default function Chat() {
     const el = threadRef.current;
     if (el) atBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 140;
   };
+  // A long chat has nothing between "scroll" and "scroll for a while" — these
+  // two jump straight to either end. Scrolling to the top also turns off the
+  // auto-follow (atBottom), the same way reading upward by hand already does,
+  // so a new token streaming in does not immediately drag the view back down.
+  const jumpToTop = () => {
+    atBottom.current = false;
+    threadRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  const jumpToBottom = () => {
+    atBottom.current = true;
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  };
   useEffect(() => {
     if (atBottom.current) bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [chat?.messages?.length, live?.content, live?.reasoning]);
@@ -754,6 +766,19 @@ export default function Chat() {
           )}
           <div ref={bottomRef} />
         </div>
+
+        {/* JUMP TO EITHER END. Added back for long chats — the only way to
+            reach the first message before this was scrolling by hand through
+            everything in between. Shown only once there is a thread worth
+            jumping around in. */}
+        {chat && chat.messages?.length > 0 && (
+          <div className="chat-jump">
+            <button className="chat-jumpbtn" title="Jump to the top" aria-label="Scroll to top of chat"
+              onClick={jumpToTop}>↑</button>
+            <button className="chat-jumpbtn" title="Jump to the latest message" aria-label="Scroll to bottom of chat"
+              onClick={jumpToBottom}>↓</button>
+          </div>
+        )}
 
         <footer className="chatcomposer">
           {chat && lastIsAssistant && !streaming && (

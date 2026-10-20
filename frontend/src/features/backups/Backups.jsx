@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "../../api/client";
 import { useAuth } from "../auth/AuthContext";
 import DeleteDialog from "../../components/DeleteDialog";
+import { stampWithSeconds } from "../../lib/datetime";
 import "./backups.css";
 
 /**
@@ -18,14 +19,10 @@ import "./backups.css";
  */
 
 function when(iso) {
-  if (!iso) return "";
-  const d = new Date(iso);
-  // The firm's own clock, not UTC. Someone checking whether a backup covers
-  // the work they did this afternoon should not have to convert anything.
-  return d.toLocaleString(undefined, {
-    year: "numeric", month: "short", day: "numeric",
-    hour: "2-digit", minute: "2-digit", second: "2-digit",
-  });
+  // Indian Standard Time, to the second — see lib/datetime.js. The second
+  // matters here specifically: two backups taken moments apart (one by a
+  // save, one by a scheduled copy) need telling apart.
+  return iso ? stampWithSeconds(iso) : "";
 }
 
 function size(bytes) {

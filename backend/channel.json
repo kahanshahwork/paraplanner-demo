@@ -9,5 +9,6 @@
   "mutex": "ParaIQDemoSingleInstance",
   "log_dir": "ParaIQ-Demo",
   "firewall_rule": "ParaIQ Demo",
-  "installer_prefix": "ParaIQSetup-demo"
+  "installer_prefix": "ParaIQSetup-demo",
+  "removal_pubkey": "4f1ac8a110a393b7a7036b3ecc7edafe6f453448480d13b13e80b70a7a7f3b05"
 }

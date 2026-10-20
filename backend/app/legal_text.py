@@ -44,7 +44,8 @@ NOTICE_BODY = (
     "strictly prohibited. Infringement is a civil wrong and a criminal offence "
     "(Copyright Act, 1957, sections 63, 63B, 65A and 65B), punishable by "
     "imprisonment of up to three years and a fine of up to \u20b92,00,000, and may "
-    "lead to an injunction, damages and withdrawal of your licence."
+    "lead to an injunction, damages, withdrawal of your licence and removal of this "
+    "installation from your computer."
 )
 
 

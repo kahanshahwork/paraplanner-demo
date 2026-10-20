@@ -20,7 +20,7 @@
 ; backend\app\legal_text.py (and the terms bundled in the app), so the setup
 ; screen, Add/Remove Programs and the app itself always say the same thing.
 #include "build\legal.iss"
-#define AppVersion     "0.7.18"
+#define AppVersion     "0.7.19"
 ; CHANGE THIS. It appears in Add/Remove Programs and on the SmartScreen
 ; warning the first person to run this will see, so a leftover demo name is the
 ; one place a wrong word looks careless. iss_test.py fails until it is changed.
@@ -48,6 +48,21 @@ LicenseFile=build\license.txt
 DefaultDirName={#DefaultDir}
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
+; THE INSTALL FOLDER IS FIXED, FULL STOP. No page asks where to put ParaIQ, no
+; silent install can be told a different one, and nothing in this wizard ever
+; shows {#DefaultDir} on screen — not the folder page (there is none), not the
+; Ready-to-install page (disabled below, which is where Inno would otherwise
+; print "Destination location: ..."), nowhere. A fixed, never-displayed path
+; is one more thing that cannot be read off a screenshot or a support ticket.
+;
+; UsePreviousAppDir=no matters even with the folder page gone: AppId being the
+; same across versions makes Inno default {app} to whatever path was recorded
+; for the last install of this AppId, which is exactly the OLD custom folder a
+; pre-0.7.19 firm chose. Without this line the folder would never actually
+; move — see MigrateOldInstall in [Code] for how that folder is cleaned up.
+DisableDirPage=yes
+UsePreviousAppDir=no
+DisableReadyPage=yes
 OutputDir=build
 OutputBaseFilename={#InstallerPrefix}-{#AppVersion}
 SetupIconFile=..\assets\paraplanner.ico
@@ -88,6 +103,17 @@ RestartApplications=no
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
+
+; THE WARNING ON THE LICENCE PAGE'S OWN HEADING, not only in the terms text
+; a person could scroll past without reading. WizardLicense replaces the
+; page's bold title ("License Agreement" by default); LicenseLabel replaces
+; the line under it ("Please read the following important information
+; before continuing."). LicenseLabel3 — "I accept/do not accept" — is left
+; alone; it is the one piece of this page a silent install still depends on.
+; Checked for these exact words by installer\iss_test.py.
+[Messages]
+WizardLicense=COPYRIGHT WARNING: Tampering, Reproduction or Reverse Engineering Is Prohibited
+LicenseLabel=ParaIQ is proprietary software, copyrighted and licensed under Indian law. Tampering with, reproducing, copying, reverse engineering, decompiling, disassembling or otherwise extracting any part of this software is strictly prohibited under the Copyright Act, 1957 and your licence agreement. Any such breach will result in immediate revocation of your licence AND removal of this application from your computer. Read the full notice and terms below before continuing.
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"
@@ -218,35 +244,126 @@ begin
   Result := True;
 end;
 
-// Stop the copy of ParaIQ that lives in THIS install folder, and nothing else.
+// Stop the copy of ParaIQ that lives in a given install folder, and nothing
+// else. Used both for THIS install's own {app} (a straight upgrade) and for
+// an OLD custom folder found by MigrateOldInstall below.
 //
 // WHY BY PATH. pythonw.exe is a generic name - another program may be using it,
 // and the live and demo ParaIQ can both be installed on one PC. Matching the
-// full path of the interpreter inside {app} touches only this ParaIQ.
+// full path of the interpreter inside the given folder touches only that copy.
 //
 // WHY AT ALL. An old process keeps the old code in memory and the old files
 // open. Replacing files underneath it either fails or, worse, succeeds for some
 // files, so a PC can run a mixture of two versions until somebody restarts it.
-function PrepareToInstall(var NeedsRestart: Boolean): String;
+procedure StopRunningCopy(Dir: String);
 var
   ResultCode: Integer;
   Cmd: String;
 begin
-  Result := FolderMessage(ExpandConstant('{app}'));
-  if Result <> '' then
+  if (Dir = '') or (not DirExists(Dir)) then
     Exit;
   // No double quotes inside the -Command text: the only quotes are PowerShell's
   // single quotes (doubled here for Pascal), so there is nothing for the
   // Windows command-line parser to misread.
   Cmd := '-NoProfile -ExecutionPolicy Bypass -Command "' +
          'Get-CimInstance Win32_Process | ' +
-         'Where-Object { $_.ExecutablePath -eq ''' + ExpandConstant('{app}') +
+         'Where-Object { $_.ExecutablePath -eq ''' + Dir +
          '\python\pythonw.exe'' } | ' +
          'ForEach-Object { Stop-Process -Id $_.ProcessId -Force; ' +
          'Wait-Process -Id $_.ProcessId -Timeout 15 -ErrorAction SilentlyContinue }"';
   // A failure to stop is not fatal here: Inno's own CloseApplications is still
-  // on, and the verification after copying reports any file left behind.
+  // on for the new folder, and the verification after copying reports any file
+  // of ITS OWN left behind. For the old folder (migration) a locked file at
+  // worst leaves one old file the old uninstaller could not remove — the data
+  // folder is never involved either way.
   Exec('powershell.exe', Cmd, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+end;
+
+// MOVING AN OLDER, SELF-CHOSEN INSTALL TO THE NEW FIXED FOLDER.
+//
+// Up to and including 0.7.18 this installer asked where to put ParaIQ, so a
+// firm already running an older build may have it anywhere on their disk.
+// From 0.7.19 the folder is fixed (DisableDirPage above), so an existing
+// install in a different folder has to be MOVED there, not merely upgraded
+// in place at its old location.
+//
+// HOW. Read THIS AppId's own uninstall registry entry — the same one Windows
+// Add/Remove Programs reads — for the InstallLocation it recorded last time.
+// If that differs from the new fixed {app}, run that OLD folder's own
+// uninstaller, the exact uninstaller that has always shipped with ParaIQ,
+// silently. It removes only what it ever installed: {app} there, the Start
+// Menu entries and the registry key. The data folder under ProgramData is
+// outside {app} and is never part of what an uninstaller touches (see
+// CurUninstallStepChanged below) — a firm's clients, cases and documents are
+// exactly as untouched by a migration as they are by an ordinary upgrade.
+function GetOldInstallLocation(): String;
+var
+  Key: String;
+begin
+  Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#SetupSetting("AppId")}_is1';
+  if not RegQueryStringValue(HKLM64, Key, 'InstallLocation', Result) then
+    if not RegQueryStringValue(HKLM32, Key, 'InstallLocation', Result) then
+      Result := '';
+  if Result <> '' then
+    Result := RemoveBackslashUnlessRoot(Result);
+end;
+
+// Inno names its own uninstaller unins000.exe (unins001.exe, ... if a script
+// is compiled more than once into the same AppId with UninstallFilesDir
+// changed, which this one never does) — found by pattern, not hard-coded, so
+// a future change to that detail does not quietly break migration.
+function FindOldUninstaller(OldDir: String): String;
+var
+  FindRec: TFindRec;
+begin
+  Result := '';
+  if (OldDir = '') or (not DirExists(OldDir)) then
+    Exit;
+  if FindFirst(AddBackslash(OldDir) + 'unins*.exe', FindRec) then
+  begin
+    try
+      Result := AddBackslash(OldDir) + FindRec.Name;
+    finally
+      FindClose(FindRec);
+    end;
+  end;
+end;
+
+// Called once, from PrepareToInstall below — after the wizard pages (if any
+// are shown) are already past and the person has committed to installing,
+// never earlier. Running this from InitializeSetup would uninstall the old
+// copy even if the person went on to cancel the new install, leaving them
+// with neither — PrepareToInstall is the point of no return, not sooner.
+procedure MigrateOldInstall();
+var
+  OldDir, OldUninst: String;
+  ResultCode: Integer;
+begin
+  OldDir := GetOldInstallLocation();
+  if OldDir = '' then
+    Exit;                                       // first install: nothing to move
+  if Lowercase(OldDir) = Lowercase(RemoveBackslashUnlessRoot(ExpandConstant('{app}'))) then
+    Exit;                                       // already in the fixed folder
+  OldUninst := FindOldUninstaller(OldDir);
+  if OldUninst = '' then
+    Exit;                                       // nothing we can safely run
+  Log('migrating an older install out of: ' + OldDir);
+  StopRunningCopy(OldDir);
+  // /VERYSILENT suppresses the old uninstaller's own confirmation and its
+  // "your data has been kept" message box; both are redundant here and the
+  // person has already agreed to this new setup's own terms.
+  Exec(OldUninst, '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS',
+       '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  Log('old uninstaller finished (exit code ' + IntToStr(ResultCode) + ')');
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+  Result := FolderMessage(ExpandConstant('{app}'));
+  if Result <> '' then
+    Exit;
+  MigrateOldInstall();
+  StopRunningCopy(ExpandConstant('{app}'));
 end;
 
 // After copying, ask the installed files whether they ARE what this installer

@@ -989,8 +989,8 @@ export default function Extraction() {
               {result.saved_at && <small className="muted ext-when"> · {stamp(result.saved_at)}</small>}
             </h3>
             {result.mode === "add" && <span className="badge badge-blue">Added documents</span>}
-            <span className={`badge badge-${result.ok ? "green" : "amber"}`}>
-              {result.ok ? "Draft CCM ready" : "Failed"}
+            <span className={`badge badge-${result.ok ? "green" : result.error === "cancelled" ? "gray" : "amber"}`}>
+              {result.ok ? "Draft CCM ready" : result.error === "cancelled" ? "Stopped" : "Failed"}
             </span>
           </div>
           {/* NO MODEL NAME. A firm buys an outcome, not a router.
@@ -1017,6 +1017,12 @@ export default function Extraction() {
               onClick={() => nav(`/clients/${clientId}/cases/${caseId}/review`)}>
               Continue to initial review →
             </button>
+          ) : result.error === "cancelled" ? (
+            // Stopped on purpose, same wording as the live view above. There is
+            // no model output to show — nothing ran long enough to be worth it.
+            <p className="muted" style={{ marginTop: 16 }}>
+              Stopped before finishing. Nothing was saved — run it again when ready.
+            </p>
           ) : (
             <div className="ext-raw">
               <div className="muted" style={{ fontSize: 12, marginBottom: 6 }}>Model output (for debugging):</div>

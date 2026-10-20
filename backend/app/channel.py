@@ -63,7 +63,8 @@ _GUID = re.compile(r"^\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]
 _SLUG = re.compile(r"^[a-z][a-z0-9-]{0,15}$")
 
 FIELDS = ("channel", "label", "app_name", "port", "data_dir", "install_dir",
-          "app_id", "mutex", "log_dir", "firewall_rule", "installer_prefix")
+          "app_id", "mutex", "log_dir", "firewall_rule", "installer_prefix",
+          "removal_pubkey")
 
 # The values every client install has always used. Also what a missing file means.
 LIVE_DEFAULTS = {
@@ -78,6 +79,11 @@ LIVE_DEFAULTS = {
     "log_dir": "Paraplanner",
     "firewall_rule": "ParaIQ",
     "installer_prefix": "ParaIQSetup",
+    # The admin panel's Ed25519 public key (64 hex characters), pasted in by hand
+    # from Settings once the owner wants remote removal available on this channel.
+    # Blank means the feature is off: nothing this app receives can be trusted, so
+    # it is never even asked for. (Section 12 of the global context.)
+    "removal_pubkey": "",
 }
 
 # What the demo copy is seeded with. The AppId is fixed here, once, so every demo
@@ -94,6 +100,7 @@ DEMO_DEFAULTS = {
     "log_dir": "ParaIQ-Demo",
     "firewall_rule": "ParaIQ Demo",
     "installer_prefix": "ParaIQSetup-demo",
+    "removal_pubkey": "",
 }
 
 # Fields that must differ between two channels for them to coexist on one PC.
@@ -118,6 +125,7 @@ class Channel:
     log_dir: str
     firewall_rule: str
     installer_prefix: str
+    removal_pubkey: str
 
     @property
     def is_live(self) -> bool:
@@ -160,6 +168,9 @@ def validate(raw: dict) -> Channel:
         bad("mutex", "may use only letters, digits and underscore")
     if not isinstance(raw["app_id"], str) or not _GUID.match(raw["app_id"]):
         bad("app_id", "must be a GUID in braces, like {8A7C4E12-3B5D-4F91-9C2A-1D6E8F0B7A34}")
+    if not isinstance(raw["removal_pubkey"], str) or not (
+            raw["removal_pubkey"] == "" or re.match(r"^[0-9a-fA-F]{64}$", raw["removal_pubkey"])):
+        bad("removal_pubkey", "must be blank, or exactly 64 hex characters (an Ed25519 public key)")
     port = raw["port"]
     if isinstance(port, bool) or not isinstance(port, int) or not (1024 <= port <= 65535):
         bad("port", "must be a whole number from 1024 to 65535")

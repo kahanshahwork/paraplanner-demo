@@ -1,22 +1,25 @@
 import { Outlet } from "react-router-dom";
 import { useEffect, useState } from "react";
-import { timeOf } from "../../lib/datetime";
+import { timeOf, longDateOf, hourOf } from "../../lib/datetime";
 import { api } from "../../api/client";
 import { useAuth } from "../../features/auth/AuthContext";
 import Sidebar from "./Sidebar";
 import Orin from "../Orin";
 import "./layout.css";
 
-function moodForHour() {
-  const h = new Date().getHours();
+// Both read the hour in IST (see hourOf in lib/datetime), not this PC's own
+// clock — the greeting and Orin's mood should read the same way whether this
+// firm's machine is set up correctly or not, same as every other timestamp.
+function moodForHour(now) {
+  const h = hourOf(now);
   if (h < 7 || h >= 22) return "sleepy";
   if (h < 12) return "excited";
   if (h < 17) return "attentive";
   return "curious";
 }
 
-function greeting() {
-  const h = new Date().getHours();
+function greeting(now) {
+  const h = hourOf(now);
   if (h < 12) return "Good morning";
   if (h < 17) return "Good afternoon";
   return "Good evening";
@@ -79,9 +82,7 @@ export default function AppLayout() {
   const { user } = useAuth();
   const name = user?.display_name || user?.username || "";
   const now = useNow();
-  const today = now.toLocaleDateString("en-GB", {
-    weekday: "long", day: "numeric", month: "long", year: "numeric",
-  });
+  const today = longDateOf(now);
   return (
     <div className="app">
       <Sidebar />
@@ -91,10 +92,10 @@ export default function AppLayout() {
               alone. The mood follows the hour: awake through the working day,
               sleepy late on. It costs nothing and it makes the top of every
               screen feel like the same character is there. */}
-          <Orin mood={moodForHour()} size="md" alt="" className="topbar-orin" />
+          <Orin mood={moodForHour(now)} size="md" alt="" className="topbar-orin" />
           <div>
-            <h1 className="topbar-hi">{greeting()}{name ? `, ${name.split(" ")[0]}` : ""}</h1>
-            <p className="topbar-date" title="Your computer's date and time">{today} · {timeOf(now)}</p>
+            <h1 className="topbar-hi">{greeting(now)}{name ? `, ${name.split(" ")[0]}` : ""}</h1>
+            <p className="topbar-date" title="Indian Standard Time">{today} · {timeOf(now)}</p>
           </div>
           <div className="spacer" />
           <TeamPicker />

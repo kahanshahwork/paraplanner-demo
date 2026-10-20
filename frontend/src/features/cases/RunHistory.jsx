@@ -19,8 +19,12 @@ import "./runhistory.css";
 const MODE_LABEL = { fresh: "Fresh picture", add: "Added documents" };
 
 function RunLine({ run, kind, onOpen }) {
-  const status = !run.ok ? "Failed" : run.current ? "Current" : "Earlier";
-  const cls = !run.ok ? "badge-amber" : run.current ? "badge-green" : "badge-gray";
+  // A run the adviser stopped themselves is not a failure — see cancel.py.
+  // It is still recorded with ok:false (the tokens were spent either way),
+  // so this is the one place that has to tell the two apart before a badge.
+  const stopped = !run.ok && run.error === "cancelled";
+  const status = stopped ? "Stopped" : !run.ok ? "Failed" : run.current ? "Current" : "Earlier";
+  const cls = stopped ? "badge-gray" : !run.ok ? "badge-amber" : run.current ? "badge-green" : "badge-gray";
   return (
     <li className={"rh-row" + (run.current ? " rh-current" : "")}>
       <span className="rh-time">{timeOf(run.at)}</span>
@@ -33,7 +37,7 @@ function RunLine({ run, kind, onOpen }) {
               {run.ok && run.parameters ? ` · ${run.parameters} value${run.parameters === 1 ? "" : "s"}` : ""}
               {run.ok && run.mode === "add" && typeof run.added === "number" ? ` · ${run.added} new` : ""}
             </span>
-            {!run.ok && run.error && <div className="rh-err">{run.error}</div>}
+            {!run.ok && run.error && !stopped && <div className="rh-err">{run.error}</div>}
           </>
         ) : (
           <>

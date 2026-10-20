@@ -36,7 +36,7 @@ const KNOWN_KITS = ["comprehension", "readiness", "soa"];
 // the demo Worker and the live Worker can silently run different code. This
 // string is reported by /admin/status so promote.py can say "live is older than
 // demo" instead of leaving it to memory. Change it whenever worker.js changes.
-const WORKER_BUILD = "2026-10-20.3";
+const WORKER_BUILD = "2026-10-20.4";
 
 // WHICH ParaIQ THIS CONTROL PLANE SERVES: "live" (clients) or "demo" (the
 // supplier's own copy). Set by the plain-text variable CHANNEL on the Worker; a
@@ -1196,7 +1196,7 @@ async function control(request, env, path) {
   // "your licence was withdrawn" apart from "the network ate the request" —
   // and those two must produce different behaviour: one locks immediately, the
   // other waits out the grace period.
-  if (licence.status !== "active" && path !== "/v1/lease") {
+  if (licence.status !== "active" && path !== "/v1/lease" && path !== "/v1/removal" && path !== "/v1/removal/done") {
     return json({ error: "licence not valid" }, 403);
   }
 
@@ -1559,6 +1559,32 @@ async function control(request, env, path) {
       `UPDATE reset_requests SET status = 'used', used_at = ?3
         WHERE id = ?1 AND install_id = ?2 AND status = 'approved'`
     ).bind(String(body.id || "").slice(0, 40), installId, now).run();
+    return json({ ok: true });
+  }
+
+  // ---- removal orders. A PC asks every few minutes whether the supplier has signed
+  // one for it; the answer is read-only unless there is one. Works for a paused or
+  // revoked licence too, because a withdrawn licence is when an order is likeliest.
+  if (path === "/v1/removal") {
+    const fp = String(body.fingerprint || request.headers.get("x-machine") || "").slice(0, 64);
+    if (!fp) return json({ ok: true, removal: null });
+    const o = await env.DB.prepare(
+      `SELECT id, payload, sig, seen_at FROM removals
+        WHERE fingerprint = ?1 AND licence_hash = ?2 AND status = 'pending' AND expires_at > ?3
+        ORDER BY created_at DESC LIMIT 1`
+    ).bind(fp, licenceHash, now).first();
+    if (!o) return json({ ok: true, removal: null });
+    if (!o.seen_at)
+      await env.DB.prepare("UPDATE removals SET seen_at = ?2 WHERE id = ?1").bind(o.id, now).run();
+    return json({ ok: true, removal: { id: o.id, payload: o.payload, sig: o.sig } });
+  }
+
+  if (path === "/v1/removal/done") {
+    const fp = String(body.fingerprint || request.headers.get("x-machine") || "").slice(0, 64);
+    await env.DB.prepare(
+      `UPDATE removals SET status = 'done', done_at = ?3
+        WHERE id = ?1 AND fingerprint = ?2 AND licence_hash = ?4 AND status = 'pending'`
+    ).bind(String(body.id || "").slice(0, 64), fp, now, licenceHash).run();
     return json({ ok: true });
   }
 
@@ -1935,6 +1961,24 @@ const FLEET_DDL = [
      used_at     TEXT
    )`,
   `CREATE INDEX IF NOT EXISTS idx_reset_status ON reset_requests(status, created_at)`,
+  `CREATE TABLE IF NOT EXISTS removals (
+     id            TEXT PRIMARY KEY,
+     fingerprint   TEXT NOT NULL,
+     install_id    TEXT NOT NULL DEFAULT '',
+     licence_hash  TEXT NOT NULL DEFAULT '',
+     hostname      TEXT NOT NULL DEFAULT '',
+     firm          TEXT NOT NULL DEFAULT '',
+     kind          TEXT NOT NULL,
+     payload       TEXT NOT NULL,
+     sig           TEXT NOT NULL,
+     status        TEXT NOT NULL DEFAULT 'pending',
+     created_at    TEXT NOT NULL,
+     created_by    TEXT NOT NULL DEFAULT '',
+     expires_at    TEXT NOT NULL,
+     seen_at       TEXT,
+     done_at       TEXT
+   )`,
+  `CREATE INDEX IF NOT EXISTS idx_removals_fp ON removals(fingerprint, status)`,
 ];
 
 /* Create what the fleet code needs, once per Worker isolate. A pasted Worker
@@ -2111,11 +2155,20 @@ function buildAlerts(m, h, agg, latest, nowMs) {
 }
 
 
+/* One order as the panel shows it: a waiting order whose time has passed reads "expired". */
+function removalView(x, nowIso) {
+  let status = x.status;
+  if (status === "pending" && x.expires_at && x.expires_at < nowIso) status = "expired";
+  return { id: x.id, fingerprint: x.fingerprint, hostname: x.hostname, firm: x.firm, kind: x.kind,
+           status, created_at: x.created_at, created_by: x.created_by, expires_at: x.expires_at,
+           seen_at: x.seen_at || null, done_at: x.done_at || null };
+}
+
 /* ---- the admin side: all D1, no KV, few queries ---- */
 
 async function pcAdmin(request, env, path) {
   const known = ["/admin/pcs", "/admin/pc", "/admin/resets", "/admin/resets/decide",
-                 "/admin/terms"];
+                 "/admin/terms", "/admin/removal", "/admin/removals", "/admin/removal/cancel"];
   if (!known.includes(path)) return null;
   if (!env.DB) return json({ error: "control plane not configured" }, 503);
   await ensureSchema(env);
@@ -2128,7 +2181,7 @@ async function pcAdmin(request, env, path) {
   const parse = (s) => { try { return s ? JSON.parse(s) : null; } catch (e) { return null; } };
 
   if (path === "/admin/pcs" && request.method === "GET") {
-    const [mach, health, runs, cut, thin, lastRun, lastFail, lastApp, appn, rel, pend, roster] =
+    const [mach, health, runs, cut, thin, lastRun, lastFail, lastApp, appn, rel, pend, roster, rems] =
       await env.DB.batch([
       env.DB.prepare(
         `SELECT m.fingerprint, m.licence_hash, m.install_id, m.hostname, m.os,
@@ -2139,7 +2192,7 @@ async function pcAdmin(request, env, path) {
       env.DB.prepare("SELECT install_id, updated_at, data FROM install_health"),
       env.DB.prepare(
         `SELECT install_id, COUNT(*) AS runs,
-                SUM(CASE WHEN ok = 0 THEN 1 ELSE 0 END) AS failed
+                SUM(CASE WHEN ok = 0 AND IFNULL(error,'') <> 'cancelled' THEN 1 ELSE 0 END) AS failed
            FROM events WHERE day >= ?1 AND event IN ('extraction.run','review.run','soa.chat','chat.message') GROUP BY install_id`
       ).bind(day(1)),
       env.DB.prepare(
@@ -2151,29 +2204,33 @@ async function pcAdmin(request, env, path) {
           WHERE day >= ?1 AND meta LIKE '%"thin":1%' GROUP BY install_id`
       ).bind(day(7)),
       env.DB.prepare(
-        `SELECT e.install_id, e.ts, e.event, e.ok, e.ms, e.model FROM events e
+        `SELECT e.install_id, e.ts, e.event, e.ok, e.ms, e.model, e.error, e.meta FROM events e
           WHERE e.id IN (SELECT MAX(id) FROM events WHERE day >= ?1
                            AND event IN ('extraction.run','review.run','soa.chat','chat.message') GROUP BY install_id)`
       ).bind(day(7)),
       env.DB.prepare(
         `SELECT e.install_id, e.ts, e.event, e.error, e.meta FROM events e
-          WHERE e.id IN (SELECT MAX(id) FROM events WHERE day >= ?1 AND ok = 0
+          WHERE e.id IN (SELECT MAX(id) FROM events WHERE day >= ?1 AND ok = 0 AND IFNULL(error,'') <> 'cancelled'
                            AND event IN ('extraction.run','review.run','soa.chat','chat.message') GROUP BY install_id)`
       ).bind(day(7)),
       env.DB.prepare(
         `SELECT e.install_id, e.ts, e.event, e.error, e.meta FROM events e
-          WHERE e.id IN (SELECT MAX(id) FROM events WHERE day >= ?1 AND ok = 0
+          WHERE e.id IN (SELECT MAX(id) FROM events WHERE day >= ?1 AND ok = 0 AND IFNULL(error,'') <> 'cancelled'
                            AND event NOT IN ('extraction.run','review.run','soa.chat','chat.message') GROUP BY install_id)`
       ).bind(day(7)),
       env.DB.prepare(
         `SELECT install_id, COUNT(*) AS n FROM events
-          WHERE day >= ?1 AND ok = 0 AND event NOT IN ('extraction.run','review.run','soa.chat','chat.message') GROUP BY install_id`
+          WHERE day >= ?1 AND ok = 0 AND IFNULL(error,'') <> 'cancelled' AND event NOT IN ('extraction.run','review.run','soa.chat','chat.message') GROUP BY install_id`
       ).bind(day(1)),
       env.DB.prepare("SELECT app_version FROM release_channel WHERE id = 1"),
       env.DB.prepare(
         `SELECT install_id, COUNT(*) AS n FROM reset_requests
           WHERE status = 'pending' AND expires_at > ?1 GROUP BY install_id`).bind(nowIso),
       env.DB.prepare("SELECT install_id, user_id, name FROM roster_members"),
+      env.DB.prepare(
+        `SELECT fingerprint, id, kind, status, created_at, expires_at, seen_at, done_at
+           FROM removals WHERE created_at >= ?1 ORDER BY created_at DESC LIMIT 300`
+      ).bind(ago(60)),
     ]);
     const by = (r) => { const m = {}; for (const x of (r.results || [])) m[x.install_id] = x; return m; };
     const H = by(health), R = by(runs), C = by(cut), T = by(thin), LR = by(lastRun),
@@ -2181,6 +2238,8 @@ async function pcAdmin(request, env, path) {
     const names = {};
     for (const x of (roster.results || [])) names[x.install_id + "|" + x.user_id] = x.name;
     const latest = rel.results && rel.results[0] ? rel.results[0].app_version : null;
+    const O = {};
+    for (const x of (rems.results || [])) if (!O[x.fingerprint]) O[x.fingerprint] = removalView(x, nowIso);
     const rows = (mach.results || []).map((m) => {
       const hr = H[m.install_id];
       const h = hr ? parse(hr.data) : null;
@@ -2211,7 +2270,9 @@ async function pcAdmin(request, env, path) {
         headline: worst ? "[" + worst.front + "] " + worst.text : "Working normally.",
         alerts, signed_in: signedIn,
         runs_24h: r.runs || 0, ai_failed_24h: agg.ai_failed_24h,
-        last_run: lr ? { at: lr.ts, event: lr.event, ok: !!lr.ok, ms: lr.ms, model: lr.model } : null,
+        last_run: lr ? { at: lr.ts, event: lr.event, ok: !!lr.ok, ms: lr.ms, model: lr.model,
+                         stopped: lr.error === "cancelled" || (parse(lr.meta) || {}).cat === "cancelled" } : null,
+        removal: O[m.fingerprint] || null,
         last_failure: lf ? { at: lf.ts, event: lf.event, error: lf.error, meta: lfMeta } : null,
         last_problem: la ? { at: la.ts, event: la.event, error: la.error, meta: laMeta } : null,
         reset_pending: agg.reset_pending,
@@ -2246,6 +2307,62 @@ async function pcAdmin(request, env, path) {
     return json({ ok: true, machine: (mach.results || [])[0] || null,
                   health: hr ? parse(hr.data) : null, health_at: hr ? hr.updated_at : null,
                   events: rows });
+  }
+
+  /* ---- removal orders: signed by the admin panel, carried out by the PC ----
+   * The Worker only stores and hands over what the panel signed. It cannot make an
+   * order (it never holds the signing key) and it does not check the signature: the PC
+   * does, against the public key built into it. */
+  if (path === "/admin/removal" && request.method === "POST") {
+    const b = await request.json().catch(() => ({}));
+    const fp = String(b.fingerprint || "").slice(0, 64);
+    const payload = String(b.payload || "");
+    const sig = String(b.sig || "");
+    if (!fp || !payload || !sig) return json({ error: "fingerprint, payload and sig are required" }, 400);
+    if (payload.length > 600 || sig.length > 200) return json({ error: "order too large" }, 400);
+    let o; try { o = JSON.parse(payload); } catch (e) { return json({ error: "payload is not JSON" }, 400); }
+    const nowS = Math.floor(now.getTime() / 1000);
+    if (!o || o.kind !== "remove") return json({ error: "only a removal order is supported" }, 400);
+    if (o.fp !== fp) return json({ error: "the order is for a different machine" }, 400);
+    if (!/^[A-Za-z0-9_-]{8,64}$/.test(String(o.id || ""))) return json({ error: "bad order id" }, 400);
+    if (!(Number(o.exp) > nowS) || Number(o.exp) > nowS + 8 * 86400)
+      return json({ error: "the order must expire within the next 8 days" }, 400);
+    const m = await env.DB.prepare(
+      `SELECT m.fingerprint, m.licence_hash, m.install_id, m.hostname,
+              COALESCE(l.firm, m.firm, '') AS firm
+         FROM machines m LEFT JOIN licences l ON l.licence_hash = m.licence_hash
+        WHERE m.fingerprint = ?1`).bind(fp).first();
+    if (!m) return json({ error: "no such machine" }, 404);
+    const by = String(request.headers.get("x-actor") || "admin").slice(0, 40);
+    const expiresAt = new Date(Number(o.exp) * 1000).toISOString();
+    await env.DB.batch([
+      env.DB.prepare("UPDATE removals SET status = 'superseded' WHERE fingerprint = ?1 AND status = 'pending'").bind(fp),
+      env.DB.prepare(
+        `INSERT INTO removals (id, fingerprint, install_id, licence_hash, hostname, firm, kind, payload, sig,
+                             status, created_at, created_by, expires_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'remove', ?7, ?8, 'pending', ?9, ?10, ?11)`
+      ).bind(String(o.id), fp, m.install_id || "", m.licence_hash || "", m.hostname || "", m.firm || "",
+             payload, sig, nowIso, by, expiresAt),
+    ]);
+    return json({ ok: true, id: String(o.id), expires_at: expiresAt });
+  }
+
+  if (path === "/admin/removals" && request.method === "GET") {
+    const r = await env.DB.prepare(
+      `SELECT id, fingerprint, install_id, hostname, firm, kind, status, created_at, created_by,
+              expires_at, seen_at, done_at FROM removals ORDER BY created_at DESC LIMIT ?1`
+    ).bind(limit(40, 200)).all();
+    return json({ ok: true, rows: (r.results || []).map((x) => removalView(x, nowIso)) });
+  }
+
+  if (path === "/admin/removal/cancel" && request.method === "POST") {
+    const b = await request.json().catch(() => ({}));
+    const res = await env.DB.prepare(
+      "UPDATE removals SET status = 'cancelled' WHERE id = ?1 AND status = 'pending'"
+    ).bind(String(b.id || "").slice(0, 64)).run();
+    const changed = res && res.meta ? res.meta.changes : 0;
+    if (!changed) return json({ error: "that order is no longer waiting (done, expired or unknown)" }, 409);
+    return json({ ok: true, status: "cancelled" });
   }
 
   if (path === "/admin/resets" && request.method === "GET") {

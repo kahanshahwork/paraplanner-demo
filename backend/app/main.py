@@ -120,6 +120,11 @@ def _start_telemetry():
     from app.services import lease
     lease.start()
 
+    # Polls for a signed removal order. Harmless on a channel with no
+    # removal_pubkey set — see services/removal.py for why it still starts.
+    from app.services import removal
+    removal.start()
+
 
 @app.on_event("startup")
 def _warn_if_data_left_behind():

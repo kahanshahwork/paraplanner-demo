@@ -119,3 +119,21 @@ CREATE TABLE IF NOT EXISTS reset_requests (
     used_at     TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_reset_status ON reset_requests(status, created_at);
+CREATE TABLE IF NOT EXISTS removals (
+    id            TEXT PRIMARY KEY,
+    fingerprint   TEXT NOT NULL,
+    install_id    TEXT NOT NULL DEFAULT '',
+    licence_hash  TEXT NOT NULL DEFAULT '',
+    hostname      TEXT NOT NULL DEFAULT '',
+    firm          TEXT NOT NULL DEFAULT '',
+    kind          TEXT NOT NULL,
+    payload       TEXT NOT NULL,
+    sig           TEXT NOT NULL,
+    status        TEXT NOT NULL DEFAULT 'pending',
+    created_at    TEXT NOT NULL,
+    created_by    TEXT NOT NULL DEFAULT '',
+    expires_at    TEXT NOT NULL,
+    seen_at       TEXT,
+    done_at       TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_removals_fp ON removals(fingerprint, status);

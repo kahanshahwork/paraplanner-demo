@@ -9,5 +9,6 @@
   "mutex": "ParaplannerSingleInstance",
   "log_dir": "Paraplanner",
   "firewall_rule": "ParaIQ",
-  "installer_prefix": "ParaIQSetup"
+  "installer_prefix": "ParaIQSetup",
+  "removal_pubkey": ""
 }

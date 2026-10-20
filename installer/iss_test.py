@@ -143,6 +143,50 @@ check("cloud-synchronised folders are refused",
       all(w in text.lower() for w in ("\\onedrive", "\\dropbox", "\\google drive", "\\icloud")))
 check("the drive type comes from Windows, not a guess", "GetDriveTypeW@kernel32.dll" in text)
 
+print("\n-- the install folder is fixed, and an old one is migrated (0.7.19) ----")
+check("the folder-selection page is never shown", "DisableDirPage=yes" in text)
+check("a silent install cannot be pointed at a different folder",
+      "UsePreviousAppDir=no" in text)
+check("the Ready page (which prints the destination path) is hidden too",
+      "DisableReadyPage=yes" in text)
+check("the install path is never typed as a literal fallback elsewhere",
+      text.count("DefaultDirName=") == 1)
+
+check("an older, self-chosen install folder can be found again",
+      "function GetOldInstallLocation" in text and "InstallLocation" in text
+      and "Uninstall\\{#SetupSetting(\"AppId\")}_is1" in text)
+check("its own uninstaller is found by pattern, not a hard-coded name",
+      "function FindOldUninstaller" in text and "unins*.exe" in text)
+check("a differently-located old install is migrated out before the new one is copied",
+      "procedure MigrateOldInstall" in text)
+check("migration is skipped once the app is already in the fixed folder",
+      "Lowercase(OldDir) = Lowercase(RemoveBackslashUnlessRoot(ExpandConstant('{app}')))" in text)
+check("the running copy is stopped in BOTH the old folder and the new one, by path",
+      text.count("StopRunningCopy(") == 3)
+check("the old uninstaller runs fully silently, no prompts of its own",
+      "/VERYSILENT" in text and "/SUPPRESSMSGBOXES" in text)
+
+prep_body = text.split("function PrepareToInstall")[1].split("procedure CurStepChanged")[0]
+check("migration happens from PrepareToInstall, after wizard pages are already past",
+      "MigrateOldInstall" in prep_body)
+m_init = re.search(r"function InitializeSetup\(\): Boolean;\s*begin(.*?)\bend;", text, re.S)
+check("migration does NOT happen from InitializeSetup — cancelling must not remove the old app",
+      bool(m_init) and "MigrateOldInstall" not in m_init.group(1))
+
+print("\n-- the copyright warning on the licence page's own heading (0.7.19) ----")
+check("[Messages] overrides the licence page", "[Messages]" in text)
+check("legal.iss is still included before anything in [Messages] could need it",
+      text.index('#include "build\\legal.iss"') < text.index("[Messages]"))
+msg_section = text.split("[Messages]")[1].split("[Tasks]")[0]
+check("the page's bold HEADING itself carries the warning (WizardLicense)",
+      "WizardLicense=" in msg_section)
+check("the subcaption spells the warning out (LicenseLabel), accept/decline untouched",
+      "LicenseLabel=" in msg_section and "LicenseLabel3=" not in msg_section)
+low_msg = msg_section.lower()
+for w in ["tamper", "reproduc", "reverse engineering", "copyright act, 1957", "licence",
+          "revoc", "removal of this application"]:
+    check(f"the heading warning says: {w}", w in low_msg)
+
 print(f"\n{len(PASS)} passed, {len(FAIL)} failed")
 for f in FAIL:
     print("  -", f)
