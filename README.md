@@ -1,4 +1,4 @@
-# Paraplanner Platform
+# Paraplanner Platform Demo
 
 Paraplanning workbench: advisor + client management, per-case document extraction,
 CCM verification, and (later) SoA generation. Client data is the persistent record
@@ -18,7 +18,7 @@ cd backend
 python -m venv .venv && source .venv/bin/activate   # (Windows: .venv\Scripts\activate)
 pip install -r requirements.txt
 cp .env.example .env        # add provider keys when ready
-uvicorn app.main:app --reload --port 8000
+uvicorn app.main:app --reload --port 8001
 ```
 
 ### Frontend
