@@ -2,7 +2,7 @@
 
 Read with `ParaIQ-Global-Context.md`. Previous build in the demo repo: `ParaIQ-Changelog-v0.7.17.md`. Live repo and clients: 0.7.13.
 
-**Status:** built and tested in the demo scratch copy (70 suites, 2,690 checks pass, including the admin panel). Not promoted to live; not shipped to any client. The Windows-only parts are listed under "Not proven".
+**Status:** built and tested (70 suites, 2,690 checks pass, including the admin panel, on the owner's PC as well as in the sandbox). Installed on the owner's own PC on 2026-10-20 and seen working: Settings shows 0.7.18, screens `0.7.18+2610201458` on the PC and in the browser, installed files matching, and the install folder holds compiled files only. Not promoted to live; not shipped to any client. The first Windows build stopped on a text-decoding fault in the banned-word scan; the fix (`ParaIQ-0.7.18-fix1.zip`, same version number) is described in section 11. The Windows-only parts still not proven are listed under "Not proven".
 
 **Order of work when this goes out:** (1) paste the Worker (`kit-service/worker.js`, build `2026-10-20.3`) into the Worker you will use, because the new app asks for `/res/<name>`; (2) install the new admin panel; (3) build and install the new setup. An app that finds the old Worker will say its resources are unavailable and report it.
 
@@ -12,13 +12,15 @@ Find why one client's app seemed faster and different from the owner's, why a 0.
 
 ## 2. What was found (and how sure we are)
 
+The owner's real question: two of the three timings matched between the client and the owner's machines and one was about two thirds shorter, so the client's app might have been doing less work (less reasoning or effort). Every extraction runs on GPT-6 Luna Pro (OpenAI). The OpenRouter export (`openrouter_activity_2026-10-20.csv`) was compared on tokens, which are the measure of work. This assumes the keys `Eternix Demo` and `Eternix Demo 2` are the client's and `Kahan` and `preset` are the owner's (not yet confirmed by the owner). **An earlier version of this section said the client's jobs were smaller; that was wrong for extraction.**
+
 | Question | Finding | How sure |
 |---|---|---|
-| Why 22 files took about 5 minutes at the client against 10 to 12 minutes for 8 to 10 files here | The model call itself took about the same (client 310 s; yours 195 to 426 s). The extra time here is mostly different job sizes and which provider served the run. | From the OpenRouter export you supplied; not from the client's PC |
-| Why the client's SoA took about 2.5 minutes against 10 to 12 | The run was served by a faster provider (about 250 tokens a second against 60 to 95 on the provider your runs used), and it was a smaller job. | From the same export |
-| Why the CCM had 63 parameters against 120 to 180 | Most likely a different reader version plus run-to-run variation. **Not proven.** The 0.7.13 live app discards the provider and generation id, so nothing recorded what served that run. | Not proven |
-| Why the 0.7.13 install showed none of its features | The live app sent no cache rule for the page itself, the live setup script did not clear old screens before copying, nothing in the page checked that it was the right build, and Settings read the version from the server, which can be right while the screens are old. All of that is fixed in the demo code and is in this build. | A likely cause, **not proven for that client** |
-| What is the app's doing and what is the model's | App side: settings silently dropped, provider pins silently ignored, a stale resource cache, no certificate trust for a security device that re-signs HTTPS. Model side: which provider served, how much it thought. This build records every one of these per run, so the next case is answered from data, not guessed. | See section 4 |
+| Did the client's extraction do less work? | No. Client 9 Oct: 2.28M tokens in, 64.8k out, 16.0k reasoning, 310 s. The owner's 7 runs: about 0.7M to 1.0M in, mean 65.5k out, 12.0k reasoning, 286 s. Same output and more reasoning, on 2.4 times the input, in the same time. | From the export, not from the client's PC |
+| Why was the client's SoA about two thirds shorter? | Client 19 Oct (Sail Research): 162 s, 37.6k out, 23.4k reasoning, 232 tokens a second. The owner's mean (Novita): 659 s, 51.8k out, 39.6k reasoning, 80 tokens a second. That is 27% fewer output tokens, 41% fewer reasoning tokens and about three times the speed; the speed is most of the cut. The owner's own `preset` run the same day on the same provider made 27.0k out, 16.6k reasoning (61% of its output; the client 62%; Novita 72 to 86%) in 380 s at 74 tokens a second, so the lower reasoning share and the speed follow the provider, not the client's app. The client's 9 Oct run on Novita (480 s, 48k out, 40.6k reasoning) matches the owner's. | From the export. **Not proven:** 0.7.13 never recorded the effort it sent |
+| Why did the CCM have 63 parameters against 120 to 180? | The token counts do not explain it (same output size on more input). Suspects: different resource text on the live and demo Workers, or different reading code (0.7.13 against the demo build). To check: compare the published `comprehension` resource version on both Workers; run the same case on both PCs with the provider pinned. | Not proven |
+| Why did the 0.7.13 install show none of its features? | The live app sent no cache rule for the page itself, the live setup script did not clear old screens before copying, nothing in the page checked that it was the right build, and Settings read the version from the server, which can be right while the screens are old. All of that is fixed in this build. | A likely cause, **not proven for that client** |
+| What is app side and what is model side? | App side: settings silently dropped, provider pins silently ignored, a stale resource cache, no certificate trust for a security device that re-signs HTTPS. Model side: which provider served, how much it thought. This build records every one of these per run, so the next case is answered from data, not guessed. | See section 4 |
 
 ## 3. Install guarantee (the installed version is the running version)
 
@@ -76,10 +78,16 @@ On this repo the scan finds nothing in the compiled app, the screens or the laun
 - The setup compile (Inno), the folder check at the wizard, the old-task removal on an upgrade, the compiled app on the real embedded Python 3.12 (tested here on the sandbox's Python with the same steps), the tray, the overlay windows and the window-to-front call, Office automation, the Windows certificate store behind a real Sophos device.
 - Anything about the client's PC: the cause of the missing features is a likely cause, not a finding.
 - The Cloudflare deploy of the Worker.
-- **Rehearsal to run before sending anything:** install the 0.7.13 live setup, keep a browser tab open on it, install 0.7.18 over it, reload, and check Settings shows version 0.7.18, screens equal on the PC and in the browser, and installed files match. Then open the app in a second browser.
+- **Rehearsal (the owner chose not to run it for now, 2026-10-20):** install the 0.7.13 live setup, keep a browser tab open on it, install 0.7.18 over it, reload, and check Settings shows version 0.7.18, screens equal on the PC and in the browser, and installed files match. Then open the app in a second browser.
 
 ## 10. Things to know
 
 - The legal-notice and terms wording changed to match the new reporting; **have a lawyer read it** before it reaches a client.
 - Old reviews lose their resource-version stamp, and every install fetches its resources once after the upgrade (the cache now lasts one day).
 - A firm's PC that has not yet received its model assignment (for example because the supplier cannot be reached) now stops with the message and a `route` record on your PCs screen.
+
+## 11. After the first Windows build (fix1)
+
+The first build on the owner's PC stopped at the banned-word scan: the scan read the output of Node with the PC's own text setting (cp1252), which cannot decode a character in the built screens, so the output was dropped and the scan crashed. The sandbox (Linux, UTF-8) could not show this. The fix tells every program-output read in the build to use UTF-8 and to replace a character it cannot decode: `installer/build.py`, `installer/leak_scan.py`, `installer/protect.py` and one line of `installer/protect_test.py`; the same in the two app calls that read Windows command output (`backend/app/services/fingerprint.py`, `fleet.py`) so a non-English character in a Windows tool's output cannot drop the result on a client PC; and an encoding on one file write in `kit-service/publish_kits.py`. It was checked by running the scan and the protect test under a text setting that rejects such characters (the old code failed exactly as on the PC, the new passes). No new test was added; the rule is in `ParaIQ-Global-Context.md` section 15 ("the code is written and tested on Linux; it runs on Windows"). After applying it the owner's build completed and the setup installed.
+
+**Also recorded here:** one `promote_test` check (an empty source model table is not copied over a working one) timed out once on a local port on the owner's PC and passed on the rerun; the owner's full preflight then passed 70 of 70 suites.
