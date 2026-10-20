@@ -106,11 +106,3 @@ def active(user_id: str) -> list[dict]:
         return [{"run_id": k, "what": v["what"],
                  "seconds": int(time.time() - v["started"])}
                 for k, v in _runs.items() if v["user_id"] == user_id]
-
-
-def count() -> int:
-    """How many runs are going right now, for anyone. The updater asks this (via
-    /health/idle) so it never restarts the app in the middle of someone's review."""
-    with _lock:
-        _sweep_locked()
-        return len(_runs)

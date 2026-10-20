@@ -37,7 +37,7 @@ import _paths  # noqa: F401,E402  (puts backend/ on sys.path)
 # Import first, then clear — app.core.settings calls load_dotenv() at import.
 import app.core.settings as _boot                              # noqa: E402,F401
 
-_STRAYS = ("PP_KIT_API_KEY", "PP_KIT_API_URL", "PP_CONTROL_URL",
+_STRAYS = ("PP_LICENCE_KEY", "PP_RES_URL", "PP_CONTROL_URL",
            "PP_OPENROUTER_API_KEY", "PP_FIRM_NAME", "PP_TASK_MODELS")
 _cleared = [k for k in _STRAYS if os.environ.pop(k, None) not in (None, "")]
 if _cleared:

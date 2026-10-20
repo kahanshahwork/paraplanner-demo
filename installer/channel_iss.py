@@ -35,8 +35,8 @@ def render(ch: "_channel.Channel") -> str:
         f'#define FirewallRule     "{ch.firewall_rule}"',
         f'#define AppPort          "{ch.port}"',
         f'#define InstallerPrefix  "{ch.installer_prefix}"',
-        f'#define UpdaterDir       "{{commonappdata}}\\{ch.data_dir}-Updater"',
-        f'#define UpdaterTask      "{ch.app_name} Updater"',
+        f'#define OldTaskDir       "{{commonappdata}}\\{ch.data_dir}-Updater"',
+        f'#define OldTaskName      "{ch.app_name} Updater"',
         "",
     ])
 

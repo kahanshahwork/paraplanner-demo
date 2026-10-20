@@ -1,2 +1,0 @@
-# ParaIQ release verification key - PUBLIC. Carried by every install.
-d2d351b32da97560cb5eb3ae94c899e10824a6c7aaa437697c0a559f30ca910c

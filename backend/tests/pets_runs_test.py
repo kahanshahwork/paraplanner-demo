@@ -17,10 +17,11 @@ import time
 
 _TMP = tempfile.mkdtemp(prefix="pppetruns-")
 os.environ["PP_DATA_ROOT"] = _TMP
+os.environ.setdefault("PP_DEFAULT_EXTRACTION_MODEL", "openrouter:test/default-model")
 import _paths  # noqa: F401,E402
 import app.core.settings as _boot                       # noqa: E402
 import test_activation_support                           # noqa: F401,E402
-for stray in ("PP_OPENROUTER_API_KEY", "PP_KIT_API_KEY", "PP_CONTROL_URL", "PP_FIRM_NAME", "PP_KIT_API_URL"):
+for stray in ("PP_OPENROUTER_API_KEY", "PP_LICENCE_KEY", "PP_CONTROL_URL", "PP_FIRM_NAME", "PP_RES_URL"):
     os.environ.pop(stray, None)
 if str(_boot.DATA_ROOT) != _TMP:
     raise SystemExit(f"refusing to run: DATA_ROOT is {_boot.DATA_ROOT}")

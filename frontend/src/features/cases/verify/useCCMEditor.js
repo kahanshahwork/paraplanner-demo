@@ -29,7 +29,7 @@ export function useCCMEditor(initial) {
 
   const mutate = useCallback((fn) => {
     setCcm((prev) => {
-      const next = structuredClone(prev);
+      const next = JSON.parse(JSON.stringify(prev));
       fn(next);
       return next;
     });

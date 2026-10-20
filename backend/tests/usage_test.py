@@ -18,8 +18,8 @@ os.environ["PP_DATA_ROOT"] = tempfile.mkdtemp(prefix="ppusage-")
 import _paths  # noqa: F401,E402  (puts backend/ on sys.path)
 import app.core.settings as _boot                     # noqa: E402
 import test_activation_support                # noqa: F401,E402  (licenses this install)
-for stray in ("PP_OPENROUTER_API_KEY", "PP_KIT_API_KEY", "PP_CONTROL_URL",
-              "PP_FIRM_NAME", "PP_KIT_API_URL"):
+for stray in ("PP_OPENROUTER_API_KEY", "PP_LICENCE_KEY", "PP_CONTROL_URL",
+              "PP_FIRM_NAME", "PP_RES_URL"):
     os.environ.pop(stray, None)
 
 from fastapi.testclient import TestClient              # noqa: E402
@@ -63,7 +63,7 @@ with TestClient(app) as c:
     telemetry.record("review.run", team_id=team_a, user_id=m["user_id"],
                      role="team_admin", model="openrouter:a/b",
                      tokens_in=160000, tokens_out=6000, ms=577000, ok=True,
-                     kit_version="1.2.0")
+                     res_version="1.2.0")
     telemetry.record("extraction.run", team_id=team_a, user_id=m["user_id"],
                      role="team_admin", model="openrouter:a/b",
                      tokens_in=400000, tokens_out=20000, ms=106000, ok=True)
@@ -77,7 +77,7 @@ with TestClient(app) as c:
     telemetry.record("prepare.run", team_id=team_a, user_id=m["user_id"],
                      role="team_admin", ms=81000, ok=False, error="Word export failed")
 
-    rows = db.conn().execute("SELECT COUNT(*) n FROM usage_events").fetchone()["n"]
+    rows = db.conn().execute("SELECT COUNT(*) n FROM usage_events WHERE event <> 'app.problem'").fetchone()["n"]
     check("all five were written locally", rows == 5, f"{rows} rows")
 
     print("\n-- no client data reaches the ledger -------------------------")

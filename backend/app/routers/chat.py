@@ -68,7 +68,7 @@ from app.storage.chat_store import ChatRepo
 from app.storage.repositories import CCMRepo
 from app.services.model_router import router as model_router
 from app.services.soa import resolve_case, list_case_models, render_ccm_for_prompt
-from app.services.soa_kit import soa_system_prompt
+from app.services.soa_res import soa_system_prompt
 
 chat_router = APIRouter(prefix="/api/chat", tags=["chat"])
 
@@ -168,6 +168,24 @@ def _with_client(chats: list[dict], team_id: str) -> list[dict]:
     return chats
 
 
+def _model_or_503(chat: dict, fallback, user=None, team_id=None) -> str:
+    """The model assigned to this chat's task. With none assigned the person is told
+    so, and the supplier is told too, instead of a run going to some built-in model."""
+    from app.services import task_models as _tm
+    try:
+        return _tm.require_model(_tm.SOA if chat.get("case_id") else _tm.CHAT, fallback)
+    except _tm.NotAssigned as exc:
+        try:
+            from app.services import telemetry
+            telemetry.record("soa.chat" if chat.get("case_id") else "chat.message",
+                             team_id=team_id, user_id=getattr(user, "user_id", None),
+                             role=getattr(user, "role", None), ok=False, error=str(exc),
+                             meta={"front": "AI", "cat": "route"})
+        except Exception:                                      # noqa: BLE001
+            pass
+        raise HTTPException(503, str(exc))
+
+
 class SessionCreate(BaseModel):
     model_id: str = SOA_REASONING_MODEL
     case_id: Optional[str] = None
@@ -185,8 +203,7 @@ def create_session(body: SessionCreate, user=Depends(current_user), team: Option
     # browser sends is ignored.
     from app.services import task_models as _tm
     from app.core.config import DEFAULT_EXTRACTION_MODEL
-    assigned = _tm.model_for(_tm.SOA if body.case_id else _tm.CHAT,
-                             body.model_id or DEFAULT_EXTRACTION_MODEL)
+    assigned = _model_or_503({"case_id": body.case_id}, DEFAULT_EXTRACTION_MODEL, user, team_id)
     return ChatRepo(team_id).create(model_id=assigned, case_id=body.case_id)
 
 
@@ -262,13 +279,13 @@ def _case_context(case_id: str, team_id: str) -> tuple[str, str]:
     """(kit, ccm_block) for a bound case. Raises HTTPException if unusable.
 
     THE KIT FETCH CAN FAIL, AND IT USED TO FAIL AS A 500. soa_system_prompt()
-    raises KitUnavailable — not HTTPException — so a kit service that was down,
+    raises ResUnavailable — not HTTPException — so a kit service that was down,
     a lapsed licence, or a Cloudflare edge block surfaced as an uncaught
     exception and a stack trace in the browser. This installation has no local
     kits at all, so that is not a remote possibility: it is what every firm sees
     the first time their licence or their internet has a bad minute.
 
-    kit_client's own messages are already written for a person to read, so they
+    res_client's own messages are already written for a person to read, so they
     are passed straight through rather than replaced with something vaguer. 503
     rather than 500 because the request was valid and the app is fine — a
     dependency is not.
@@ -280,12 +297,12 @@ def _case_context(case_id: str, team_id: str) -> tuple[str, str]:
     if ccm is None:
         raise HTTPException(409, "the bound case has no approved CCM")
     try:
-        kit = soa_system_prompt()
+        res = soa_system_prompt()
     except Exception as exc:                        # noqa: BLE001
         raise HTTPException(
-            503, f"the SoA kit is unavailable, so a case-bound chat cannot run: "
+            503, f"the SoA resource is unavailable, so a case-bound chat cannot run: "
                  f"{exc}") from exc
-    return kit, render_ccm_for_prompt(ccm)
+    return res, render_ccm_for_prompt(ccm)
 
 
 def _said(m: dict) -> str:
@@ -313,8 +330,8 @@ def _build_messages(chat: dict, new_message: str,
         # system message, then the CCM and the instruction together in ONE user
         # turn. No synthetic assistant acknowledgement — the runner has none,
         # and an invented turn is context the model has to reconcile.
-        kit, ccm_block = _case_context(chat["case_id"], team_id)
-        messages = [{"role": "system", "content": kit}]
+        res, ccm_block = _case_context(chat["case_id"], team_id)
+        messages = [{"role": "system", "content": res}]
         turns = history + [{"role": "user", "content": new_message}]
         first_user = next((i for i, m in enumerate(turns) if m["role"] == "user"), None)
         if first_user is not None:
@@ -348,12 +365,12 @@ def context_estimate(chat_id: str, user=Depends(current_user), team: Optional[st
     if not chat.get("case_id"):
         return {"case_bound": False, "prompt_tokens": 0,
                 "model_label": cfg["label"]}
-    kit, ccm_block = _case_context(chat["case_id"], team_id)
+    res, ccm_block = _case_context(chat["case_id"], team_id)
     history = sum(_est_tokens(_said(m)) for m in chat.get("messages", []))
-    prompt = _est_tokens(kit) + _est_tokens(ccm_block) + history
+    prompt = _est_tokens(res) + _est_tokens(ccm_block) + history
     return {
         "case_bound": True,
-        "kit_tokens": _est_tokens(kit),
+        "res_tokens": _est_tokens(res),
         "ccm_tokens": _est_tokens(ccm_block),
         "history_tokens": history,
         "prompt_tokens": prompt,
@@ -460,7 +477,7 @@ def _run(chat_id: str, chat: dict, model_id: str, messages: list[dict],
     max_tokens = None
 
     usage = {"in": 0, "out": 0, "reasoning": 0, "cached": 0, "finish": None,
-             "provider": None, "generation_id": None}
+             "provider": None, "generation_id": None, "trace": None}
 
     # A CASE-BOUND REPLY ARRIVES AS THREE ARTEFACTS in one stream: the client's
     # document, then ===ISSUE_SUMMARY=== and the adviser's notes, then ===TRACE===
@@ -533,6 +550,7 @@ def _run(chat_id: str, chat: dict, model_id: str, messages: list[dict],
                 elif ev["type"] == "error":
                     errored = True
                     error_text = ev["error"]
+                    usage["trace"] = ev.get("trace")
                     yield f"data: {_json.dumps({'error': ev['error']})}\n\n"
                     break
                 elif ev["type"] == "done":
@@ -553,6 +571,7 @@ def _run(chat_id: str, chat: dict, model_id: str, messages: list[dict],
                     usage["cached"] = ev.get("cached_tokens", 0)
                     usage["provider"] = ev.get("provider_name")
                     usage["generation_id"] = ev.get("generation_id")
+                    usage["trace"] = ev.get("trace")
                     # "length" means the provider CUT IT OFF. An answer that
                     # stops early reads exactly like one that finished, and
                     # telling them apart used to mean opening OpenRouter's logs.
@@ -627,11 +646,11 @@ def _run(chat_id: str, chat: dict, model_id: str, messages: list[dict],
         # the SoA drafting path — stream_soa() in soa.py is dead code, nothing
         # calls it — so the name says soa rather than inventing a third category.
         _bound = bool(chat.get("case_id"))
-        _kit_version = None
+        _res_version = None
         if _bound:
             try:
-                from app.services.kit_client import kit_meta
-                _kit_version = kit_meta("soa").get("version")
+                from app.services.res_client import res_meta
+                _res_version = res_meta("soa").get("version")
             except Exception:                   # noqa: BLE001
                 pass                            # metadata must never fail a turn
 
@@ -644,16 +663,15 @@ def _run(chat_id: str, chat: dict, model_id: str, messages: list[dict],
             reasoning_tokens=usage["reasoning"], cached_tokens=usage["cached"],
             ms=int((_time.time() - started_at) * 1000),
             ok=not errored and not cancelled,
-            error=("cancelled" if cancelled else
-                   error_text if errored else
-                   ("truncated" if usage["finish"] == "length" else None)),
-            kit_version=_kit_version,
+            error=("cancelled" if cancelled else error_text if errored else None),
+            res_version=_res_version,
             # The diagnosis the comment below says belongs in telemetry: which
             # endpoint served the turn, its id for the call, how it ended.
             meta={"provider": usage.get("provider"),
                   "generation_id": usage.get("generation_id"),
                   "finish": usage.get("finish"),
-                  "cutoff": usage.get("finish") == "length"},
+                  "cutoff": usage.get("finish") == "length",
+                  "trace": usage.get("trace")},
         )
 
         # NO TRACE IS WRITTEN. The trace store used to persist the full prompt,
@@ -690,8 +708,7 @@ def send(chat_id: str, body: SendBody, request: Request, user=Depends(current_us
     # the control panel; a firm has no picker any more and body.model_id is
     # accepted only so an older cached page does not fail validation.
     from app.services import task_models as _tm
-    model_id = _tm.model_for(_tm.SOA if chat.get("case_id") else _tm.CHAT,
-                             chat["model_id"])
+    model_id = _model_or_503(chat, chat.get("model_id"), user, team_id)
 
     messages = _build_messages(chat, body.message, team_id=team_id)
     _refuse_if_full(chat, team_id)
@@ -743,8 +760,7 @@ def regenerate(chat_id: str, body: SendBody, request: Request, user=Depends(curr
 
     # The retry path. Same rule as the send path: assigned, never submitted.
     from app.services import task_models as _tm
-    model_id = _tm.model_for(_tm.SOA if chat.get("case_id") else _tm.CHAT,
-                             chat["model_id"])
+    model_id = _model_or_503(chat, chat.get("model_id"), user, team_id)
     messages = _build_messages(chat, last_user, history=history, team_id=team_id)
     _refuse_if_full(chat, team_id)
     return _run(chat_id, chat, model_id, messages, persist_user=None,
@@ -778,14 +794,14 @@ def diagnose(chat_id: str, user=Depends(current_user), team: Optional[str] = Non
         raise HTTPException(400, "attach a case first — this diagnoses the case-bound path")
 
     model_id = chat["model_id"]
-    kit, ccm_block = _case_context(chat["case_id"], team_id)
+    res, ccm_block = _case_context(chat["case_id"], team_id)
     ping = "Reply with the single word: ok"
 
     steps = [
         ("A · model only", [{"role": "user", "content": ping}]),
-        ("B · kit only", [{"role": "system", "content": kit},
+        ("B · resource only", [{"role": "system", "content": res},
                           {"role": "user", "content": ping}]),
-        ("C · kit + CCM", [{"role": "system", "content": kit},
+        ("C · resource + CCM", [{"role": "system", "content": res},
                            {"role": "user", "content": ccm_block},
                            {"role": "assistant", "content": "The client case memory is loaded."},
                            {"role": "user", "content": ping}]),
@@ -861,10 +877,10 @@ def diagnose(chat_id: str, user=Depends(current_user), team: Optional[str] = Non
                        "Models page and test this model there.")
         elif failed["step"].startswith("B"):
             verdict = (f"The model works, but the "
-                       f"{failed['request_mb']} MB request carrying the SoA kit "
+                       f"{failed['request_mb']} MB request carrying the SoA resource "
                        f"failed: {failed['error']}")
         else:
-            verdict = ("Kit alone was accepted but kit + CCM was not — the CCM "
+            verdict = ("Resource alone was accepted but resource + CCM was not — the CCM "
                        "pushes this past the limit. A longer-context model, or a "
                        "smaller CCM, is needed.")
 
@@ -875,7 +891,7 @@ def diagnose(chat_id: str, user=Depends(current_user), team: Optional[str] = Non
         # figure — a made-up ceiling in a diagnostic is worse than no ceiling.
         "model_context": cfg.get("context"),
         "max_output": cfg.get("max_output"),
-        "kit_chars": len(kit),
+        "res_chars": len(res),
         "ccm_chars": len(ccm_block),
         "steps": out,
         "verdict": verdict,

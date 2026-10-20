@@ -46,6 +46,7 @@ A legacy pp_ key carries no address and relies on 2 or 3.
 """
 from __future__ import annotations
 
+from app.services import net
 import base64
 import logging
 import platform
@@ -64,8 +65,8 @@ ACTIVATE_TIMEOUT = 20.0
 # Written by a successful activation. Read by /auth/state to decide whether
 # signup is allowed, and by the settings page to describe the installation.
 FIRM_NAME = "PP_FIRM_NAME"
-LICENCE_KEY = "PP_KIT_API_KEY"
-KIT_URL = "PP_KIT_API_URL"
+LICENCE_KEY = "PP_LICENCE_KEY"
+RES_URL_KEY = "PP_RES_URL"
 CONTROL_URL = "PP_CONTROL_URL"
 MODEL_KEY = "PP_OPENROUTER_API_KEY"
 ACTIVATED_AT = "PP_ACTIVATED_AT"
@@ -126,7 +127,7 @@ def is_activated() -> bool:
     the first thing they tried to do.
     """
     return all(bool(_settings.get(k)) for k in
-               (LICENCE_KEY, KIT_URL, CONTROL_URL, MODEL_KEY))
+               (LICENCE_KEY, RES_URL_KEY, CONTROL_URL, MODEL_KEY))
 
 
 def state() -> dict:
@@ -181,7 +182,7 @@ def activate(licence_key: str, control_url: Optional[str] = None) -> dict:
     from app.services import telemetry as _tel
 
     try:
-        response = httpx.post(
+        response = net.post(
             f"{url}/v1/activate",
             json={
                 "install_id": _tel.install_id(),
@@ -272,11 +273,11 @@ def activate(licence_key: str, control_url: Optional[str] = None) -> dict:
                 "firm": firm or None, "detail": detail}
 
     model_key = str(config.get("openrouter_key") or "")
-    kit_url = str(config.get("kit_url") or "").rstrip("/")
+    res_url = str(config.get("res_url") or "").rstrip("/")
     new_control = str(config.get("control_url") or "").rstrip("/") or url
 
     missing = [name for name, value in
-               (("model key", model_key), ("kit address", kit_url)) if not value]
+               (("model key", model_key), ("resource address", res_url)) if not value]
     if missing:
         return {"ok": False, "status": status, "firm": firm or None,
                 "detail": ("This licence is approved but is missing its "
@@ -294,7 +295,7 @@ def activate(licence_key: str, control_url: Optional[str] = None) -> dict:
     _settings.set_many({
         FIRM_NAME: firm,
         LICENCE_KEY: licence_key,
-        KIT_URL: kit_url,
+        RES_URL_KEY: res_url,
         CONTROL_URL: new_control,
         MODEL_KEY: model_key,
         MACHINE_STATUS: status,
@@ -325,7 +326,7 @@ def activate(licence_key: str, control_url: Optional[str] = None) -> dict:
             "detail": f"Activated for {firm}."}
 
 
-def apply_addresses(control_url: Optional[str], kit_url: Optional[str]) -> None:
+def apply_addresses(control_url: Optional[str], res_url: Optional[str]) -> None:
     """Adopt addresses handed down by a heartbeat.
 
     HOW A LIVE INSTALL IS MOVED. The control plane changing account, domain or
@@ -344,10 +345,10 @@ def apply_addresses(control_url: Optional[str], kit_url: Optional[str]) -> None:
         clean = str(control_url).rstrip("/")
         if clean and clean != str(_settings.get(CONTROL_URL, "") or ""):
             changes[CONTROL_URL] = clean
-    if kit_url:
-        clean = str(kit_url).rstrip("/")
-        if clean and clean != str(_settings.get(KIT_URL, "") or ""):
-            changes[KIT_URL] = clean
+    if res_url:
+        clean = str(res_url).rstrip("/")
+        if clean and clean != str(_settings.get(RES_URL_KEY, "") or ""):
+            changes[RES_URL_KEY] = clean
     if changes:
         log.info("control plane moved us: %s", ", ".join(sorted(changes)))
         _settings.set_many(changes)

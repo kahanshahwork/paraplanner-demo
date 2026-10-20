@@ -18,4 +18,4 @@ tell you if you missed one.
 """
 from __future__ import annotations
 
-APP_VERSION = "0.7.17"
+APP_VERSION = "0.7.18"

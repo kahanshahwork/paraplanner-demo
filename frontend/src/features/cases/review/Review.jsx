@@ -117,7 +117,7 @@ export default function Review() {
       if (ev.type === "end") {
         stop();
       } else if (ev.type === "status") {
-        setLive((l) => ({ ...l, stage: ev.stage, message: ev.message, shipment: ev.shipment }));
+        setLive((l) => ({ ...l, stage: ev.stage, message: ev.message, sizing: ev.sizing }));
       } else if (ev.type === "reasoning") {
         setLive((l) => ({ ...l, stage: "thinking", think: (l?.think || "") + ev.text }));
       } else if (ev.type === "delta") {
@@ -298,7 +298,7 @@ export default function Review() {
           )}
 
           <div className="rs-foot muted">
-            <span>in {(live.tokens_in || live.shipment?.prompt_tokens_est || 0).toLocaleString()}
+            <span>in {(live.tokens_in || live.sizing?.prompt_tokens_est || 0).toLocaleString()}
               {live.tokens_in ? "" : " est"}</span>
             <span>reasoning {(live.reasoning_tokens || 0).toLocaleString()}</span>
             <span>out {(live.tokens_out || 0).toLocaleString()}</span>

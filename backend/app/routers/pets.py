@@ -37,6 +37,10 @@ TOKEN_HEADER = "X-Overlay-Token"
 SEEN_FRESH_SECONDS = 10                      # the overlay polls about once a second
 
 _overlay_seen = {"at": 0.0}
+_click = {"id": 0, "page": "", "at": 0.0}
+_page_seen = {"at": 0.0}
+CLICK_FRESH_SECONDS = 30
+PAGE_FRESH_SECONDS = 15
 
 
 def overlay_token() -> str:
@@ -97,6 +101,33 @@ def feed_off(request: Request):
     """The overlay's right-click menu: 'Turn pets off'. The same switch as in Settings."""
     _overlay_only(request)
     return {"prefs": pets_prefs.save({"enabled": False})}
+
+
+class ClickIn(BaseModel):
+    page: str = ""
+
+
+@pets_router.post("/click")
+def pet_clicked(body: ClickIn, request: Request):
+    """The overlay says a pet was clicked. Returns whether a page of the app is open
+    and listening, so the overlay knows if a new tab is needed at all."""
+    _overlay_only(request)
+    page = body.page if body.page.startswith("/") and not body.page.startswith("//") else "/"
+    _click.update(id=_click["id"] + 1, page=page[:200], at=time.time())
+    return {"live": time.time() - _page_seen["at"] < PAGE_FRESH_SECONDS}
+
+
+@pets_router.get("/click")
+def pet_click_poll(request: Request, since: int = -1, user=Depends(current_user)):
+    """An open page asks whether a pet was clicked since it last looked. The first
+    answer (since < 0) only sets its baseline."""
+    if not activity.request_is_local(request):
+        return {"id": _click["id"], "page": ""}
+    _page_seen["at"] = time.time()
+    fresh = time.time() - _click["at"] < CLICK_FRESH_SECONDS
+    if since >= 0 and _click["id"] > since and fresh:
+        return {"id": _click["id"], "page": _click["page"]}
+    return {"id": _click["id"], "page": ""}
 
 
 @pets_router.get("/feed")

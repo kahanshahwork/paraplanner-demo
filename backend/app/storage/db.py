@@ -132,7 +132,7 @@ CREATE TABLE IF NOT EXISTS usage_events (
   ms              INTEGER NOT NULL DEFAULT 0,
   ok              INTEGER NOT NULL DEFAULT 1,
   error           TEXT,
-  kit_version     TEXT,
+  res_version     TEXT,
   sent_at         TEXT,             -- NULL until the control plane has it
   meta            TEXT              -- JSON, a few counts about HOW a run went
 );
@@ -162,13 +162,12 @@ CREATE INDEX IF NOT EXISTS idx_usage_day  ON usage_events(day);
 CREATE INDEX IF NOT EXISTS idx_usage_team ON usage_events(team_id, day);
 CREATE INDEX IF NOT EXISTS idx_usage_user ON usage_events(user_id, day);
 
--- WHO SIGNED IN, WHEN THE APP STARTED, WHAT CHANGED. Counts and opaque ids only:
--- no username, no client, no file name. Same rule as usage_events, and the same
--- queue shape: sent_at NULL means the control plane has not got it yet.
+-- Two rare records sent to the supplier: terms accepted and password reset
+-- requested. Opaque ids only. sent_at NULL means not yet delivered.
 CREATE TABLE IF NOT EXISTS ops_events (
   id        INTEGER PRIMARY KEY AUTOINCREMENT,
   ts        TEXT NOT NULL,           -- ISO-8601 UTC
-  kind      TEXT NOT NULL,           -- session.login, app.start, change.applied…
+  kind      TEXT NOT NULL,           -- terms.accepted, password.reset
   team_id   TEXT,
   user_id   TEXT,
   role      TEXT,
@@ -177,26 +176,6 @@ CREATE TABLE IF NOT EXISTS ops_events (
   sent_at   TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_ops_unsent ON ops_events(id) WHERE sent_at IS NULL;
-
--- ERRORS, ONE ROW PER KIND OF ERROR, NOT PER OCCURRENCE. `fp` is a fingerprint of
--- where it happened and what class it was, with every id and path scrubbed out,
--- so a loop that fails a thousand times is one row with a counter rather than a
--- thousand rows. unsent_n is how many occurrences the control plane has not been
--- told about yet.
-CREATE TABLE IF NOT EXISTS error_log (
-  fp         TEXT PRIMARY KEY,
-  kind       TEXT NOT NULL,          -- server, ui, run, install
-  where_at   TEXT,
-  cls        TEXT,
-  message    TEXT,
-  app_version TEXT,
-  ui_build   TEXT,
-  first_seen TEXT NOT NULL,
-  last_seen  TEXT NOT NULL,
-  count      INTEGER NOT NULL DEFAULT 1,
-  unsent_n   INTEGER NOT NULL DEFAULT 1
-);
-CREATE INDEX IF NOT EXISTS idx_error_last ON error_log(last_seen);
 
 -- Who accepted which version of the terms of use, and when. One row per person
 -- per version, so a new version asks everyone again and the old acceptances stay
@@ -305,6 +284,14 @@ def ensure_columns() -> None:
         c.commit()
 
     have = {r["name"] for r in c.execute("PRAGMA table_info(usage_events)")}
+    if "res_version" not in have:
+        older = sorted(n for n in have if n.endswith("_version"))
+        if older:
+            c.execute(f'ALTER TABLE usage_events RENAME COLUMN "{older[0]}" TO res_version')
+        else:
+            c.execute("ALTER TABLE usage_events ADD COLUMN res_version TEXT")
+        c.commit()
+        have = {r["name"] for r in c.execute("PRAGMA table_info(usage_events)")}
     if "sent_at" not in have:
         c.execute("ALTER TABLE usage_events ADD COLUMN sent_at TEXT")
         # EVERYTHING ALREADY ON DISK IS MARKED SENT, and that is a deliberate

@@ -137,7 +137,7 @@ import httpx                                       # noqa: E402
 # background traffic of its own.
 telemetry.start = lambda *a, **k: None
 st.set_many({"PP_CONTROL_URL": "https://control.example",
-             "PP_KIT_API_KEY": "pp1.test.key",
+             "PP_LICENCE_KEY": "pp1.test.key",
              telemetry.CONFIG_VERSION_KEY: "v-old"})
 
 telemetry.hello = _fake_hello

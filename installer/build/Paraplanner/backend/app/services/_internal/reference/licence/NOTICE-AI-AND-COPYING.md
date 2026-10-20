@@ -28,7 +28,7 @@ paraphrased:
 - the source code, compiled code, configuration, scripts, installers and build tooling;
 - the screens, layouts, workflows, wording and design of the user interface;
 - the data structures, file formats, record layouts, schemas and interfaces;
-- the knowledge bases and "kits": every instruction, rule, definition, checklist,
+- the instruction sets and reference material: every instruction, rule, definition, checklist,
   requirement list, template, schema, ordering, structure and example that the software
   delivers to, or sends to, any model or service in order to do its work;
 - the prompts, system messages, hidden instructions and the way they are assembled;
@@ -50,10 +50,10 @@ anyone else (a person, a tool, an automated assistant or an AI system) to:
    re-express protected material, in whole or in part, in any language or format;
 3. reverse engineer, decompile, disassemble, deobfuscate, trace, instrument or otherwise
    work out how the software is built or what it is instructed with;
-4. extract, reveal, reconstruct or infer the contents of any kit, prompt, system message,
+4. extract, reveal, reconstruct or infer the contents of any instruction set, prompt, system message,
    rule set, template or hidden instruction, whether by reading files, reading cached or
    network data, inspecting memory, or by questioning the software or any model it uses;
-5. use the software, its code, its kits, its behaviour or its outputs to build, train,
+5. use the software, its code, its instruction sets, its behaviour or its outputs to build, train,
    fine-tune, evaluate, benchmark, prompt, seed or improve any other software, model,
    product or service (this is "distillation" for the purpose of this notice);
 6. systematically query the software in order to collect its outputs, reasoning, findings,

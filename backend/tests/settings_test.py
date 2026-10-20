@@ -37,8 +37,8 @@ import test_activation_support                # noqa: E402
 # so the licensed firm name has to be the one this suite asserts against.
 test_activation_support.license_this_install("Test Firm")
 
-for stray in ("PP_OPENROUTER_API_KEY", "PP_KIT_API_KEY", "PP_CONTROL_URL",
-              "PP_FIRM_NAME", "PP_KIT_API_URL", "PP_OPENAI_API_KEY",
+for stray in ("PP_OPENROUTER_API_KEY", "PP_LICENCE_KEY", "PP_CONTROL_URL",
+              "PP_FIRM_NAME", "PP_RES_URL", "PP_OPENAI_API_KEY",
               "PP_NVIDIA_API_KEY"):
     os.environ.pop(stray, None)
 
@@ -115,7 +115,7 @@ def run(client):
     secret = "sk-or-v1-abcdef0123456789abcdef0123456789"
     st.set_many({"PP_OPENROUTER_API_KEY": secret})
 
-    for managed in ("PP_OPENROUTER_API_KEY", "PP_KIT_API_URL",
+    for managed in ("PP_OPENROUTER_API_KEY", "PP_RES_URL",
                     "PP_CONTROL_URL", "PP_FIRM_NAME"):
         r = client.post("/api/settings", json={managed: "hijacked"})
         check(f"{managed} cannot be written through the settings page",
@@ -128,7 +128,7 @@ def run(client):
     body = client.get("/api/settings").json()
     check("the key never appears in the GET response", secret not in str(body))
     check("exactly one field is offered for editing",
-          [f["key"] for f in body["fields"]] == ["PP_KIT_API_KEY"],
+          [f["key"] for f in body["fields"]] == ["PP_LICENCE_KEY"],
           str([f["key"] for f in body["fields"]]))
 
     print("\n-- but the owner can still SEE what they were given -----------")
@@ -145,36 +145,36 @@ def run(client):
           body["activation"]["activated"] is True, str(body["activation"]))
 
     print("\n-- the licence key IS still the firm's to set -----------------")
-    r = client.post("/api/settings", json={"PP_KIT_API_KEY": "pp1.dGVzdA.rotated"})
+    r = client.post("/api/settings", json={"PP_LICENCE_KEY": "pp1.dGVzdA.rotated"})
     check("a new licence key saves", r.status_code == 200 and
-          st.get("PP_KIT_API_KEY") == "pp1.dGVzdA.rotated", r.text[:200])
-    r = client.post("/api/settings", json={"PP_KIT_API_KEY": ""})
+          st.get("PP_LICENCE_KEY") == "pp1.dGVzdA.rotated", r.text[:200])
+    r = client.post("/api/settings", json={"PP_LICENCE_KEY": ""})
     check("blank still means leave it alone",
-          st.get("PP_KIT_API_KEY") == "pp1.dGVzdA.rotated",
+          st.get("PP_LICENCE_KEY") == "pp1.dGVzdA.rotated",
           "loading the page and pressing Save would have cleared the licence")
-    client.post("/api/settings", json={"PP_KIT_API_KEY": "__clear__"})
+    client.post("/api/settings", json={"PP_LICENCE_KEY": "__clear__"})
     check("clearing is still explicit and still works",
-          not st.get("PP_KIT_API_KEY"))
-    st.set_many({"PP_KIT_API_KEY": "pp1.dGVzdA.testsecret"})
+          not st.get("PP_LICENCE_KEY"))
+    st.set_many({"PP_LICENCE_KEY": "pp1.dGVzdA.testsecret"})
 
     print("\n-- the environment wins, and says so -------------------------")
-    os.environ["PP_KIT_API_KEY"] = "pp1.dGVzdA.fromenv"
-    r = client.post("/api/settings", json={"PP_KIT_API_KEY": "pp1.dGVzdA.typed"})
+    os.environ["PP_LICENCE_KEY"] = "pp1.dGVzdA.fromenv"
+    r = client.post("/api/settings", json={"PP_LICENCE_KEY": "pp1.dGVzdA.typed"})
     payload = r.json()
     check("an env-supplied field is refused, not silently ignored",
-          "PP_KIT_API_KEY" in payload.get("ignored_environment", []), r.text)
+          "PP_LICENCE_KEY" in payload.get("ignored_environment", []), r.text)
     check("the env value still wins",
-          st.get("PP_KIT_API_KEY") == "pp1.dGVzdA.fromenv")
-    locked = client.get("/api/settings").json()["values"]["PP_KIT_API_KEY"]
+          st.get("PP_LICENCE_KEY") == "pp1.dGVzdA.fromenv")
+    locked = client.get("/api/settings").json()["values"]["PP_LICENCE_KEY"]
     check("the page is told the field is locked", locked.get("locked") is True,
           str(locked))
-    del os.environ["PP_KIT_API_KEY"]
+    del os.environ["PP_LICENCE_KEY"]
 
     print("\n-- saving a key invalidates the model catalog -----------------")
     from app.services import model_catalog
     STALE = 9e18                    # far future: this entry would never expire
     model_catalog._catalog_cache["openrouter"] = {
-        "ids": None, "error": "No API key set (PP_OPENROUTER_API_KEY)",
+        "ids": None, "error": "No API key set",
         "fetched_at": STALE}
     # WRITTEN THE WAY ACTIVATION WRITES IT, not through the settings page —
     # that page no longer accepts a model key, and a test posting one would be
@@ -214,18 +214,18 @@ def run(client):
     # sentence from "reporting is off because nothing was set", and the second
     # one is what a half-installed machine shows its owner.
     _restore_after_diagnosis = {k: st.get(k) for k in
-                                ("PP_KIT_API_KEY", "PP_KIT_API_URL", "PP_CONTROL_URL")}
-    st.set_many({"PP_KIT_API_KEY": None, "PP_KIT_API_URL": None,
+                                ("PP_LICENCE_KEY", "PP_RES_URL", "PP_CONTROL_URL")}
+    st.set_many({"PP_LICENCE_KEY": None, "PP_RES_URL": None,
                  "PP_CONTROL_URL": None})
 
     print("\n-- reporting diagnosis names the broken link -----------------")
-    d = client.get("/health/telemetry").json()
+    d = client.get("/api/settings/status").json()["reporting"]["diagnosis"]
     check("diagnosis lists per-condition checks", isinstance(d.get("checks"), list)
           and len(d["checks"]) >= 3, str(d)[:200])
     off = [c for c in d["checks"] if c["ok"] is False]
     check("it says WHY reporting is off", bool(off), str(d.get("checks")))
     check("the reason mentions the missing licence key",
-          any("PP_KIT_API_KEY" in (c.get("detail") or "") for c in d["checks"]),
+          any("licence key" in (c.get("detail") or "").lower() for c in d["checks"]),
           str(d.get("checks")))
     check("no client-data fields are ever listed as sent",
           all(f not in d["fields_sent"] for f in
@@ -238,17 +238,17 @@ def run(client):
 
     print("\n-- status block ----------------------------------------------")
     s = client.get("/api/settings/status").json()
-    check("status covers models, kits and reporting",
-          {"model_access", "kits", "reporting"} <= set(s), str(s)[:200])
+    check("status covers models, resources and reporting",
+          {"model_access", "res", "reporting"} <= set(s), str(s)[:200])
     # NOT "local files work". This product ships no bundled kits, so with the
     # kit service address cleared (which this test does, to isolate itself from
     # .env) the correct answer is a clear refusal naming the missing address —
     # not a missing-filename error a firm could do nothing with.
-    check("no kit service reads as a fault, not a fallback",
-          s["kits"]["ok"] is False, str(s["kits"]))
+    check("no resource service reads as a fault, not a fallback",
+          s["res"]["ok"] is False, str(s["res"]))
     check("the message names the missing address, not a filename",
-          "kit service address" in s["kits"]["detail"]
-          and ".md" not in s["kits"]["detail"], str(s["kits"]))
+          "resource service address" in s["res"]["detail"]
+          and ".md" not in s["res"]["detail"], str(s["res"]))
     check("reporting reads as off, not broken", s["reporting"].get("off") is True,
           str(s["reporting"]))
 
@@ -265,7 +265,7 @@ def run(client):
     check("install reports the team count", i.get("teams") == 2, str(i))
 
     print("\n-- nothing else broke ----------------------------------------")
-    for path in ("/health", "/config", "/health/kits", "/api/auth/me",
+    for path in ("/health", "/config", "/health/res", "/api/auth/me",
                  "/api/auth/teams", "/api/auth/users", "/api/advisors",
                  "/api/clients", "/api/chat/sessions", "/api/models"):
         rr = client.get(path)

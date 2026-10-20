@@ -21,7 +21,7 @@ import json
 from app.core.config import DEFAULT_FIRM
 from app.storage import paths, disk
 from app.storage.repositories import ClientRepo, CaseRepo, CCMRepo
-from app.services.soa_kit import soa_system_prompt
+from app.services.soa_res import soa_system_prompt
 from app.services import ccm_tables
 from app.services.model_router import router
 

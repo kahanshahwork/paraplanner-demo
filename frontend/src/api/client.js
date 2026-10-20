@@ -333,6 +333,7 @@ export const api = {
   // The desktop pets (0.7.17): the settings and what is running now. Changing the settings
   // is allowed only from the PC the app is installed on (the server says 403 otherwise).
   petsState: () => req("GET", "/api/pets/state"),
+  petsClick: (since) => req("GET", `/api/pets/click?since=${since}`),
   petsSetPrefs: (patch) => req("PUT", "/api/pets/prefs", patch),
 
   reviewStreamUrl: (clientId, caseId, modelId, effort, runId) => {

@@ -44,6 +44,7 @@ make it.
 """
 from __future__ import annotations
 
+from app.services import net
 import logging
 import threading
 import time
@@ -185,13 +186,13 @@ def check_now() -> dict:
     from app.services import telemetry as _tel
 
     url = str(_settings.get("PP_CONTROL_URL") or "").rstrip("/")
-    key = str(_settings.get("PP_KIT_API_KEY") or "")
+    key = str(_settings.get("PP_LICENCE_KEY") or "")
 
     if not url or not key:
         return {"ok": False, "detail": "not activated"}
 
     try:
-        response = httpx.post(
+        response = net.post(
             f"{url}/v1/lease",
             json={"install_id": _tel.install_id(), **_fp.machine_facts()},
             headers={

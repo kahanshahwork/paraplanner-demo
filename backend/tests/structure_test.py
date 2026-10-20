@@ -34,7 +34,7 @@ import _paths  # noqa: F401,E402  (puts backend/ on sys.path)
 from app.core import settings as _settings           # noqa: E402
 
 _CLEARED = []
-for _k in ("PP_CONTROL_URL", "PP_KIT_API_KEY", "PP_KIT_API_URL",
+for _k in ("PP_CONTROL_URL", "PP_LICENCE_KEY", "PP_RES_URL",
            "PP_OPENROUTER_API_KEY"):
     if os.environ.pop(_k, None) is not None:
         _CLEARED.append(_k)
@@ -47,8 +47,8 @@ if _settings.DATA_ROOT != Path(_TMP):
 # Activation is a precondition of signup, so satisfy it locally.
 _settings.set_many({
     "PP_FIRM_NAME": "Testworth Financial",
-    "PP_KIT_API_KEY": "pp1.local.test",
-    "PP_KIT_API_URL": "http://127.0.0.1:9/kits",
+    "PP_LICENCE_KEY": "pp1.local.test",
+    "PP_RES_URL": "http://127.0.0.1:9/res",
     "PP_CONTROL_URL": "http://127.0.0.1:9",
     "PP_OPENROUTER_API_KEY": "sk-test",
 })

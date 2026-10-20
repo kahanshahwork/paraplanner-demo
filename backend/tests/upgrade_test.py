@@ -39,7 +39,7 @@ import _paths  # noqa: F401,E402  (puts backend/ on sys.path)
 
 import app.core.settings as _boot                                # noqa: E402,F401
 
-for _stray in ("PP_KIT_API_KEY", "PP_KIT_API_URL", "PP_CONTROL_URL",
+for _stray in ("PP_LICENCE_KEY", "PP_RES_URL", "PP_CONTROL_URL",
                "PP_OPENROUTER_API_KEY", "PP_FIRM_NAME", "PP_TASK_MODELS"):
     os.environ.pop(_stray, None)
 
@@ -86,7 +86,7 @@ CREATE TABLE IF NOT EXISTS usage_events (
   reasoning_tokens INTEGER NOT NULL DEFAULT 0,
   cached_tokens INTEGER NOT NULL DEFAULT 0,
   ms INTEGER NOT NULL DEFAULT 0, ok INTEGER NOT NULL DEFAULT 1,
-  error TEXT, kit_version TEXT);
+  error TEXT, res_version TEXT);
 CREATE INDEX IF NOT EXISTS idx_usage_day ON usage_events(day);
 """
 

@@ -99,10 +99,7 @@ def _init_control_db():
 
 @app.on_event("startup")
 def _record_start():
-    """Write down that the app started, check the install against its manifest.
-
-    Before telemetry starts, so the first heartbeat already carries the answer.
-    """
+    """Check the install against its manifest before the first check-in is sent."""
     from app.services import fleet
     fleet.on_startup()
 
@@ -149,18 +146,6 @@ def health():
             "started_at": int(fleet.START_TIME)}
 
 
-@app.get("/health/idle")
-def health_idle(request: Request):
-    """Is anybody in the middle of a run? Loopback only: it is for the update
-    service on this PC, not for the office network."""
-    from app.services import cancel, fleet
-    host = request.client.host if request.client else ""
-    if not fleet.is_local(host):
-        raise HTTPException(404, "not found")
-    n = cancel.count()
-    return {"idle": n == 0, "active_runs": n}
-
-
 @app.get("/config")
 def get_config():
     """What is configured, and where each value came from. Secrets are masked.
@@ -203,25 +188,8 @@ import atexit as _atexit
 _atexit.register(_close_office)
 
 
-@app.get("/health/telemetry")
-def health_telemetry():
-    """Is usage reporting working, and if not, WHICH link is broken?
-
-    This used to answer only `enabled: true/false`. That was not enough to act
-    on: reporting has five separate ways to produce an empty dashboard — no
-    control URL, no licence key, nothing that reports having been run, a
-    rejected key, a Worker with no database bound — and they all looked
-    identical from here. `diagnose()` names each one and says which failed.
-
-    Still reports what WOULD be sent, so the promise that no client data leaves
-    the machine stays inspectable rather than something to be taken on trust.
-    """
-    from app.services import telemetry
-    return telemetry.diagnose()
-
-
-@app.get("/health/kits")
-def health_kits():
+@app.get("/health/res")
+def health_res():
     """Is the kit service reachable and is this licence accepted?
 
     Per-kit rather than one boolean: a service that is up but missing the SoA
@@ -229,19 +197,8 @@ def health_kits():
     phone calls. Returns versions too, which is what a support conversation
     actually needs to start from.
     """
-    from app.services import kit_client
-    return kit_client.service_health()
-
-
-@app.get("/health/kits/verify")
-def health_kits_verify():
-    """Is the kit the API serves byte-identical to the files in app/kits/?
-
-    Exists so "the kit changed when it moved to the API" is a question with an
-    answer rather than a suspicion. Bypasses every cache and compares bytes.
-    """
-    from app.services import kit_client
-    return kit_client.verify_against_local()
+    from app.services import res_client
+    return res_client.service_health()
 
 
 @app.get("/health/conversion")

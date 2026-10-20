@@ -194,7 +194,7 @@ def run_checks(artefacts: dict) -> dict:
 
 
 # ------------------------------------------------------------- persistence ---
-def save(base_dir: Path, turn_id: str, artefacts: dict, kit_stamp: dict) -> dict:
+def save(base_dir: Path, turn_id: str, artefacts: dict, res_stamp: dict) -> dict:
     """Write the three artefacts plus the check report beside the case.
 
     The kit stamp is recorded by the PLATFORM, from the files it actually loaded — never
@@ -213,7 +213,7 @@ def save(base_dir: Path, turn_id: str, artefacts: dict, kit_stamp: dict) -> dict
     meta = {
         "turn_id": turn_id,
         "at": datetime.now(timezone.utc).isoformat(),
-        "kit": kit_stamp,
+        "resource": res_stamp,
         "separated": artefacts.get("separated", False),
         "trace_parsed": artefacts.get("trace_parsed", False),
         "checks": report,

@@ -67,7 +67,27 @@ export async function copyRich(html, plain) {
     sel.removeAllRanges(); document.body.removeChild(host);
     if (ok) return true;
   } catch { /* fall through */ }
-  try { await navigator.clipboard.writeText(plain); return true; } catch { return false; }
+  return copyText(plain);
+}
+
+export async function copyText(text) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch { /* fall through */ }
+  try {
+    const box = document.createElement("textarea");
+    box.value = text;
+    box.setAttribute("readonly", "");
+    box.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0;";
+    document.body.appendChild(box);
+    box.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(box);
+    return !!ok;
+  } catch { return false; }
 }
 
 export async function copyPng(blob) {

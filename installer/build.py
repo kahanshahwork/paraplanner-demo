@@ -78,7 +78,7 @@ BACKEND_FILES = [
 # primary. Both exist because the cost of being wrong here is a firm's client
 # files or a live API key sitting inside a setup.exe.
 NEVER_COPY_DIRS = {"__pycache__", ".venv", "venv", "node_modules", ".git",
-                   "data", ".pytest_cache", ".ruff_cache", "kits"}
+                   "data", ".pytest_cache", ".ruff_cache", "res_local", "kits"}
 NEVER_COPY_FILES = {".env", ".env.local", ".env.production", "settings.json",
                     "control.db", "control.db-shm", "control.db-wal"}
 NEVER_COPY_SUFFIX = {".pyc", ".pyo", ".log", ".db", ".sqlite", ".sqlite3",
@@ -258,55 +258,7 @@ def load_install_check():
     return mod
 
 
-MANIFEST_INCLUDE = ["backend/app", "backend/channel.json", "frontend/dist", "launcher.pyw", "updater"]
-
-# THE UPDATE SERVICE ships inside every install (updater\\ beside backend\\). These are
-# its only files; tests, the private-key tool and the packer stay on the supplier's PC.
-UPDATER_SRC = HERE / "updater"
-UPDATER_SHIPS = ["ed25519.py", "releasefmt.py", "updater_core.py", "winops.py", "updater.py", "pubkey.txt"]
-SIGNING_KEY_ENV = "PARAIQ_SIGNING_KEY"       # the PATH of the private key; never the key itself
-
-
-def check_signing_public_key() -> None:
-    """The public key every install carries. Without it an install could never
-    accept an update, and nobody would find out until a fix needed to go out."""
-    pub = UPDATER_SRC / "pubkey.txt"
-    if not pub.is_file():
-        fail("installer\\updater\\pubkey.txt is missing, so this build could never be updated from here.\n"
-             "  Make your signing key ONCE, somewhere outside the repo, and commit the public half:\n"
-             "      python installer\\updater\\release_keys.py new D:\\Keys\\paraiq-signing.key\n"
-             "  Keep an offline copy of that key file and tell nobody its contents.")
-    try:
-        sys.path.insert(0, str(UPDATER_SRC))
-        import releasefmt
-        releasefmt.read_public(pub.read_text(encoding="utf-8"))
-    except Exception as exc:                                   # noqa: BLE001
-        fail(f"installer\\updater\\pubkey.txt is not a public key ({exc}). Remake it with release_keys.py show <key file>.")
-    say("signing public key present")
-
-
-def stage_updater() -> int:
-    """Copy the update service into the bundle."""
-    dest = STAGE / "updater"
-    dest.mkdir(parents=True, exist_ok=True)
-    for name in UPDATER_SHIPS:
-        src = UPDATER_SRC / name
-        if not src.is_file():
-            fail(f"installer\\updater\\{name} is listed to ship but does not exist")
-        shutil.copy2(src, dest / name)
-    return len(UPDATER_SHIPS)
-
-
-def requirements_sha256() -> str:
-    """Which libraries this build was made with. An update that would need
-    DIFFERENT libraries is not applied remotely (python\\ is never replaced); it
-    is reported as 'needs the full installer'."""
-    import hashlib
-    req = REPO / "backend" / "requirements.txt"
-    if not req.is_file():
-        return ""
-    text = req.read_bytes().replace(b"\r\n", b"\n")
-    return hashlib.sha256(text).hexdigest()
+MANIFEST_INCLUDE = ["backend/app", "backend/channel.json", "frontend/dist", "launcher.pyw"]
 
 
 def write_manifest(stage: Path | None = None) -> dict:
@@ -326,17 +278,6 @@ def write_manifest(stage: Path | None = None) -> dict:
         stage, read_app_version(), ui_build,
         datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         MANIFEST_INCLUDE)
-    # What the update service needs to know about this build. build_seq only ever
-    # goes up, so an older release can never be mistaken for a newer one.
-    sys.path.insert(0, str(UPDATER_SRC))
-    import releasetool
-    channel = ""
-    try:
-        channel = str(json.loads((stage / "backend" / "channel.json").read_text(encoding="utf-8")).get("channel") or "")
-    except Exception:                                          # noqa: BLE001
-        pass
-    manifest.update({"build_seq": releasetool.build_seq_now(), "channel": channel,
-                     "requirements_sha256": requirements_sha256()})
     (stage / ic.MANIFEST_NAME).write_text(json.dumps(manifest, indent=1), encoding="utf-8")
     return manifest
 
@@ -372,7 +313,6 @@ def check_preconditions() -> str:
         fail("assets\\paraplanner.ico is missing. The shortcut and the "
              "uninstall entry both need it.")
     say("icon present")
-    check_signing_public_key()
     return arch
 
 
@@ -442,7 +382,7 @@ def install_python(arch: str) -> Path:
     say(f"{pth.name} configured (site enabled, backend on path)")
 
     exe = pydir / "python.exe"
-    out = subprocess.run([str(exe), "-V"], capture_output=True, text=True)
+    out = subprocess.run([str(exe), "-V"], capture_output=True, encoding="utf-8", errors="replace")
     if out.returncode != 0:
         fail(f"the embedded interpreter will not start: {out.stderr.strip()}")
     say(f"interpreter runs: {out.stdout.strip() or out.stderr.strip()}")
@@ -456,7 +396,7 @@ def install_pip(pydir: Path) -> None:
         fail("could not download get-pip.py")
     exe = pydir / "python.exe"
     out = subprocess.run([str(exe), str(getpip), "--no-warn-script-location"],
-                         capture_output=True, text=True)
+                         capture_output=True, encoding="utf-8", errors="replace")
     if out.returncode != 0:
         fail(f"get-pip failed:\n{out.stdout[-1500:]}\n{out.stderr[-1500:]}")
     say("pip installed")
@@ -470,12 +410,12 @@ def install_pip(pydir: Path) -> None:
     # like a pip fault and is really a missing build tool.
     out = subprocess.run([str(exe), "-m", "pip", "install", "setuptools", "wheel",
                           "--no-warn-script-location", "--disable-pip-version-check"],
-                         capture_output=True, text=True)
+                         capture_output=True, encoding="utf-8", errors="replace")
     if out.returncode != 0:
         fail(f"could not install setuptools/wheel:\n{out.stdout[-1500:]}\n"
              f"{out.stderr[-1000:]}")
     check = subprocess.run([str(exe), "-c", "import setuptools; print(setuptools.__version__)"],
-                           capture_output=True, text=True)
+                           capture_output=True, encoding="utf-8", errors="replace")
     if check.returncode != 0:
         fail(f"setuptools installed but will not import:\n{check.stderr[-800:]}")
     say(f"build tools installed (setuptools {check.stdout.strip()})")
@@ -487,7 +427,7 @@ def install_requirements(pydir: Path) -> None:
     req = REPO / "backend" / "requirements.txt"
     cmd = [str(exe), "-m", "pip", "install", "-r", str(req),
            "--no-warn-script-location", "--disable-pip-version-check"]
-    out = subprocess.run(cmd, capture_output=True, text=True)
+    out = subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace")
     if out.returncode != 0:
         # The real cause is usually one line buried in a long traceback. Pulled
         # out and shown first, because scrolling back through pip's internals to
@@ -515,7 +455,7 @@ def install_requirements(pydir: Path) -> None:
     # required for document rendering.
     out = subprocess.run([str(exe), "-m", "pip", "install", "pystray==0.19.5",
                           "--no-warn-script-location", "--disable-pip-version-check"],
-                         capture_output=True, text=True)
+                         capture_output=True, encoding="utf-8", errors="replace")
     if out.returncode != 0:
         fail(f"pystray install failed:\n{out.stdout[-2000:]}")
     say("tray support installed")
@@ -553,7 +493,7 @@ def fix_pywin32(pydir: Path) -> None:
     check = subprocess.run(
         [str(pydir / "python.exe"), "-c",
          "import win32com.client, pythoncom, win32api; print('pywin32 ok')"],
-        capture_output=True, text=True, cwd=str(pydir))
+        capture_output=True, encoding="utf-8", errors="replace", cwd=str(pydir))
     if check.returncode != 0 or "pywin32 ok" not in check.stdout:
         fail(f"pywin32 still will not import:\n{check.stdout}\n{check.stderr}")
     say("verified: win32com, pythoncom and win32api all import")
@@ -648,6 +588,23 @@ def run_preflight() -> None:
     say("all suites passed")
 
 
+def protect_app() -> None:
+    step("Compiling the application and checking it for banned words")
+    sys.path.insert(0, str(HERE))
+    import protect
+    try:
+        result = protect.run(STAGE, STAGE / "python" / "python.exe", REPO / "frontend")
+    except Exception as exc:                                   # noqa: BLE001
+        fail(f"could not protect the application: {exc}")
+    say(f"{result['compiled']} files compiled; sources removed")
+    if result["found"]:
+        lines = [f"{rel}:{ln}: {text}" for rel, hits in sorted(result["found"].items())
+                 for ln, _kind, text in hits[:3]]
+        fail("the bundle contains words that describe how the product works behind the scenes:\n  "
+             + "\n  ".join(lines[:30]))
+    say("no banned words in names, strings or file names")
+
+
 def copy_app() -> None:
     step("Copying application files")
     total = 0
@@ -676,8 +633,8 @@ def copy_app() -> None:
     (STAGE / "assets").mkdir(parents=True, exist_ok=True)
     shutil.copy2(REPO / "assets" / "paraplanner.ico", STAGE / "assets" / "paraplanner.ico")
     shutil.copy2(HERE / "launcher.pyw", STAGE / "launcher.pyw")
-    total += stage_updater()
     say(f"{total + 2} files staged in total")
+    protect_app()
     manifest = write_manifest()
     say(f"install_manifest.json: {len(manifest['files'])} files, screens "
         f"{manifest['ui_build']}")
@@ -712,7 +669,8 @@ def verify() -> None:
             critical.add(str(rel))
             continue
         if rel.parts and rel.parts[0] in app_areas:
-            if f.suffix.lower() in NEVER_COPY_SUFFIX or "__pycache__" in rel.parts:
+            if (f.suffix.lower() in NEVER_COPY_SUFFIX and f.suffix.lower() != ".pyc") \
+                    or "__pycache__" in rel.parts or (rel.parts[0] == "backend" and f.suffix.lower() == ".py"):
                 hygiene.add(str(rel))
 
     if critical:
@@ -723,7 +681,7 @@ def verify() -> None:
     if hygiene:
         fail("compiled or cached files under the application folders:\n  "
              + "\n  ".join(sorted(hygiene)[:20]))
-    say("application folders are clean (no __pycache__, no .pyc)")
+    say("application folders are clean (no __pycache__, no source files)")
 
     src_ch, got_ch = REPO / "backend" / "channel.json", STAGE / "backend" / "channel.json"
     if not got_ch.is_file() or got_ch.read_bytes() != src_ch.read_bytes():
@@ -743,10 +701,9 @@ def verify() -> None:
              + "\n  ".join(f"{b['file']}: {b['why']}" for b in result.get("bad", [])[:10]))
     say(f"install manifest verifies ({result['checked']} files)")
 
-    for must in ["install_manifest.json", "backend/app/main.py", "frontend/dist/index.html",
+    for must in ["install_manifest.json", "backend/app/main.pyc", "backend/app/services/install_check.pyc", "frontend/dist/index.html",
                  "python/python.exe", "python/pythonw.exe",
-                 "assets/paraplanner.ico", "launcher.pyw",
-                 *("updater/" + n for n in UPDATER_SHIPS)]:
+                 "assets/paraplanner.ico", "launcher.pyw"]:
         if not (STAGE / must).exists():
             fail(f"missing from the bundle: {must}")
     say("all required files present")
@@ -761,7 +718,7 @@ def verify() -> None:
          "import sys; sys.path.insert(0, '.'); "
          "from app.main import app; "
          "print('routes:', len(app.routes))"],
-        capture_output=True, text=True, cwd=str(STAGE / "backend"), env=env)
+        capture_output=True, encoding="utf-8", errors="replace", cwd=str(STAGE / "backend"), env=env)
     if out.returncode != 0:
         fail("the bundled interpreter cannot import the app:\n"
              f"{out.stdout[-2000:]}\n{out.stderr[-2000:]}")
@@ -861,45 +818,6 @@ def write_license():
     return lic
 
 
-def make_signed_release() -> Path | None:
-    """If the signing key's PATH is given, also make the signed update package.
-
-    Nothing is sent anywhere: this only writes a folder (release.json, release.sig
-    and the zip) that the admin panel's Updates screen uploads. The key must be the
-    one whose public half is shipped in updater\\pubkey.txt, or no install would
-    accept the package - so a mismatch stops the build, here, not in the field.
-    """
-    key_path = os.environ.get(SIGNING_KEY_ENV, "").strip().strip('"')
-    if not key_path:
-        say(f"no signed update package made (set {SIGNING_KEY_ENV} to the path of your signing key to make one)")
-        return None
-    sys.path.insert(0, str(UPDATER_SRC))
-    import ed25519
-    import release_keys
-    import releasefmt
-    import releasetool
-    try:
-        seed = release_keys.load_seed(key_path)
-    except Exception as exc:                                   # noqa: BLE001
-        fail(f"cannot read the signing key at {key_path}: {exc}")
-    shipped = releasefmt.read_public((UPDATER_SRC / "pubkey.txt").read_text(encoding="utf-8"))
-    if ed25519.public_from_seed(seed) != shipped:
-        fail("the signing key does not match installer\\updater\\pubkey.txt, so no install would accept a "
-             "package signed with it.\n  Use the key file that pubkey.txt was made from, or run "
-             "release_keys.py show <key file> and commit the new public key (that needs a full installer).")
-    manifest = json.loads((STAGE / "install_manifest.json").read_text(encoding="utf-8"))
-    version = manifest["app_version"]
-    out_dir = BUILD / f"release-{manifest['channel']}-{version}"
-    shutil.rmtree(out_dir, ignore_errors=True)
-    made = releasetool.make_release(
-        STAGE, out_dir, seed, channel=manifest["channel"], version=version,
-        ui_build=manifest.get("ui_build", ""), build_seq=manifest["build_seq"],
-        requirements_sha256=manifest.get("requirements_sha256", ""))
-    say(f"signed update package: {out_dir}  ({made['zip'].stat().st_size / 1_048_576:.1f} MB, "
-        f"{len(made['doc']['files'])} files)")
-    return out_dir
-
-
 def main() -> int:
     print("Paraplanner bundle build")
     arch = check_preconditions()
@@ -918,7 +836,6 @@ def main() -> int:
     fix_pywin32(pydir)
     copy_app()
     verify()
-    release_dir = make_signed_release()
 
     print(f"""
 BUILD OK
@@ -938,15 +855,6 @@ When that all passes, compile the installer with Inno Setup
 (it produces {ch.installer_prefix}-<version>.exe in installer\\build):
 
   ISCC.exe "{HERE / 'paraplanner.iss'}"
-""")
-    if release_dir:
-        print(f"""A signed update package was also made:
-
-  {release_dir}
-
-Upload it from the admin panel (Updates > Upload release), then send an Update order
-to the PCs you choose. PCs that have not got the update service yet need the full
-installer once.
 """)
     return 0
 

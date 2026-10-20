@@ -23,8 +23,8 @@ import test_activation_support                # noqa: E402
 # The first team is named from the LICENCE now, not from the signup form,
 # so the licensed firm name has to be the one this suite asserts against.
 test_activation_support.license_this_install("Backup Firm")
-for stray in ("PP_OPENROUTER_API_KEY", "PP_KIT_API_KEY", "PP_CONTROL_URL",
-              "PP_FIRM_NAME", "PP_KIT_API_URL"):
+for stray in ("PP_OPENROUTER_API_KEY", "PP_LICENCE_KEY", "PP_CONTROL_URL",
+              "PP_FIRM_NAME", "PP_RES_URL"):
     os.environ.pop(stray, None)
 if str(_boot.DATA_ROOT) != _TMP:
     raise SystemExit(f"refusing to run: DATA_ROOT is {_boot.DATA_ROOT}")

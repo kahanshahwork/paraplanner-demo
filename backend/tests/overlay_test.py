@@ -36,7 +36,7 @@ os.environ["PP_DATA_ROOT"] = tempfile.mkdtemp(prefix="ppoverlay-")
 import _paths  # noqa: F401,E402
 import app.core.settings as _boot                     # noqa: E402,F401
 import test_activation_support                        # noqa: F401,E402
-for stray in ("PP_OPENROUTER_API_KEY", "PP_KIT_API_KEY", "PP_CONTROL_URL", "PP_FIRM_NAME", "PP_KIT_API_URL"):
+for stray in ("PP_OPENROUTER_API_KEY", "PP_LICENCE_KEY", "PP_CONTROL_URL", "PP_FIRM_NAME", "PP_RES_URL"):
     os.environ.pop(stray, None)
 
 from PIL import Image                                   # noqa: E402
@@ -274,6 +274,38 @@ check("two jobs, two windows, not on top of each other",
 plat.events = [("click", "a")]
 ov.step(1.5)
 check("clicking a pet opens that job's screen", opened == ["/x/y"], str(opened))
+print("\n-- a click goes to the window that is already open ---------------")
+for title, expect in (("ParaIQ - Google Chrome", True), ("ParaIQ and 2 more pages - Personal - Microsoft Edge", True),
+                      ("ParaIQ — Mozilla Firefox", True), ("ParaIQ", True), ("ParaIQ DEMO - Google Chrome", True),
+                      ("ParaIQ Setup", False), ("ParaIQ-data - File Explorer", False),
+                      ("Inbox - Gmail - Google Chrome", False), ("", False)):
+    check(f"window title {title!r} is {'the app' if expect else 'not the app'}", model.is_app_window(title) is expect)
+
+
+def with_click(live, raise_ok):
+    ov2, plat2, feed2, opened2 = make()
+    told = []
+    feed2.click = lambda page: (told.append(page), live)[1]
+    ov2.tell_click = feed2.click
+    plat2.raise_app_window = lambda match: raise_ok
+    feed2.data["pets"] = [P("a", page="/x/y")]
+    ov2.step(1.0)
+    plat2.events = [("click", "a")]
+    ov2.step(1.5)
+    return told, opened2
+
+
+told, opened2 = with_click(True, True)
+check("the app is told about the click and no tab is opened", told == ["/x/y"] and opened2 == [], str((told, opened2)))
+told, opened2 = with_click(True, False)
+check("an open page that has no findable window still opens no new tab", told == ["/x/y"] and opened2 == [], str((told, opened2)))
+told, opened2 = with_click(False, False)
+check("only when no page is open is a new tab opened", opened2 == ["/x/y"], str(opened2))
+told, opened2 = with_click(None, False)
+check("if the app cannot be reached, a tab is opened as before", opened2 == ["/x/y"], str(opened2))
+told, opened2 = with_click(False, True)
+check("a window that was raised is enough, even if the app did not answer", opened2 == [], str(opened2))
+
 plat.events = [("moved", "b", 400, 300)]
 ov.step(2.0)
 check("dragging a pet remembers where", ov.saved.get("/x/z|Review") == [400, 300] and model.load_positions(ov.positions_path).get("/x/z|Review") == [400, 300])

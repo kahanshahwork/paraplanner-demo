@@ -197,112 +197,15 @@ check("main() writes the notice before the tests and before anything is cleared"
       "write_license()" in body
       and body.index("write_license()") < body.index("clear_previous()"))
 
-print("\n-- the update service in the build -------------------------------")
-import json as _json                                     # noqa: E402
-import os as _os                                         # noqa: E402
-
-check("the manifest says which build it is, which channel, and which libraries",
-      isinstance(m["build_seq"], int) and m["build_seq"] > 2_600_000_000
-      and "requirements_sha256" in m and "channel" in m, str({k: m.get(k) for k in ("build_seq", "channel", "requirements_sha256")}))
-check("…and the update service's folder is one the manifest vouches for", "updater" in build.MANIFEST_INCLUDE)
-check("only the runtime files of the update service ship (no tests, no private-key tool, no packer)",
-      set(build.UPDATER_SHIPS) == {"ed25519.py", "releasefmt.py", "updater_core.py", "winops.py", "updater.py", "pubkey.txt"})
-check("the library fingerprint ignores Windows vs Unix line ends",
-      build.requirements_sha256() == __import__("hashlib").sha256(
-          (build.REPO / "backend" / "requirements.txt").read_bytes().replace(b"\r\n", b"\n")).hexdigest())
-
-sys.path.insert(0, str(HERE / "updater"))
-import ed25519 as _ed                                    # noqa: E402
-import releasefmt as _rf                                 # noqa: E402
-
-k_tmp = pathlib.Path(tempfile.mkdtemp())
-saved = (build.UPDATER_SRC, build.STAGE, build.BUILD)
-try:
-    # a stand-in updater folder
-    src = k_tmp / "updater_src"
-    src.mkdir()
-    for n in build.UPDATER_SHIPS:
-        (src / n).write_text("x\n")
-    build.UPDATER_SRC = src
-    stage2 = k_tmp / "Stage"
-    build.STAGE = stage2
-    build.BUILD = k_tmp / "out"
-
-    def says_fail(fn, *a):
-        err = io.StringIO()
-        try:
-            with contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()):
-                fn(*a)
-        except SystemExit:
-            return err.getvalue()
-        return None
-
-    (src / "pubkey.txt").unlink()
-    out = says_fail(build.check_signing_public_key)
-    check("a build with no public key stops and says how to make one",
-          out is not None and "release_keys.py new" in out and "outside the repo" in out, str(out))
-    (src / "pubkey.txt").write_text("not a key")
-    check("a public key file that is not a key stops the build", says_fail(build.check_signing_public_key) is not None)
-    seed, pub = _ed.generate()
-    (src / "pubkey.txt").write_text("# test\n" + pub.hex() + "\n")
-    with contextlib.redirect_stdout(io.StringIO()):
-        build.check_signing_public_key()
-    check("a good public key passes", True)
-
-    check("staging copies exactly the update service's files", build.stage_updater() == len(build.UPDATER_SHIPS)
-          and sorted(p.name for p in (stage2 / "updater").iterdir()) == sorted(build.UPDATER_SHIPS))
-    (src / "updater_core.py").unlink()
-    check("a missing file stops the build", says_fail(build.stage_updater) is not None)
-    (src / "updater_core.py").write_text("x\n")
-
-    # a staged bundle, then a signed release of it
-    (stage2 / "backend" / "app").mkdir(parents=True)
-    (stage2 / "backend" / "app" / "main.py").write_text("print(1)\n")
-    (stage2 / "backend" / "channel.json").write_text(_json.dumps({"channel": "demo"}))
-    (stage2 / "frontend" / "dist").mkdir(parents=True)
-    (stage2 / "frontend" / "dist" / "index.html").write_text("<html/>")
-    (stage2 / "frontend" / "dist" / "build.json").write_text(_json.dumps({"ui_build": "0.7.15+2610191200"}))
-    (stage2 / "launcher.pyw").write_text("pass\n")
-    (stage2 / "python").mkdir()
-    (stage2 / "python" / "python.exe").write_text("interpreter")
-    build.read_app_version = lambda repo=None: "0.7.15"
-    with contextlib.redirect_stdout(io.StringIO()):
-        mm = build.write_manifest(stage2)
-    check("the manifest of the real bundle names the channel", mm["channel"] == "demo")
-    check("…and vouches for the update service's files", "updater/updater.py" in mm["files"] and "updater/pubkey.txt" in mm["files"])
-
-    _os.environ.pop(build.SIGNING_KEY_ENV, None)
-    with contextlib.redirect_stdout(io.StringIO()):
-        check("with no key path given, no package is made and the build carries on", build.make_signed_release() is None)
-
-    keyfile = k_tmp / "signing.key"
-    keyfile.write_text("# k\n" + seed.hex() + "\n")
-    _os.environ[build.SIGNING_KEY_ENV] = str(keyfile)
-    with contextlib.redirect_stdout(io.StringIO()):
-        out_dir = build.make_signed_release()
-    raw = (out_dir / "release.json").read_bytes()
-    doc = _rf.verify_release(pub, raw, (out_dir / "release.sig").read_text())
-    check("a signed package is made, and verifies under the shipped public key", doc is not None and doc["version"] == "0.7.15" and doc["channel"] == "demo")
-    check("its build number is the manifest's (so 'already on this build' is recognised)", doc["build_seq"] == mm["build_seq"])
-    check("it never carries the interpreter", not any(f.startswith("python/") for f in doc["files"]) and "install_manifest.json" in doc["files"])
-    check("it carries the update service itself", "updater/updater.py" in doc["files"])
-    check("the library fingerprint travels with it", doc["requirements_sha256"] == mm["requirements_sha256"])
-    check("the key's PATH, not its contents, is what the build is given", seed.hex() not in _json.dumps(doc))
-
-    other_seed, _ = _ed.generate()
-    keyfile.write_text(other_seed.hex() + "\n")
-    out = says_fail(build.make_signed_release)
-    check("a key that does not match the shipped public key STOPS the build", out is not None and "does not match" in out, str(out))
-    keyfile.write_text("garbage")
-    check("an unreadable key stops the build", says_fail(build.make_signed_release) is not None)
-finally:
-    build.UPDATER_SRC, build.STAGE, build.BUILD = saved
-    _os.environ.pop(build.SIGNING_KEY_ENV, None)
-    shutil.rmtree(k_tmp, ignore_errors=True)
+print("\n-- no update service in the build --------------------------------")
 body2 = pathlib.Path(build.__file__).read_text(encoding="utf-8")
-check("main() makes the package after the bundle has verified", "release_dir = make_signed_release()" in body2
-      and body2.index("verify()\n    release_dir") > 0)
-check("and the public key is checked before any slow step", "check_signing_public_key()" in body2[body2.index("def check_preconditions"):body2.index("# 2. Embedded Python")])
+check("the manifest vouches for the app, the screens and the launcher",
+      set(build.MANIFEST_INCLUDE) == {"backend/app", "backend/channel.json", "frontend/dist", "launcher.pyw"},
+      str(build.MANIFEST_INCLUDE))
+check("nothing about an update service or a signing key is left in the build script",
+      not any(w in body2 for w in ("UPDATER", "updater", "SIGNING_KEY", "make_signed_release", "releasetool")))
+check("the manifest carries no update-order fields", "build_seq" not in m and "requirements_sha256" not in m, str(sorted(m)))
+check("no updater folder exists in the installer folder", not (HERE / "updater").exists())
 
 print(f"\n{len(PASS)} passed, {len(FAIL)} failed")
 sys.exit(1 if FAIL else 0)

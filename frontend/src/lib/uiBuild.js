@@ -30,13 +30,11 @@ export function myBuild() {
  *
  * @param mine         the build of this page
  * @param serverBuild  what GET /api/build says ("" if it does not know)
- * @param serverEpoch  the reload epoch the supplier may bump ("" if unset)
- * @param appliedEpoch the epoch this browser last acted on (null = never seen one)
  * @param reloadedFor  the build this tab already reloaded towards (or null)
  * @param atLoad       true for the first check after the page loaded
- * @returns {{action: "none"|"reload"|"banner", reason?: string, record?: string}}
+ * @returns {{action: "none"|"reload"|"banner", reason?: string}}
  */
-export function decide({ mine, serverBuild, serverEpoch, appliedEpoch, reloadedFor, atLoad }) {
+export function decide({ mine, serverBuild, reloadedFor, atLoad }) {
   // A dev server, or a server that cannot say: nothing to compare.
   if (!serverBuild || !mine || mine.endsWith("+dev") || mine === "dev") {
     return { action: "none" };
@@ -44,15 +42,6 @@ export function decide({ mine, serverBuild, serverEpoch, appliedEpoch, reloadedF
   if (serverBuild !== mine) {
     if (atLoad && reloadedFor !== serverBuild) return { action: "reload", reason: "build" };
     return { action: "banner", reason: "build" };
-  }
-  if (serverEpoch && serverEpoch !== appliedEpoch) {
-    // First time this browser has seen any epoch: it is already on a fresh load,
-    // so just remember it. Reloading here would be pointless and would loop.
-    if (appliedEpoch === null || appliedEpoch === undefined) {
-      return { action: "none", record: serverEpoch };
-    }
-    if (atLoad) return { action: "reload", reason: "epoch", record: serverEpoch };
-    return { action: "banner", reason: "epoch", record: serverEpoch };
   }
   return { action: "none" };
 }
@@ -89,13 +78,6 @@ function ss(op, key, value) {
     if (op === "get") return window.sessionStorage.getItem(key);
     window.sessionStorage.setItem(key, value);
   } catch { /* blocked storage: treat as never reloaded; the guard below still holds per page load */ }
-  return null;
-}
-function ls(op, key, value) {
-  try {
-    if (op === "get") return window.localStorage.getItem(key);
-    window.localStorage.setItem(key, value);
-  } catch { /* ignore */ }
   return null;
 }
 
@@ -135,14 +117,11 @@ async function checkOnce(atLoad) {
   const d = decide({
     mine: myBuild(),
     serverBuild: info.ui_build || "",
-    serverEpoch: info.ui_epoch || "",
-    appliedEpoch: ls("get", "pp_ui_epoch"),
     reloadedFor: ss("get", "pp_reloaded_for"),
     atLoad,
   });
-  if (d.record) ls("set", "pp_ui_epoch", d.record);
   if (d.action === "reload") {
-    ss("set", "pp_reloaded_for", info.ui_build || "epoch");
+    ss("set", "pp_reloaded_for", info.ui_build);
     window.location.replace(bustedUrl(window.location.href, info.ui_build));
   } else if (d.action === "banner") {
     setBanner({ reason: d.reason, build: info.ui_build });

@@ -36,7 +36,7 @@ NOTICE_HEADLINE = f"{PRODUCT} is proprietary, copyrighted software."
 NOTICE_BODY = (
     f"{PRODUCT} and all of its parts are protected by copyright under the Copyright "
     "Act, 1957 and other laws. No part of it — including its code, screens, text, "
-    "design, prompts, knowledge kits, file formats, data structures and "
+    "design, prompts, instruction sets, file formats, data structures and "
     "documentation — may be copied, replicated, extracted, dissected, decompiled, "
     "disassembled, reverse engineered, modified, rebranded, resold, sublicensed or "
     "used to build another product or service, in whole or in part. Trying to break, "

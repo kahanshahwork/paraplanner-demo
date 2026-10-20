@@ -37,7 +37,7 @@ import _paths  # noqa: F401,E402  (puts backend/ on sys.path)
 # import and would otherwise put the developer's real credentials straight back.
 import app.core.settings as _boot                            # noqa: E402,F401
 
-for _name in ("PP_KIT_API_KEY", "PP_KIT_API_URL", "PP_CONTROL_URL",
+for _name in ("PP_LICENCE_KEY", "PP_RES_URL", "PP_CONTROL_URL",
               "PP_OPENROUTER_API_KEY", "PP_FIRM_NAME", "PP_INSTALL_ID",
               "PP_MODEL_PROVIDERS", "PP_TASK_MODELS"):
     os.environ.pop(_name, None)
@@ -205,7 +205,7 @@ print("\n-- the heartbeat applies a rotated key ------------------------------")
 try:
     S.set_many({KEY: "old-key-aaaaaaaaaaaaaaaa",
                 "PP_CONTROL_URL": "https://control.test",
-                "PP_KIT_API_KEY": "pp1.test.key", "PP_CONFIG_VERSION": None})
+                "PP_LICENCE_KEY": "pp1.test.key", "PP_CONFIG_VERSION": None})
 
     def fake_post(url, *a, **k):
         assert url.startswith("https://control.test"), f"unexpected call to {url}"

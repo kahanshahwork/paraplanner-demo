@@ -23,6 +23,7 @@ import tempfile
 
 _TMP_ROOT = tempfile.mkdtemp(prefix="ppcov-")
 os.environ["PP_DATA_ROOT"] = _TMP_ROOT
+os.environ.setdefault("PP_DEFAULT_EXTRACTION_MODEL", "openrouter:test/default-model")
 
 # Settings module first, environment second — app.core.settings calls
 # load_dotenv() on import, so clearing before it runs is undone immediately.
@@ -33,8 +34,8 @@ import test_activation_support                # noqa: E402
 # so the licensed firm name has to be the one this suite asserts against.
 test_activation_support.license_this_install("Coverage Firm")
 
-for stray in ("PP_OPENROUTER_API_KEY", "PP_KIT_API_KEY", "PP_CONTROL_URL",
-              "PP_FIRM_NAME", "PP_KIT_API_URL"):
+for stray in ("PP_OPENROUTER_API_KEY", "PP_LICENCE_KEY", "PP_CONTROL_URL",
+              "PP_FIRM_NAME", "PP_RES_URL"):
     os.environ.pop(stray, None)
 
 if str(_boot.DATA_ROOT) != _TMP_ROOT:
@@ -178,13 +179,13 @@ def run(client):
 
     real_known = chat_mod._known_model
     real_stream = mr.router.stream
-    real_soa_kit = chat_mod.soa_system_prompt
+    real_soa_res = chat_mod.soa_system_prompt
     chat_mod._known_model = lambda mid: True
     # The kit is stubbed too. There are no local kits and no kit service here, so
     # a bound turn correctly refuses with 503 — which is the fix verified just
     # above, and also means the bound branch never runs. A stub kit lets the
     # branch execute; it is not the thing under test.
-    chat_mod.soa_system_prompt = lambda: "STUB SOA KIT"
+    chat_mod.soa_system_prompt = lambda: "STUB SOA RES"
 
     def fake_stream(**kwargs):
         # Shape copied from what model_router actually yields: a "done" event
@@ -215,8 +216,8 @@ def run(client):
                   str(events_named("soa.chat"))[:160])
             unbound = events_named("chat.message")
             if unbound:
-                check("the unbound turn carries no kit version",
-                      unbound[-1].get("kit_version") is None, str(unbound[-1])[:160])
+                check("the unbound turn carries no resource version",
+                      unbound[-1].get("res_version") is None, str(unbound[-1])[:160])
 
         # Now bind a case. It needs an approved CCM, so write one first —
         # _case_context refuses a case without one, and that refusal is correct.
@@ -249,11 +250,11 @@ def run(client):
         # actual code path rather than the stub.
         chat_mod._known_model = real_known
         mr.router.stream = real_stream
-        chat_mod.soa_system_prompt = real_soa_kit
+        chat_mod.soa_system_prompt = real_soa_res
 
-    print("\n-- an unavailable kit is a 503, not a 500 --------------------")
+    print("\n-- an unavailable resource is a 503, not a 500 --------------------")
     # With the stub removed there is no kit, which is exactly a firm whose
-    # licence lapsed or whose internet dropped. It used to raise KitUnavailable
+    # licence lapsed or whose internet dropped. It used to raise ResUnavailable
     # uncaught: a stack trace in the browser.
     chat_mod._known_model = lambda mid: True
     try:
@@ -263,10 +264,10 @@ def run(client):
         if b2.status_code == 200:
             r = client.post(f"/api/chat/sessions/{b2.json()['chat_id']}/send",
                             json={"message": "draft it"})
-            check("a missing kit does not 500", r.status_code != 500, r.text[:200])
+            check("a missing resource does not 500", r.status_code != 500, r.text[:200])
             check("it answers 503", r.status_code == 503, f"{r.status_code} {r.text[:160]}")
             check("the message explains what is unavailable",
-                  "kit is unavailable" in r.text, r.text[:200])
+                  "resource is unavailable" in r.text, r.text[:200])
     finally:
         chat_mod._known_model = real_known
 
@@ -280,7 +281,7 @@ def run(client):
         check(f"'{secret}' never appears in any event", secret not in blob)
 
     print("\n-- coverage is declared honestly -----------------------------")
-    d = client.get("/health/telemetry").json()
+    d = telemetry.diagnose()
     reported = set(d.get("reporting_events") or [])
     check("extraction.run is declared", "extraction.run" in reported, str(reported))
     check("prepare.run is declared", "prepare.run" in reported, str(reported))
@@ -291,28 +292,28 @@ def run(client):
     check("every emitted event is declared on the page",
           emitted <= reported, f"emitted but undeclared: {sorted(emitted - reported)}")
 
-    print("\n-- kit stamping ---------------------------------------------")
+    print("\n-- resource stamping ---------------------------------------------")
     # No kit service is configured here, so the version is unknown — the point
     # is that the FIELD is present and the run was not discarded over it.
     rec = client.get(f"/api/clients/{client_id}/cases/{case_id}/extraction").json()
     if rec.get("exists"):
-        check("the extraction record names its kit", rec.get("kit") == "comprehension",
-              str({k: v for k, v in rec.items() if k.startswith("kit")}))
-        check("a kit_version field is present even when unknown",
-              "kit_version" in rec,
-              str({k: v for k, v in rec.items() if k.startswith("kit")}))
-        check("an unreadable kit did not discard the extraction",
+        check("the extraction record names its resource", rec.get("resource") == "comprehension",
+              str({k: v for k, v in rec.items() if k.startswith("resource")}))
+        check("a res_version field is present even when unknown",
+              "res_version" in rec,
+              str({k: v for k, v in rec.items() if k.startswith("resource")}))
+        check("an unreadable resource did not discard the extraction",
               "ok" in rec, str(rec)[:160])
     else:
         check("an extraction record was written", False, "no record at all")
 
-    from app.routers.extraction import _kit_stamp
-    stamp = _kit_stamp("comprehension")
-    check("_kit_stamp never raises", isinstance(stamp, dict), str(stamp))
-    check("_kit_stamp always names the kit", stamp.get("kit") == "comprehension",
+    from app.routers.extraction import _res_stamp
+    stamp = _res_stamp("comprehension")
+    check("_res_stamp never raises", isinstance(stamp, dict), str(stamp))
+    check("_res_stamp always names the resource", stamp.get("resource") == "comprehension",
           str(stamp))
-    check("_kit_stamp reports why a version is missing",
-          stamp.get("kit_version") is not None or "kit_error" in stamp, str(stamp))
+    check("_res_stamp reports why a version is missing",
+          stamp.get("res_version") is not None or "res_error" in stamp, str(stamp))
 
     print("\n-- nothing else broke ---------------------------------------")
     for path in ("/health", "/config", "/health/telemetry", "/api/auth/me",

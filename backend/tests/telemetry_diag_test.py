@@ -27,8 +27,8 @@ os.environ["PP_DATA_ROOT"] = _TMP_ROOT
 import _paths  # noqa: F401,E402  (puts backend/ on sys.path)
 import app.core.settings as _boot                 # noqa: E402  (loads .env)
 
-for stray in ("PP_CONTROL_URL", "PP_KIT_API_KEY", "PP_FIRM_NAME",
-              "PP_KIT_API_URL", "PP_OPENROUTER_API_KEY"):
+for stray in ("PP_CONTROL_URL", "PP_LICENCE_KEY", "PP_FIRM_NAME",
+              "PP_RES_URL", "PP_OPENROUTER_API_KEY"):
     os.environ.pop(stray, None)
 
 if str(_boot.DATA_ROOT) != _TMP_ROOT:
@@ -102,8 +102,8 @@ def main():
     print("\n-- reporting off, and it says why ----------------------------")
     d = telemetry.diagnose()
     check("off with no control URL", d["enabled"] is False)
-    check("the missing control URL is named",
-          any("PP_CONTROL_URL" in (c["detail"] or "") for c in d["checks"]),
+    check("the missing supplier address is named",
+          any("supplier address" in (c["detail"] or "").lower() for c in d["checks"]),
           str(d["checks"]))
 
     st.set_many({"PP_CONTROL_URL": url})
@@ -111,12 +111,11 @@ def main():
     check("still off with no licence key", d["enabled"] is False)
     check("the missing licence key is named, with the reason a dev machine "
           "reports nothing",
-          any("PP_KIT_API_KEY" in (c["detail"] or "") and "local files" in (c["detail"] or "")
-              for c in d["checks"]), str(d["checks"]))
+          any("licence key" in (c["detail"] or "").lower() for c in d["checks"]), str(d["checks"]))
 
     print("\n-- the happy path -------------------------------------------")
     MODE["value"] = "ok"
-    st.set_many({"PP_KIT_API_KEY": "pp_" + "a" * 43, "PP_FIRM_NAME": "Fake Firm"})
+    st.set_many({"PP_LICENCE_KEY": "pp_" + "a" * 43, "PP_FIRM_NAME": "Fake Firm"})
     check("reporting switches on once both are set", telemetry.enabled() is True)
 
     result = telemetry.test_connection()
@@ -174,14 +173,14 @@ def main():
     r = telemetry.test_connection()
     check("the unbound database is identified",
           "database is not bound" in (r.get("detail") or ""), str(r.get("detail")))
-    check("it names the fix", "schema.sql" in (r.get("detail") or ""),
+    check("it names who fixes it", "supplier" in (r.get("detail") or "").lower(),
           str(r.get("detail")))
 
     print("\n-- a wrong address says so ----------------------------------")
     MODE["value"] = "wrong_path"
     r = telemetry.test_connection()
-    check("a 404 is explained as a wrong control URL",
-          "PP_CONTROL_URL" in (r.get("detail") or ""), str(r.get("detail")))
+    check("a 404 is explained as a wrong supplier address",
+          "address is wrong" in (r.get("detail") or ""), str(r.get("detail")))
 
     print("\n-- unreachable: still never raises, never blocks -------------")
     server.shutdown()

@@ -40,7 +40,7 @@ from pathlib import Path
 
 import targets
 
-KITS_DIR = Path(__file__).resolve().parent.parent / "backend" / "app" / "kits"
+KITS_DIR = Path(__file__).resolve().parent.parent / "backend" / "app" / "res_local"
 ADMIN_URL = os.getenv("PP_KIT_ADMIN_URL", "").rstrip("/")
 ADMIN_SECRET = os.getenv("PP_KIT_ADMIN_SECRET", "")
 
@@ -258,7 +258,7 @@ def main() -> None:
         if args.out:
             args.out.mkdir(parents=True, exist_ok=True)
             (args.out / f"{name}.txt").write_bytes(text.encode("utf-8"))
-            (args.out / f"{name}.meta.json").write_text(json.dumps(meta, indent=2))
+            (args.out / f"{name}.meta.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
 
         if not args.dry_run:
             result = upload(name, text, meta, url, secret)

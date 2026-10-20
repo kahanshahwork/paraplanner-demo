@@ -70,7 +70,7 @@ import time as _time
 from datetime import datetime, timezone
 
 
-def _kit_stamp(kit: str) -> dict:
+def _res_stamp(res: str) -> dict:
     """Which kit produced this record. Goes onto every artefact.
 
     "WHICH KIT WROTE THIS ADVICE" IS THE FIRST QUESTION IN A COMPLIANCE REVIEW.
@@ -84,14 +84,14 @@ def _kit_stamp(kit: str) -> dict:
     a working stamp rather than implying a version it cannot vouch for.
     """
     try:
-        from app.services import kit_client
-        meta = kit_client.kit_meta(kit)
-        return {"kit": kit,
-                "kit_version": meta.get("version"),
-                "kit_sha256": meta.get("sha256"),
-                "kit_source": meta.get("source")}
+        from app.services import res_client
+        meta = res_client.res_meta(res)
+        return {"resource": res,
+                "res_version": meta.get("version"),
+                "res_sha256": meta.get("sha256"),
+                "res_source": meta.get("source")}
     except Exception as exc:                        # noqa: BLE001
-        return {"kit": kit, "kit_version": None, "kit_error": str(exc)[:200]}
+        return {"resource": res, "res_version": None, "res_error": str(exc)[:200]}
 
 extraction_router = APIRouter(prefix="/api", tags=["extraction"])
 
@@ -593,7 +593,12 @@ def prepare_stream(client_id: str, case_id: str, request: Request, mode: str = "
                 yield f"data: {_json.dumps({'type': 'error', 'error': box['error']})}\n\n"
             else:
                 manifest = _finish_prepare(team_id, client_id, case_id, box["result"], mode=mode)
-                _seen.update(ok=True)
+                _rows = list(getattr(box["result"], "manifest", None) or [])
+                _failed = [r for r in _rows if r.get("outcome") == "failed"]
+                _seen.update(ok=not _failed, docs=len(_rows),
+                             error=(f"{len(_failed)} of {len(_rows)} document(s) did not convert: "
+                                    + "; ".join(str(r.get("error") or "")[:120]
+                                                for r in _failed[:3])) if _failed else None)
                 yield f"data: {_json.dumps({'type': 'complete', 'manifest': manifest, 'cancelled': bool(box['result'].cancelled)})}\n\n"
         finally:
             _PREPARING.discard(key)
@@ -614,6 +619,7 @@ def prepare_stream(client_id: str, case_id: str, request: Request, mode: str = "
                 ok=_seen.get("ok", False),
                 error=_seen.get("error") if _seen else
                       "the stream ended before preparation finished",
+                meta={"docs": _seen["docs"]} if "docs" in _seen else None,
             )
             yield f"data: {_json.dumps({'type': 'end'})}\n\n"
 
@@ -797,7 +803,10 @@ def extract(client_id: str, case_id: str, model_id: str = Form(None),
         # model and the reasoning effort are decided on the control panel. The
         # form fields are still accepted so an older cached page does not 422,
         # but their values go nowhere.
-        model_id = _tm.model_for(_tm.EXTRACTION, DEFAULT_EXTRACTION_MODEL)
+        try:
+            model_id = _tm.require_model(_tm.EXTRACTION, DEFAULT_EXTRACTION_MODEL)
+        except _tm.NotAssigned as exc:
+            raise HTTPException(503, str(exc))
         reasoning_effort = _tm.effort_for(_tm.EXTRACTION)
         outcome = run_extraction(rendered, model_id=model_id,
                                  reasoning_effort=reasoning_effort)
@@ -805,7 +814,7 @@ def extract(client_id: str, case_id: str, model_id: str = Form(None),
         if tmp:
             _safe_rmtree(tmp)
 
-    stamp = _kit_stamp("comprehension")
+    stamp = _res_stamp("comprehension")
     record = {
         "ok": outcome.ok,
         "model_id": outcome.model_id,
@@ -840,7 +849,7 @@ def extract(client_id: str, case_id: str, model_id: str = Form(None),
         cached_tokens=outcome.cached_tokens,
         ms=int((_time.time() - started) * 1000),
         ok=outcome.ok, error=outcome.error,
-        kit_version=stamp.get("kit_version"),
+        res_version=stamp.get("res_version"),
         meta=outcome.run_meta,
     )
 
@@ -858,6 +867,14 @@ def extract(client_id: str, case_id: str, model_id: str = Form(None),
         "has_draft": outcome.ccm is not None,
         "output_checks": outcome.output_checks,
     }
+
+
+def _with_prepare(meta, seen: dict):
+    """The run's details plus how long preparing took, when known."""
+    out = dict(meta or {})
+    if seen.get("prepare_ms") is not None:
+        out["prepare_ms"] = seen["prepare_ms"]
+    return out or None
 
 
 @extraction_router.get("/clients/{client_id}/cases/{case_id}/extract-stream")
@@ -917,9 +934,10 @@ def extract_stream(client_id: str, case_id: str, request: Request, model_id: str
         # token spent up to that point, and an unreported expensive run is
         # exactly the gap that made the dashboard's totals fiction.
         _seen: dict = {}
+        model_id = None
         started = _time.time()
         token = cancel.begin(run_id, user.user_id, "Extraction")
-        stamp = _kit_stamp("comprehension")
+        stamp = _res_stamp("comprehension")
         CaseRepo(team_id).update(client_id, case_id, {"status": "extracting"})
         yield _sse({"type": "status", "stage": "preparing", "message": "Preparing documents…"})
 
@@ -945,12 +963,24 @@ def extract_stream(client_id: str, case_id: str, request: Request, model_id: str
                     return
             # ASSIGNED HERE TOO. The streaming route takes its model as a query
             # parameter, which is even easier to edit than a form field.
-            model_id = _tm.model_for(_tm.EXTRACTION, DEFAULT_EXTRACTION_MODEL)
+            try:
+                model_id = _tm.require_model(_tm.EXTRACTION, DEFAULT_EXTRACTION_MODEL)
+            except _tm.NotAssigned as exc:
+                CaseRepo(team_id).update(client_id, case_id, {"status": "created"})
+                _seen.update(ok=False, error=str(exc), meta={"front": "AI", "cat": "route"})
+                yield _sse({"type": "error", "error": str(exc)})
+                return
             reasoning_effort = _tm.effort_for(_tm.EXTRACTION)
             final = None
+            failure = None
             for ev in stream_extraction(rendered, model_id=model_id,
                                         reasoning_effort=reasoning_effort,
                                         base_ccm=base_ccm):
+                if ev["type"] == "status" and ev.get("stage") == "reading" \
+                        and "prepare_ms" not in _seen:
+                    _seen["prepare_ms"] = int((_time.time() - started) * 1000)
+                elif ev["type"] == "error":
+                    failure = ev
                 # Between chunks — the only point the loop is not blocked
                 # inside the provider call. The case goes back to its previous
                 # status so a stopped extraction does not leave it stuck
@@ -987,22 +1017,23 @@ def extract_stream(client_id: str, case_id: str, request: Request, model_id: str
                              tokens_in=final["tokens_in"], tokens_out=final["tokens_out"],
                              reasoning_tokens=final.get("reasoning_tokens", 0),
                              cached_tokens=final.get("cached_tokens", 0),
-                             meta=final.get("run_meta"))
+                             meta=_with_prepare(final.get("run_meta"), _seen))
             else:
-                err = (final or {}).get("error", "extraction failed")
-                record = {"ok": False, "model_id": model_id, "tokens_in": (final or {}).get("tokens_in", 0),
-                          "tokens_out": (final or {}).get("tokens_out", 0), "error": err,
+                src = final or failure or {}
+                err = src.get("error", "extraction failed")
+                record = {"ok": False, "model_id": model_id, "tokens_in": src.get("tokens_in", 0),
+                          "tokens_out": src.get("tokens_out", 0), "error": err,
                           "render_notes": [], "files_read": [f.name for f in rendered.files],
-                          "draft_ccm": None, "raw_text": (final or {}).get("raw_text", ""),
+                          "draft_ccm": None, "raw_text": src.get("raw_text", ""),
                           "mode": mode, "base": base_info, "read_ids": read_ids, **stamp}
                 ExtractionRepo(team_id).save_result(client_id, case_id, record)
                 CaseRepo(team_id).update(client_id, case_id, {"status": "created"})
                 _seen.update(ok=False, error=err, model=model_id,
-                             tokens_in=(final or {}).get("tokens_in", 0),
-                             tokens_out=(final or {}).get("tokens_out", 0),
-                             reasoning_tokens=(final or {}).get("reasoning_tokens", 0),
-                             cached_tokens=(final or {}).get("cached_tokens", 0),
-                             meta=(final or {}).get("run_meta"))
+                             tokens_in=src.get("tokens_in", 0),
+                             tokens_out=src.get("tokens_out", 0),
+                             reasoning_tokens=src.get("reasoning_tokens", 0),
+                             cached_tokens=src.get("cached_tokens", 0),
+                             meta=_with_prepare(src.get("run_meta"), _seen))
         except Exception as exc:                                       # noqa: BLE001
             # UNHANDLED IS NOT AN OPTION ON A GENERATOR THAT IS ALREADY
             # STREAMING. Before this, nothing between the try above and the
@@ -1018,7 +1049,8 @@ def extract_stream(client_id: str, case_id: str, request: Request, model_id: str
             import traceback
             traceback.print_exc()
             CaseRepo(team_id).update(client_id, case_id, {"status": "created"})
-            _seen.update(ok=False, error=f"{type(exc).__name__}: {exc}")
+            _seen.update(ok=False, error=f"{type(exc).__name__}: {exc}",
+                         meta={"front": "app", "cat": "server"})
             yield _sse({"type": "error",
                         "error": f"Extraction failed: {exc}"})
         finally:
@@ -1047,7 +1079,7 @@ def extract_stream(client_id: str, case_id: str, request: Request, model_id: str
                 # failure of the model. Worth telling apart on the dashboard.
                 error=_seen.get("error") if _seen else
                       "the stream ended before the extraction finished",
-                kit_version=stamp.get("kit_version"),
+                res_version=stamp.get("res_version"),
             )
 
     return StreamingResponse(event_gen(), media_type="text/event-stream",

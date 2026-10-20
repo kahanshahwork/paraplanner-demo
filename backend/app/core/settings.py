@@ -88,7 +88,32 @@ def _load() -> dict:
                 # the app booting, because the settings page is the only way to
                 # fix it and that page needs the app running.
                 _cache = {}
+            if _migrate_names(_cache):
+                try:
+                    SETTINGS_FILE.write_text(json.dumps(_cache, indent=2), encoding="utf-8")
+                except Exception:                   # noqa: BLE001
+                    pass
     return _cache
+
+
+_PROVIDER_KEYS = {"PP_OPENROUTER_API_KEY", "PP_OPENAI_API_KEY", "PP_NVIDIA_API_KEY"}
+
+
+def _migrate_names(data: dict) -> bool:
+    """Carry a settings file written by an older version to the current names."""
+    changed = False
+    if not data.get("PP_LICENCE_KEY"):
+        old = [k for k, v in data.items() if v and k.startswith("PP_")
+               and k.endswith("_API_KEY") and k not in _PROVIDER_KEYS]
+        if len(old) == 1:
+            data["PP_LICENCE_KEY"] = data.pop(old[0])
+            changed = True
+    if not data.get("PP_RES_URL"):
+        old = [k for k, v in data.items() if v and k.startswith("PP_") and k.endswith("_API_URL")]
+        if len(old) == 1:
+            data["PP_RES_URL"] = data.pop(old[0])
+            changed = True
+    return changed
 
 
 # WHAT A FIRM MAY SET, DECLARED ONCE.
@@ -111,7 +136,7 @@ def _load() -> dict:
 #                          product runs on quietly stops matching what is used.
 #                          It is also the field that disclosed which router is
 #                          behind the product, simply by being labelled.
-#   PP_KIT_API_URL         is our address, not theirs. There was never a reason
+#   PP_RES_URL         is our address, not theirs. There was never a reason
 #                          for a firm to type it.
 #   PP_CONTROL_URL         used to say "leave blank to switch reporting off
 #                          entirely", which was true. A firm that left it blank
@@ -128,13 +153,13 @@ def _load() -> dict:
 MANAGED_SETTINGS = [
     {"key": "PP_FIRM_NAME", "label": "Firm"},
     {"key": "PP_OPENROUTER_API_KEY", "label": "Model access", "secret": True},
-    {"key": "PP_KIT_API_URL", "label": "Kit service"},
+    {"key": "PP_RES_URL", "label": "Resource service"},
     {"key": "PP_CONTROL_URL", "label": "Usage reporting"},
 ]
 
 EDITABLE_SETTINGS = [
     {
-        "key": "PP_KIT_API_KEY",
+        "key": "PP_LICENCE_KEY",
         "label": "Licence key",
         "secret": True,
         # THE ONLY THING A FIRM TYPES. Everything else — firm name, model
@@ -198,8 +223,8 @@ def set_many(values: dict) -> None:
     changed = set(values)
 
     try:
-        from app.services import kit_client
-        kit_client.reload_settings()
+        from app.services import res_client
+        res_client.reload_settings()
     except Exception:                               # noqa: BLE001
         pass
 
@@ -213,7 +238,7 @@ def set_many(values: dict) -> None:
         except Exception:                           # noqa: BLE001
             pass
 
-    if changed & {"PP_CONTROL_URL", "PP_KIT_API_KEY", "PP_FIRM_NAME"}:
+    if changed & {"PP_CONTROL_URL", "PP_LICENCE_KEY", "PP_FIRM_NAME"}:
         try:
             # Reporting decides at startup whether to run and returns early when
             # the licence key is missing. Saving that key is exactly the moment

@@ -20,7 +20,7 @@
 ; backend\app\legal_text.py (and the terms bundled in the app), so the setup
 ; screen, Add/Remove Programs and the app itself always say the same thing.
 #include "build\legal.iss"
-#define AppVersion     "0.7.17"
+#define AppVersion     "0.7.18"
 ; CHANGE THIS. It appears in Add/Remove Programs and on the SmartScreen
 ; warning the first person to run this will see, so a leftover demo name is the
 ; one place a wrong word looks careless. iss_test.py fails until it is changed.
@@ -115,8 +115,8 @@ Source: "build\Paraplanner\*"; DestDir: "{app}"; Flags: ignoreversion recursesub
 Type: filesandordirs; Name: "{app}\frontend\dist"
 Type: filesandordirs; Name: "{app}\backend\app"
 Type: files; Name: "{app}\install_manifest.json"
-; The update service's own files are ours too, and replaced as a whole.
 Type: filesandordirs; Name: "{app}\updater"
+Type: filesandordirs; Name: "{#OldTaskDir}"
 
 [Dirs]
 ; The firm's data. OUTSIDE the application folder, so upgrading or uninstalling
@@ -134,32 +134,85 @@ Name: "{group}\Uninstall {#AppName}"; Filename: "{uninstallexe}"
 ; hotel and cafe wifi, which is a genuinely bad outcome for a machine holding a
 ; firm's client files.
 Filename: "netsh"; Parameters: "advfirewall firewall add rule name=""{#FirewallRule}"" dir=in action=allow protocol=TCP localport={#AppPort} profile=private"; Flags: runhidden; Tasks: firewall; StatusMsg: "Allowing access from the office network..."
-; THE UPDATE SERVICE. A scheduled task that runs as SYSTEM at start-up and every four
-; hours, asks the supplier's control plane whether there is a SIGNED order for this PC
-; (update, repair or removal), and acts on it. It is what lets the supplier keep this
-; PC current without anybody here running anything. It trusts only the supplier's
-; signature (see updater\updater_core.py). Failing to create it does not fail setup.
-Filename: "{app}\python\python.exe"; Parameters: """{app}\updater\updater.py"" --install-task"; Flags: runhidden; StatusMsg: "Setting up automatic updates..."
+; An earlier build set up a scheduled task that checked for orders. Remove it when
+; setup runs over such an install; a missing task is not an error.
+Filename: "schtasks"; Parameters: "/Delete /TN ""{#OldTaskName}"" /F"; Flags: runhidden
 Filename: "{app}\{#AppExeName}"; Parameters: """{app}\launcher.pyw"""; WorkingDir: "{app}"; Description: "Start {#AppName} now"; Flags: postinstall nowait skipifsilent
 
 [UninstallRun]
 Filename: "netsh"; Parameters: "advfirewall firewall delete rule name=""{#FirewallRule}"""; Flags: runhidden; RunOnceId: "RemoveFirewallRule"
-Filename: "schtasks"; Parameters: "/Delete /TN ""{#UpdaterTask}"" /F"; Flags: runhidden; RunOnceId: "RemoveUpdaterTask"
 
 [UninstallDelete]
 ; __pycache__ is written next to the code at runtime, so it does not exist at
 ; install time and Inno would otherwise leave the folder behind.
 Type: filesandordirs; Name: "{app}\backend\app\__pycache__"
 Type: filesandordirs; Name: "{app}\python\Lib\site-packages\__pycache__"
-; The update service's backups and log. NOT the firm's data folder (DataDir), which
-; is never listed for deletion anywhere in this script.
-Type: filesandordirs; Name: "{#UpdaterDir}"
 
 [Code]
 // NO QUESTION IS ASKED OF WHOEVER RUNS THIS. Setup used to tell the person to
 // find the tray icon and stop ParaIQ by hand, and a firm cannot be expected to
 // do that correctly. PrepareToInstall below stops ParaIQ's own
 // process instead.
+function GetDriveTypeW(Root: String): Cardinal;
+  external 'GetDriveTypeW@kernel32.dll stdcall';
+
+// WHERE ParaIQ may live. Any ordinary folder on this PC's own disk is fine, the
+// default or one the person picks. Four places are not: a network drive (the
+// server stops when the network does), a removable drive (it is unplugged), a
+// folder that a cloud service synchronises (it locks and rewrites files while
+// they are in use), and a path so long that Windows refuses some of the files.
+function FolderProblem(Dir: String): String;
+var
+  Lower: String;
+begin
+  Result := '';
+  Lower := Lowercase(Dir);
+  if Copy(Lower, 1, 2) = '\\' then
+    Result := 'a network location'
+  else
+    case GetDriveTypeW(ExtractFileDrive(Dir) + '\') of
+      2: Result := 'a removable drive';
+      4: Result := 'a network drive';
+      5: Result := 'a disc drive';
+    end;
+  if Result = '' then
+    if (Pos('\onedrive', Lower) > 0) or (Pos('\dropbox', Lower) > 0) or
+       (Pos('\google drive', Lower) > 0) or (Pos('\googledrive', Lower) > 0) or
+       (Pos('\icloud', Lower) > 0) or (Pos('\box sync', Lower) > 0) or
+       (Pos('\sharepoint', Lower) > 0) then
+      Result := 'a folder that is synchronised to the cloud';
+  if (Result = '') and (Length(Dir) > 100) then
+    Result := 'a folder with a very long path';
+end;
+
+function FolderMessage(Dir: String): String;
+var
+  Why: String;
+begin
+  Result := '';
+  Why := FolderProblem(Dir);
+  if Why <> '' then
+    Result := 'ParaIQ cannot be installed in ' + Why + '.' + #13#10 + #13#10 +
+              'Please choose a folder on this computer''s own disk, for example ' +
+              'the one suggested.';
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  Msg: String;
+begin
+  Result := True;
+  if CurPageID = wpSelectDir then
+  begin
+    Msg := FolderMessage(WizardDirValue);
+    if Msg <> '' then
+    begin
+      MsgBox(Msg, mbError, MB_OK);
+      Result := False;
+    end;
+  end;
+end;
+
 function InitializeSetup(): Boolean;
 begin
   Result := True;
@@ -179,7 +232,9 @@ var
   ResultCode: Integer;
   Cmd: String;
 begin
-  Result := '';
+  Result := FolderMessage(ExpandConstant('{app}'));
+  if Result <> '' then
+    Exit;
   // No double quotes inside the -Command text: the only quotes are PowerShell's
   // single quotes (doubled here for Pascal), so there is nothing for the
   // Windows command-line parser to misread.
@@ -212,7 +267,7 @@ begin
   OutFile := ExpandConstant('{tmp}\install_check.txt');
   if not Exec(ExpandConstant('{cmd}'),
         '/C ""' + AppDir + '\python\python.exe" -I "' + AppDir +
-        '\backend\app\services\install_check.py" "' + AppDir + '" --text > "' +
+        '\backend\app\services\install_check.pyc" "' + AppDir + '" --text > "' +
         OutFile + '" 2>&1"',
         '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
     Exit;

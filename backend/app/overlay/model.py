@@ -207,3 +207,15 @@ def save_positions(path: Optional[Path], saved: dict) -> None:
             Path(path).write_text(json.dumps(dict(items)), encoding="utf-8")
     except Exception:                                          # noqa: BLE001
         log.warning("overlay positions could not be saved", exc_info=True)
+
+
+_BROWSERS = ("Google Chrome", "Microsoft Edge", "Mozilla Firefox", "Brave", "Opera", "Vivaldi", "Chromium")
+
+
+def is_app_window(title: str) -> bool:
+    """A browser window whose current tab is the app (its page title starts with the
+    product name), or an app-mode window that carries only that name."""
+    t = (title or "").strip()
+    if not t.startswith("ParaIQ"):
+        return False
+    return t == "ParaIQ" or (t.split(" ")[0] == "ParaIQ" and any(b in t for b in _BROWSERS))

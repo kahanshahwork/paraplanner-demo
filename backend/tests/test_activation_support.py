@@ -34,8 +34,8 @@ def license_this_install(firm: str = TEST_FIRM) -> None:
     """
     _st.set_many({
         "PP_FIRM_NAME": firm,
-        "PP_KIT_API_KEY": "pp1.dGVzdA.testsecret",
-        "PP_KIT_API_URL": "https://kits.test.invalid",
+        "PP_LICENCE_KEY": "pp1.dGVzdA.testsecret",
+        "PP_RES_URL": "https://res.test.invalid",
         # .invalid is reserved and cannot resolve, so a suite that accidentally
         # reports usage fails fast and locally instead of posting a test run to
         # a real control plane.

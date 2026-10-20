@@ -34,8 +34,8 @@ import test_activation_support                     # noqa: E402
 # work around anywhere but here.
 test_activation_support.license_this_install("Two Team Firm")
 
-for stray in ("PP_OPENROUTER_API_KEY", "PP_KIT_API_KEY", "PP_CONTROL_URL",
-              "PP_FIRM_NAME", "PP_KIT_API_URL"):
+for stray in ("PP_OPENROUTER_API_KEY", "PP_LICENCE_KEY", "PP_CONTROL_URL",
+              "PP_FIRM_NAME", "PP_RES_URL"):
     os.environ.pop(stray, None)
 
 from fastapi.testclient import TestClient          # noqa: E402

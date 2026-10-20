@@ -87,8 +87,9 @@ check("the old screens and app code are deleted before the new ones are copied",
 section = text.split("[InstallDelete]")[1].split("[Dirs]")[0]
 delete_lines = [l for l in section.splitlines() if l.strip().startswith("Type:")]
 check("the firm's data is never in an InstallDelete line",
-      delete_lines and all("{app}" in l and "ProgramData" not in l and "DataDir" not in l
-                           and "{commonappdata}" not in l for l in delete_lines),
+      delete_lines and all(("{app}" in l or "{#OldTaskDir}" in l) and "ProgramData" not in l
+                           and "DataDir" not in l and "{commonappdata}" not in l
+                           for l in delete_lines),
       str(delete_lines))
 check("nobody is asked to stop ParaIQ by hand any more",
       "please stop it first" not in text)
@@ -98,7 +99,7 @@ check("the old process is stopped by its own full path, not by its generic name"
       and "python\\pythonw.exe" in text
       and "taskkill" not in text.lower())
 check("the installed files are checked against the manifest after copying",
-      "ssPostInstall" in text and "install_check.py" in text and "--text" in text)
+      "ssPostInstall" in text and "install_check.pyc" in text and "--text" in text)
 check("a mismatch is said at the setup screen",
       "MISMATCH" in text and "mbError" in text)
 check("a silent install never shows a box",
@@ -119,23 +120,28 @@ check("the licence page shows the generated notice and terms",
 check("nobody can skip past it by a hand-typed licence path",
       text.count("LicenseFile=") == 1)
 
-print("\n-- the update service ---------------------------------------")
+print("\n-- no update service -----------------------------------------")
 run_lines = [l for l in lines if l.startswith("Filename:")]
-check("setup creates the scheduled task with the bundled interpreter, hidden",
-      any("--install-task" in l and "{app}\\python\\python.exe" in l and "runhidden" in l for l in run_lines))
-check("…after the files are copied (a [Run] entry, not [Files])", text.index("--install-task") > text.index("[Run]"))
-check("…and before the 'start now' offer", text.index("--install-task") < text.index('Description: "Start {#AppName} now"'))
-check("the uninstaller deletes the task by the generated name",
-      any('schtasks' in l and '/Delete /TN ""{#UpdaterTask}""' in l and "RunOnceId" in l for l in run_lines))
-check("the generated include defines the task name and the work folder",
-      "#define UpdaterTask" in generated and "#define UpdaterDir" in generated)
-check("the update service's own folder is replaced as a whole on upgrade",
-      'Type: filesandordirs; Name: "{app}\\updater"' in text)
-check("its backups are removed with the program…", 'Type: filesandordirs; Name: "{#UpdaterDir}"' in text)
+check("setup no longer creates any scheduled task", not any("--install-task" in l for l in run_lines))
+check("it removes the old task when setup runs over an install that had one",
+      any("schtasks" in l and "/Delete /TN" in l and "{#OldTaskName}" in l for l in run_lines))
+check("the generated include defines the old task name and folder",
+      "#define OldTaskName" in generated and "#define OldTaskDir" in generated)
+check("the old folder is cleared on upgrade",
+      'Type: filesandordirs; Name: "{#OldTaskDir}"' in text and 'Name: "{app}\\updater"' in text)
 check("…and the firm's data folder is STILL never deleted by this script",
       'Name: "{#DataDir}"' not in "\n".join(l for l in lines if "Delete" in l or l.startswith("Type:") and "filesandordirs" in l))
-check("the uninstaller's goodbye box is silent when the update service ran it",
+check("the uninstaller's goodbye box is silent on a silent uninstall",
       "not UninstallSilent" in text)
+
+print("\n-- where it may be installed --------------------------------------")
+check("the folder page refuses a bad folder before going on", "function NextButtonClick" in text and "wpSelectDir" in text)
+check("a silent install is checked too (PrepareToInstall)", "Result := FolderMessage(ExpandConstant('{app}'))" in text)
+check("network, removable and disc drives are named",
+      all(w in text for w in ("a network drive", "a removable drive", "a disc drive", "a network location")))
+check("cloud-synchronised folders are refused",
+      all(w in text.lower() for w in ("\\onedrive", "\\dropbox", "\\google drive", "\\icloud")))
+check("the drive type comes from Windows, not a guess", "GetDriveTypeW@kernel32.dll" in text)
 
 print(f"\n{len(PASS)} passed, {len(FAIL)} failed")
 for f in FAIL:

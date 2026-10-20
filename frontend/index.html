@@ -17,6 +17,44 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      (function () {
+        var sent = false;
+        var first = "";
+        function report(cls, why) {
+          if (sent) return;
+          sent = true;
+          try {
+            var x = new XMLHttpRequest();
+            x.open("POST", "/api/client-error", true);
+            x.setRequestHeader("Content-Type", "application/json");
+            x.send(JSON.stringify({ cls: cls, where: "startup", ui: "",
+              message: (why + " | " + (first ? first + " | " : "") + navigator.userAgent).slice(0, 560) }));
+          } catch (e) {}
+        }
+        function show(text) {
+          var r = document.getElementById("root");
+          if (!r || r.childNodes.length) return;
+          r.innerHTML = '<div style="font:16px/1.5 system-ui,Segoe UI,Arial,sans-serif;max-width:34rem;margin:12vh auto;padding:0 1rem;color:#e8e8ea">' +
+            '<h1 style="font-size:1.3rem;margin:0 0 .6rem">ParaIQ cannot open in this browser</h1><p>' + text + '</p></div>';
+        }
+        window.addEventListener("error", function (e) { if (!first) first = String(e && e.message || "").slice(0, 160); });
+        var ok = !!(window.fetch && window.Promise && window.ReadableStream && window.URL &&
+                    "noModule" in document.createElement("script"));
+        if (!ok) {
+          show("This browser is too old to run ParaIQ. Please open the same address in a current version of Google Chrome or Microsoft Edge.");
+          report("BrowserTooOld", "missing features");
+          return;
+        }
+        setTimeout(function () {
+          var r = document.getElementById("root");
+          if (r && !r.childNodes.length) {
+            show("The page did not start. Please reload with Ctrl+F5. If it still does not open, update your browser to a current Google Chrome or Microsoft Edge and tell your supplier.");
+            report("BlankScreen", "nothing rendered after 15s");
+          }
+        }, 15000);
+      })();
+    </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

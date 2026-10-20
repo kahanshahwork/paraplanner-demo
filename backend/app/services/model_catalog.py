@@ -26,6 +26,7 @@ A model is offered to the UI when the catalog says it exists. A model is
 'verified' when a probe has actually succeeded.
 """
 from datetime import datetime, timezone
+from app.services import net
 import os
 import time
 
@@ -111,7 +112,7 @@ def fetch_catalog(provider: str, force: bool = False) -> dict:
     # exactly as it did before this line changed.
     api_key = _settings.get(conf["api_key_env"], "")
     if not api_key:
-        result = {"ids": None, "error": f"No API key set ({conf['api_key_env']})",
+        result = {"ids": None, "error": "No API key set",
                   "fetched_at": time.time()}
         _catalog_cache[provider] = result
         return result
@@ -120,7 +121,7 @@ def fetch_catalog(provider: str, force: bool = False) -> dict:
     try:
         headers = {"Authorization": f"Bearer {api_key}"}
         headers.update(conf.get("headers") or {})
-        with httpx.Client(timeout=20) as client:
+        with net.client(timeout=20) as client:
             resp = client.get(f"{conf['base_url']}/models", headers=headers)
         if resp.status_code >= 400:
             result = {"ids": None, "meta": {}, "error": f"catalog HTTP {resp.status_code}",
@@ -300,7 +301,7 @@ def fetch_endpoints(model_slug: str, force: bool = False) -> dict:
     try:
         headers = {"Authorization": f"Bearer {api_key}"}
         headers.update(conf.get("headers") or {})
-        with httpx.Client(timeout=20) as client:
+        with net.client(timeout=20) as client:
             resp = client.get(f"{conf['base_url']}/models/{model_slug}/endpoints",
                               headers=headers)
         if resp.status_code < 400:

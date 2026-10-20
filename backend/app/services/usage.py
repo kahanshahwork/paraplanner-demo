@@ -59,7 +59,7 @@ def _totals_row(r) -> dict:
 _AGG = """
   COUNT(*)                                   AS runs,
   SUM(CASE WHEN ok = 0 AND IFNULL(error,'') <> 'cancelled' THEN 1 ELSE 0 END) AS failed,
-  SUM(CASE WHEN error = 'cancelled' THEN 1 ELSE 0 END)                        AS cancelled,
+  SUM(CASE WHEN json_extract(IFNULL(meta,'{}'),'$.cat') = 'cancelled' THEN 1 ELSE 0 END) AS cancelled,
   SUM(tokens_in)        AS tokens_in,
   SUM(tokens_out)       AS tokens_out,
   SUM(cached_tokens)    AS cached,
@@ -71,14 +71,14 @@ _AGG = """
 def firm_totals(days: int = 30) -> dict:
     """Everything this installation has spent. The number an owner wants first."""
     cx = db.conn()
-    row = cx.execute(f"SELECT {_AGG} FROM usage_events WHERE day >= ?",
+    row = cx.execute(f"SELECT {_AGG} FROM usage_events WHERE day >= ? AND event <> 'app.problem'",
                      (_since(days),)).fetchone()
     out = _totals_row(row)
     out["people"] = cx.execute(
-        "SELECT COUNT(DISTINCT user_id) AS n FROM usage_events WHERE day >= ?",
+        "SELECT COUNT(DISTINCT user_id) AS n FROM usage_events WHERE day >= ? AND event <> 'app.problem'",
         (_since(days),)).fetchone()["n"] or 0
     out["teams"] = cx.execute(
-        "SELECT COUNT(DISTINCT team_id) AS n FROM usage_events WHERE day >= ?",
+        "SELECT COUNT(DISTINCT team_id) AS n FROM usage_events WHERE day >= ? AND event <> 'app.problem'",
         (_since(days),)).fetchone()["n"] or 0
     return out
 
@@ -100,7 +100,7 @@ def by_team_and_task(days: int = 30) -> dict:
     rows = db.conn().execute(f"""
         SELECT team_id, event, {_AGG}
           FROM usage_events
-         WHERE day >= ?
+         WHERE day >= ? AND event <> 'app.problem'
          GROUP BY team_id, event
     """, (_since(days),)).fetchall()
 
@@ -187,7 +187,7 @@ def by_team(days: int = 30) -> list[dict]:
                t.name AS team_name
           FROM usage_events u
           LEFT JOIN teams t ON t.team_id = u.team_id
-         WHERE u.day >= ?
+         WHERE u.day >= ? AND u.event <> 'app.problem'
          GROUP BY u.team_id
          ORDER BY (SUM(u.tokens_in) + SUM(u.tokens_out)) DESC
     """, (_since(days),)).fetchall()
@@ -208,7 +208,7 @@ def by_team(days: int = 30) -> list[dict]:
 
 def by_member(days: int = 30, team_id: Optional[str] = None) -> list[dict]:
     cx = db.conn()
-    where = "WHERE u.day >= ?"
+    where = "WHERE u.day >= ? AND u.event <> 'app.problem'"
     args: list = [_since(days)]
     if team_id:
         where += " AND u.team_id = ?"
@@ -235,7 +235,7 @@ def by_member(days: int = 30, team_id: Optional[str] = None) -> list[dict]:
 
 def by_activity(days: int = 30, team_id: Optional[str] = None) -> list[dict]:
     cx = db.conn()
-    where = "WHERE day >= ?"
+    where = "WHERE day >= ? AND event <> 'app.problem'"
     args: list = [_since(days)]
     if team_id:
         where += " AND team_id = ?"
@@ -255,7 +255,7 @@ def by_activity(days: int = 30, team_id: Optional[str] = None) -> list[dict]:
 def by_model(days: int = 30, team_id: Optional[str] = None) -> list[dict]:
     """Which models the money went to. The lever a firm can actually pull."""
     cx = db.conn()
-    where = "WHERE day >= ? AND IFNULL(model,'') <> ''"
+    where = "WHERE day >= ? AND event <> 'app.problem' AND IFNULL(model,'') <> ''"
     args: list = [_since(days)]
     if team_id:
         where += " AND team_id = ?"
@@ -271,7 +271,7 @@ def by_model(days: int = 30, team_id: Optional[str] = None) -> list[dict]:
 def daily(days: int = 30, team_id: Optional[str] = None) -> list[dict]:
     """A row per day, so a spike has a date attached to it."""
     cx = db.conn()
-    where = "WHERE day >= ?"
+    where = "WHERE day >= ? AND event <> 'app.problem'"
     args: list = [_since(days)]
     if team_id:
         where += " AND team_id = ?"
@@ -287,13 +287,13 @@ def recent_failures(days: int = 30, limit: int = 20,
                     team_id: Optional[str] = None) -> list[dict]:
     """What went wrong lately, named. Usually the most actionable thing here."""
     cx = db.conn()
-    where = "WHERE u.day >= ? AND u.ok = 0"
+    where = "WHERE u.day >= ? AND u.event <> 'app.problem' AND u.ok = 0"
     args: list = [_since(days)]
     if team_id:
         where += " AND u.team_id = ?"
         args.append(team_id)
     rows = cx.execute(f"""
-        SELECT u.ts, u.event, u.error, u.model, u.team_id, u.user_id,
+        SELECT u.ts, u.event, u.error, u.meta, u.model, u.team_id, u.user_id,
                s.display_name, s.username, t.name AS team_name
           FROM usage_events u
           LEFT JOIN users s ON s.user_id = u.user_id
@@ -306,7 +306,7 @@ def recent_failures(days: int = 30, limit: int = 20,
         "event": r["event"],
         "label": EVENT_LABELS.get(r["event"], r["event"]),
         "error": r["error"],
-        "cancelled": r["error"] == "cancelled",
+        "cancelled": '"cat": "cancelled"' in (r["meta"] or "") or '"cat":"cancelled"' in (r["meta"] or ""),
         "model": r["model"],
         "who": r["display_name"] or r["username"] or "Removed person",
         "team": r["team_name"] or "—",

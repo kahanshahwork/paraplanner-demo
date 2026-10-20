@@ -6,6 +6,11 @@ python-multipart==0.0.12
 openpyxl==3.1.5
 python-dotenv==1.0.1
 
+# Trusts the certificates installed in Windows, so a firm's network security
+# product that re-signs web traffic does not break the connection to the model
+# service.
+truststore==0.10.5; sys_platform == 'win32'
+
 # --- document rendering -------------------------------------------------
 # img2pdf wraps an image's ORIGINAL compressed stream in a PDF container
 # without decoding it, so a JPEG survives byte-identical. Pillow would
@@ -26,14 +31,10 @@ pywin32==306; sys_platform == 'win32'
 psutil==6.1.0; sys_platform == 'win32'
 
 
-# --- kit service client -------------------------------------------------
-# Encrypts the on-disk kit cache. Not protection against someone holding the
-# licence key (they can just ask the server) — it stops the kit sitting in a
-# readable file on a shared office machine, which is the realistic exposure.
-#
-# A RANGE, not a pin. cryptography is a shared dependency: pyopenssl, requests
-# and anything doing TLS pull it in too, and an exact pin here wins the
-# resolution and silently DOWNGRADES it under those packages. The result is a
-# broken pyopenssl and TLS failures somewhere unrelated to kits. Fernet's API
-# has been stable for years, so the range costs nothing.
+# --- resource client ----------------------------------------------------
+# Encrypts the on-disk cache so it is not a readable file on a shared office
+# machine. A RANGE, not a pin: cryptography is a shared dependency, and an exact
+# pin here wins the resolution and silently downgrades it under the packages
+# that need a newer one (pyopenssl, requests), which breaks TLS somewhere
+# unrelated.
 cryptography>=45.0.7,<47

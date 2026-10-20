@@ -143,7 +143,7 @@ export default function CaseDetail() {
     {
       n: 5,
       title: "Write the SoA",
-      desc: "Opens the chat area with this case attached — the SoA kit and this CCM ride along with every message",
+      desc: "Opens the chat area with this case attached, so every message can draw on its CCM",
       to: `/chat?case=${caseId}`,
       state: !hasCCM ? "locked" : "next",
       status: !hasCCM ? "Needs an approved CCM first"

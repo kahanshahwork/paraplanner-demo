@@ -21,11 +21,12 @@ import os
 import tempfile
 
 os.environ["PP_DATA_ROOT"] = tempfile.mkdtemp(prefix="ppartefacts-")
+os.environ.setdefault("PP_DEFAULT_EXTRACTION_MODEL", "openrouter:test/default-model")
 import _paths  # noqa: F401,E402
 import app.core.settings as _boot                     # noqa: E402,F401
 import test_activation_support                # noqa: F401,E402
-for stray in ("PP_OPENROUTER_API_KEY", "PP_KIT_API_KEY", "PP_CONTROL_URL",
-              "PP_FIRM_NAME", "PP_KIT_API_URL"):
+for stray in ("PP_OPENROUTER_API_KEY", "PP_LICENCE_KEY", "PP_CONTROL_URL",
+              "PP_FIRM_NAME", "PP_RES_URL"):
     os.environ.pop(stray, None)
 
 from fastapi.testclient import TestClient              # noqa: E402
@@ -56,7 +57,7 @@ from app.services import model_router as mr             # noqa: E402
 from app.storage.chat_store import ChatRepo             # noqa: E402
 
 chat_mod._known_model = lambda mid: True
-chat_mod._case_context = lambda case_id, team_id: ("KIT", "CCM")
+chat_mod._case_context = lambda case_id, team_id: ("RES", "CCM")
 seen_messages = []
 EVENTS = []                                   # the last turn's events, in order
 

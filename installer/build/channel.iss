@@ -6,5 +6,5 @@
 #define FirewallRule     "ParaIQ Demo"
 #define AppPort          "8001"
 #define InstallerPrefix  "ParaIQSetup-demo"
-#define UpdaterDir       "{commonappdata}\ParaIQ-Demo-Updater"
-#define UpdaterTask      "ParaIQ DEMO Updater"
+#define OldTaskDir       "{commonappdata}\ParaIQ-Demo-Updater"
+#define OldTaskName      "ParaIQ DEMO Updater"

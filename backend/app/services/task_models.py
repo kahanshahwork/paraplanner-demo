@@ -185,6 +185,22 @@ def model_for(task: str, default: Optional[str] = None) -> Optional[str]:
     return model or default
 
 
+class NotAssigned(RuntimeError):
+    """No model has been sent for this task, and none is built in."""
+
+
+NOT_ASSIGNED_TEXT = ("No model has been assigned to this task on this PC yet. Open Settings "
+                     "and check the supplier connection, then try again; if it still does "
+                     "not work, tell your supplier.")
+
+
+def require_model(task: str, fallback: Optional[str] = None) -> str:
+    model = model_for(task, fallback or None)
+    if not model:
+        raise NotAssigned(NOT_ASSIGNED_TEXT)
+    return model
+
+
 def effort_for(task: str, default: Optional[str] = None) -> Optional[str]:
     _, effort = for_task(task)
     return effort or default

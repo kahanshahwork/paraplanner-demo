@@ -5,9 +5,9 @@ import { decide, bustedUrl, cleanUrl } from "./uiBuild.js";
 import { routeLabel, isIgnorable, allow } from "./clientErrors.js";
 
 const base = { mine: "0.7.14+2610191200", serverBuild: "0.7.14+2610191200",
-               serverEpoch: "", appliedEpoch: null, reloadedFor: null, atLoad: true };
+               reloadedFor: null, atLoad: true };
 
-test("same build, no epoch: nothing to do", () => {
+test("same build: nothing to do", () => {
   assert.equal(decide(base).action, "none");
 });
 
@@ -30,23 +30,6 @@ test("a dev server or an unknown server build is never compared", () => {
   assert.equal(decide({ ...base, mine: "0.7.14+dev" }).action, "none");
   assert.equal(decide({ ...base, mine: "dev" }).action, "none");
   assert.equal(decide({ ...base, serverBuild: "" }).action, "none");
-});
-
-test("the first epoch a browser ever sees is remembered, not acted on", () => {
-  const d = decide({ ...base, serverEpoch: "e1", appliedEpoch: null });
-  assert.equal(d.action, "none");
-  assert.equal(d.record, "e1");
-});
-
-test("a new epoch reloads at load and is recorded first (so it cannot loop)", () => {
-  const d = decide({ ...base, serverEpoch: "e2", appliedEpoch: "e1" });
-  assert.deepEqual([d.action, d.reason, d.record], ["reload", "epoch", "e2"]);
-  // after recording, the same epoch does nothing
-  assert.equal(decide({ ...base, serverEpoch: "e2", appliedEpoch: "e2" }).action, "none");
-});
-
-test("a new epoch noticed mid-session is a banner", () => {
-  assert.equal(decide({ ...base, serverEpoch: "e2", appliedEpoch: "e1", atLoad: false }).action, "banner");
 });
 
 test("the reload address differs from the plain one and keeps the path", () => {

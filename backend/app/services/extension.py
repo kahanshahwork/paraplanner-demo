@@ -40,7 +40,7 @@ EXTEND_INSTRUCTION = (
     "Below are an EXISTING PICTURE for ONE client case, already built (and possibly "
     "already checked by the adviser), and NEW DOCUMENTS that arrived after it was built. "
     "Produce the single COMPLETE JSON client picture per the output spec, extending the "
-    "existing picture with what the new documents add, exactly as the kit's rules for "
+    "existing picture with what the new documents add, exactly as the resource's rules for "
     "extending a picture (C.12) and its guards (G-13) require. Keep every existing id; "
     "the adviser's own work comes back exactly as it arrived.\n\n"
     "COMPLETENESS IS STILL MANDATORY for the new documents (Guard G10): transcribe every "

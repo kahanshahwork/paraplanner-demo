@@ -106,6 +106,9 @@ class MONITORINFO(ctypes.Structure):
 MONITORENUMPROC = ctypes.WINFUNCTYPE(wt.BOOL, wt.HANDLE, wt.HDC, ctypes.POINTER(RECT), wt.LPARAM)
 
 
+WNDENUMPROC = ctypes.WINFUNCTYPE(wt.BOOL, wt.HWND, wt.LPARAM)
+
+
 def _sig(fn, restype, *argtypes):
     fn.restype = restype
     fn.argtypes = list(argtypes)
@@ -137,6 +140,13 @@ _sig(user32.AppendMenuW, wt.BOOL, wt.HMENU, wt.UINT, ctypes.c_size_t, wt.LPCWSTR
 _sig(user32.TrackPopupMenu, wt.BOOL, wt.HMENU, wt.UINT, ctypes.c_int, ctypes.c_int, ctypes.c_int, wt.HWND, wt.LPVOID)
 _sig(user32.DestroyMenu, wt.BOOL, wt.HMENU)
 _sig(user32.SetForegroundWindow, wt.BOOL, wt.HWND)
+_sig(user32.EnumWindows, wt.BOOL, WNDENUMPROC, wt.LPARAM)
+_sig(user32.IsWindowVisible, wt.BOOL, wt.HWND)
+_sig(user32.IsIconic, wt.BOOL, wt.HWND)
+_sig(user32.GetWindowTextW, ctypes.c_int, wt.HWND, wt.LPWSTR, ctypes.c_int)
+_sig(user32.GetWindowTextLengthW, ctypes.c_int, wt.HWND)
+_sig(user32.BringWindowToTop, wt.BOOL, wt.HWND)
+_sig(user32.keybd_event, None, wt.BYTE, wt.BYTE, wt.DWORD, ctypes.c_size_t)
 _sig(user32.PostMessageW, wt.BOOL, wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM)
 _sig(user32.EnumDisplayMonitors, wt.BOOL, wt.HDC, ctypes.POINTER(RECT), MONITORENUMPROC, wt.LPARAM)
 _sig(user32.GetMonitorInfoW, wt.BOOL, wt.HANDLE, ctypes.POINTER(MONITORINFO))
@@ -339,6 +349,36 @@ class WinPlatform:
         while user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, PM_REMOVE):
             user32.TranslateMessage(ctypes.byref(msg))
             user32.DispatchMessageW(ctypes.byref(msg))
+
+    def raise_app_window(self, matches) -> bool:
+        """Find the visible window whose title `matches` and bring it to the front,
+        restoring it if minimised. Topmost match first. False if there is none."""
+        found: list = []
+
+        def each(hwnd, _):
+            try:
+                if user32.IsWindowVisible(hwnd):
+                    n = user32.GetWindowTextLengthW(hwnd)
+                    if n:
+                        buf = ctypes.create_unicode_buffer(n + 1)
+                        user32.GetWindowTextW(hwnd, buf, n + 1)
+                        if matches(buf.value):
+                            found.append(hwnd)
+            except Exception:                                  # noqa: BLE001
+                pass
+            return True
+
+        user32.EnumWindows(WNDENUMPROC(each), 0)
+        if not found:
+            return False
+        hwnd = found[0]
+        if user32.IsIconic(hwnd):
+            user32.ShowWindow(hwnd, 9)
+        user32.keybd_event(0x12, 0, 0, 0)
+        user32.keybd_event(0x12, 0, 2, 0)
+        user32.BringWindowToTop(hwnd)
+        user32.SetForegroundWindow(hwnd)
+        return True
 
     def drain_events(self) -> list[tuple]:
         ev, self.events = self.events, []

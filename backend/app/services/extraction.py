@@ -16,7 +16,7 @@ import json
 import math
 import mimetypes
 
-from app.services.comprehension_kit import comprehension_system_prompt
+from app.services.comprehension_res import comprehension_system_prompt
 from app.services import extension
 from app.services import ccm_tables
 from app.services.render_layer import RenderResult
@@ -51,11 +51,12 @@ class ExtractionOutcome:
     run_meta: dict = field(default_factory=dict)
 
 
-def _stream_meta(rendered, ccm, provider, generation_id, finish, ttft_ms) -> dict:
+def _stream_meta(rendered, ccm, provider, generation_id, finish, ttft_ms,
+                 trace=None) -> dict:
     meta = {"docs": len(rendered.files), "passes": 1,
             "provider": provider, "generation_id": generation_id,
             "finish": finish, "ttft_ms": ttft_ms,
-            "cutoff": finish == "length"}
+            "cutoff": finish == "length", "trace": trace or None}
     if ccm is not None:
         meta["params"] = count_params(ccm)
     return {k: v for k, v in meta.items() if v is not None}
@@ -304,7 +305,7 @@ def run_extraction(
 
     # A KIT FAILURE IS AN OUTCOME, NOT AN EXCEPTION. This installation has no
     # local kits, so a lapsed licence or a brief network fault makes this fetch
-    # raise KitUnavailable — which propagated out of the route as a 500 with a
+    # raise ResUnavailable — which propagated out of the route as a 500 with a
     # stack trace, saved no record and reported no usage. Returned as a normal
     # failure instead: the case status is restored, the reason is stored where
     # the adviser can read it, and the attempt shows on the dashboard rather
@@ -313,8 +314,9 @@ def run_extraction(
         system = comprehension_system_prompt()
     except Exception as exc:                        # noqa: BLE001
         return ExtractionOutcome(
-            ok=False, error=f"The comprehension kit is unavailable: {exc}",
+            ok=False, error=f"The comprehension resource is unavailable: {exc}",
             render_notes=rendered.notes,
+            run_meta={"front": "app", "cat": "res", "docs": len(rendered.files)},
         )
     provider = _provider_of(model_id)
 
@@ -345,6 +347,17 @@ def run_extraction(
         files_read=[f.name for f in rendered.files],
     )
 
+    raw = res.raw if isinstance(res.raw, dict) else {}
+    try:
+        finish = (raw.get("choices") or [{}])[0].get("finish_reason")
+    except Exception:                               # noqa: BLE001
+        finish = None
+    outcome.run_meta = {k: v for k, v in {
+        "docs": len(rendered.files), "passes": 1,
+        "provider": raw.get("provider"), "generation_id": raw.get("id"),
+        "finish": finish, "cutoff": finish == "length",
+        "trace": res.trace or None}.items() if v is not None}
+
     if res.error:
         outcome.error = res.error
         return outcome
@@ -363,8 +376,7 @@ def run_extraction(
     outcome.ok = True
     outcome.ccm = ccm
     outcome.output_checks = check_ccm(ccm)
-    outcome.run_meta = {"docs": len(rendered.files), "params": count_params(ccm),
-                        "passes": 1}
+    outcome.run_meta["params"] = count_params(ccm)
     return outcome
 
 
@@ -407,7 +419,8 @@ def stream_extraction(rendered, model_id: str, max_tokens: int | None = None,
         system = comprehension_system_prompt()
     except Exception as exc:                        # noqa: BLE001
         yield {"type": "error",
-               "error": f"The comprehension kit is unavailable: {exc}"}
+               "error": f"The comprehension resource is unavailable: {exc}",
+               "run_meta": {"front": "app", "cat": "res", "docs": len(rendered.files)}}
         return
     provider = _provider_of(model_id)
     content = _user_content(rendered, provider, base_ccm)
@@ -420,6 +433,7 @@ def stream_extraction(rendered, model_id: str, max_tokens: int | None = None,
     tokens_in = tokens_out = 0
     reasoning_tokens = cached_tokens = 0
     served_by = generation_id = finish_reason = None
+    trace = {}
     t_start = _time.time()
     ttft_ms = None
     for ev in router.stream(model_id=model_id, reasoning_effort=reasoning_effort, messages=messages,
@@ -437,7 +451,10 @@ def stream_extraction(rendered, model_id: str, max_tokens: int | None = None,
             # output must parse as JSON and thinking is not part of it.
             yield {"type": "reasoning", "text": ev["text"]}
         elif ev["type"] == "error":
-            yield {"type": "error", "error": ev["error"]}
+            yield {"type": "error", "error": ev["error"],
+                   "tokens_in": tokens_in, "tokens_out": tokens_out,
+                   "run_meta": _stream_meta(rendered, None, served_by, generation_id,
+                                            finish_reason, ttft_ms, ev.get("trace"))}
             return
         elif ev["type"] == "done":
             full_text = ev["text"] or full_text
@@ -448,6 +465,7 @@ def stream_extraction(rendered, model_id: str, max_tokens: int | None = None,
             served_by = ev.get("provider_name")
             generation_id = ev.get("generation_id")
             finish_reason = ev.get("finish_reason")
+            trace = ev.get("trace") or trace
 
     yield {"type": "status", "stage": "parsing", "message": "Parsing the client picture…"}
     ccm = _parse_json(full_text)
@@ -457,7 +475,7 @@ def stream_extraction(rendered, model_id: str, max_tokens: int | None = None,
                "raw_text": full_text, "tokens_in": tokens_in, "tokens_out": tokens_out,
                "reasoning_tokens": reasoning_tokens, "cached_tokens": cached_tokens,
                "run_meta": _stream_meta(rendered, None, served_by, generation_id,
-                                        finish_reason, ttft_ms),
+                                        finish_reason, ttft_ms, trace),
                "model_id": model_id, "files_read": [f.name for f in rendered.files]}
         return
 
@@ -474,6 +492,6 @@ def stream_extraction(rendered, model_id: str, max_tokens: int | None = None,
            # streaming reported zero reasoning and zero cached tokens.
            "reasoning_tokens": reasoning_tokens, "cached_tokens": cached_tokens,
            "run_meta": _stream_meta(rendered, ccm, served_by, generation_id,
-                                    finish_reason, ttft_ms),
+                                    finish_reason, ttft_ms, trace),
            "files_read": [f.name for f in rendered.files],
            "render_notes": rendered.notes}

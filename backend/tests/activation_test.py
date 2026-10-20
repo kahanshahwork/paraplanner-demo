@@ -42,7 +42,7 @@ import _paths  # noqa: F401,E402  (puts backend/ on sys.path)
 # settings_test.py had already written this comment. It was not read.
 import app.core.settings as _boot                            # noqa: E402,F401
 
-_STRAYS = ("PP_KIT_API_KEY", "PP_KIT_API_URL", "PP_CONTROL_URL",
+_STRAYS = ("PP_LICENCE_KEY", "PP_RES_URL", "PP_CONTROL_URL",
            "PP_OPENROUTER_API_KEY", "PP_FIRM_NAME", "PP_OPENAI_API_KEY",
            "PP_NVIDIA_API_KEY", "PP_INSTALL_ID")
 
@@ -84,7 +84,7 @@ def check(name: str, condition: bool, detail: str = "") -> None:
 
 def clear_settings() -> None:
     st.set_many({k: None for k in
-                 ("PP_KIT_API_KEY", "PP_KIT_API_URL", "PP_CONTROL_URL",
+                 ("PP_LICENCE_KEY", "PP_RES_URL", "PP_CONTROL_URL",
                   "PP_OPENROUTER_API_KEY", "PP_FIRM_NAME",
                   "PP_ACTIVATED_AT", "PP_MACHINE_STATUS")})
 
@@ -100,13 +100,13 @@ print("\nthe address travels in the key")
 # --------------------------------------------------------------------------- #
 
 check("a pp1 key yields its control address",
-      activation.control_url_from_key(key_for("https://kit.example.com"))
-      == "https://kit.example.com",
+      activation.control_url_from_key(key_for("https://res.example.com"))
+      == "https://res.example.com",
       "the app could not read the address out of its own key")
 
 check("a trailing slash is normalised away",
-      activation.control_url_from_key(key_for("https://kit.example.com/"))
-      == "https://kit.example.com",
+      activation.control_url_from_key(key_for("https://res.example.com/"))
+      == "https://res.example.com",
       "two addresses differing only by a slash would be treated as different")
 
 check("a legacy pp_ key yields nothing rather than raising",
@@ -134,11 +134,11 @@ print("\nactivated means ALL of it, not some of it")
 clear_settings()
 check("a blank install is not activated", not activation.is_activated())
 
-st.set_many({"PP_KIT_API_KEY": "pp1.x.y"})
+st.set_many({"PP_LICENCE_KEY": "pp1.x.y"})
 check("a licence key alone is not activated", not activation.is_activated(),
       "a half-configured install would sign a firm up and then fail every run")
 
-st.set_many({"PP_KIT_API_URL": "https://k", "PP_CONTROL_URL": "https://c"})
+st.set_many({"PP_RES_URL": "https://k", "PP_CONTROL_URL": "https://c"})
 check("still not activated without a model key", not activation.is_activated(),
       "the model key is the one that decides whose account pays")
 
@@ -197,7 +197,7 @@ clear_settings()
 orig, cap = with_fake_post({"ok": True, "firm": "Bridge Point Consultancy",
                             "status": "pending", "reason": "waiting for approval",
                             "config": None, "configured": True})
-result = activation.activate(key_for("https://kit.example.com"))
+result = activation.activate(key_for("https://res.example.com"))
 restore(orig)
 
 check("a pending machine does not activate", not result["ok"])
@@ -211,7 +211,7 @@ check("a pending machine receives no model key",
       not st.get("PP_OPENROUTER_API_KEY"),
       "an unapproved machine was handed something it could spend")
 check("activation posts to the address inside the key",
-      cap["url"] == "https://kit.example.com/v1/activate", cap.get("url", ""))
+      cap["url"] == "https://res.example.com/v1/activate", cap.get("url", ""))
 check("activation sends a fingerprint the Worker will read",
       bool((cap["json"] or {}).get("fingerprint")),
       "registerMachine reads body.fingerprint; without it every install is "
@@ -221,15 +221,15 @@ check("activation sends a fingerprint the Worker will read",
 clear_settings()
 orig, _ = with_fake_post({"ok": True, "firm": "Elevate Consultancy",
                           "status": "active",
-                          "config": {"openrouter_key": "", "kit_url": "https://k",
+                          "config": {"openrouter_key": "", "res_url": "https://k",
                                      "control_url": "https://c"},
                           "configured": False})
-result = activation.activate(key_for("https://kit.example.com"))
+result = activation.activate(key_for("https://res.example.com"))
 restore(orig)
 check("an approved licence with no model key does not activate", not result["ok"])
 check("and says the problem is at our end",
       "contact your supplier" in result["detail"], result["detail"])
-check("and writes nothing", not st.get("PP_KIT_API_URL"),
+check("and writes nothing", not st.get("PP_RES_URL"),
       "a partial save leaves an install that looks configured and is not")
 
 # The happy path.
@@ -237,10 +237,10 @@ clear_settings()
 orig, _ = with_fake_post({"ok": True, "firm": "Bridge Point Consultancy",
                           "status": "active",
                           "config": {"openrouter_key": "sk-or-real",
-                                     "kit_url": "https://kits.example.com",
-                                     "control_url": "https://kit.example.com"},
+                                     "res_url": "https://res.example.com",
+                                     "control_url": "https://res.example.com"},
                           "configured": True})
-result = activation.activate(key_for("https://kit.example.com"))
+result = activation.activate(key_for("https://res.example.com"))
 restore(orig)
 check("an approved, configured licence activates", result["ok"], str(result))
 check("every value lands", activation.is_activated())
@@ -251,7 +251,7 @@ check("the model key is stored", st.get("PP_OPENROUTER_API_KEY") == "sk-or-real"
 # A rejected licence.
 clear_settings()
 orig, _ = with_fake_post({"error": "licence not valid"}, status=403)
-result = activation.activate(key_for("https://kit.example.com"))
+result = activation.activate(key_for("https://res.example.com"))
 restore(orig)
 check("a revoked licence is refused", not result["ok"])
 check("and is explained without jargon",
@@ -264,7 +264,7 @@ print("\nan install can be moved to a new control plane")
 
 clear_settings()
 st.set_many({"PP_CONTROL_URL": "https://old.example.com",
-             "PP_KIT_API_URL": "https://old.example.com"})
+             "PP_RES_URL": "https://old.example.com"})
 activation.apply_addresses("https://new.example.com", "https://new.example.com")
 check("a heartbeat can move a live install",
       st.get("PP_CONTROL_URL") == "https://new.example.com",
@@ -305,7 +305,7 @@ try:
               auth_state.get("needs_activation") is True)
 
         # Now licensed, the same signup must succeed AND leave a team behind.
-        st.set_many({"PP_KIT_API_KEY": "pp1.x.y", "PP_KIT_API_URL": "https://k",
+        st.set_many({"PP_LICENCE_KEY": "pp1.x.y", "PP_RES_URL": "https://k",
                      "PP_CONTROL_URL": "https://c", "PP_OPENROUTER_API_KEY": "sk",
                      "PP_FIRM_NAME": "Bridge Point Consultancy"})
         r = client.post("/api/auth/signup", json={
@@ -378,7 +378,7 @@ telemetry.start = lambda: None
 try:
     import time as _t
     st.set_many({"PP_CONTROL_URL": "https://control.test.invalid",
-                 "PP_KIT_API_KEY": "pp1.dGVzdA.testsecret"})
+                 "PP_LICENCE_KEY": "pp1.dGVzdA.testsecret"})
     assert telemetry.enabled(), "reporting must be on or the debounce never runs"
     _t.sleep(0.5)          # let any thread already in flight land
     sent.clear()           # count only what this test causes
@@ -410,7 +410,7 @@ finally:
     telemetry.start = _real_start
 
 check("a firm-editable settings list of exactly one field",
-      [f["key"] for f in st.EDITABLE_SETTINGS] == ["PP_KIT_API_KEY"],
+      [f["key"] for f in st.EDITABLE_SETTINGS] == ["PP_LICENCE_KEY"],
       f"got {[f['key'] for f in st.EDITABLE_SETTINGS]} — a firm that can type "
       f"a model key can substitute their own")
 

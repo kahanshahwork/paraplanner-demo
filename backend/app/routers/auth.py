@@ -68,6 +68,8 @@ def current_user(pp_session: Optional[str] = Cookie(default=None, alias=COOKIE_N
         raise HTTPException(403, _lease.lock_message(),
                             headers={"X-ParaIQ-Locked": "1"})
 
+    from app.services import fleet as _fleet
+    _fleet.touch(user.user_id)
     return user
 
 
@@ -241,28 +243,15 @@ def signup(body: SignupBody, response: Response):
     return {"ok": True, "user_id": user.user_id, "role": user.role}
 
 
-def _who(request: Request):
-    """Where a request came from, as little as is useful: address and browser."""
-    client = request.client
-    return (client.host if client else ""), request.headers.get("user-agent", "")
-
-
 @auth_router.post("/login")
 def login(body: LoginBody, response: Response, request: Request):
     token = auth.login(body.username, body.password)
-    ip, ua = _who(request)
     if token is None:
-        # Counted, never named: the username that was tried is not recorded
-        # anywhere, here or on the control plane.
-        from app.services import fleet
-        fleet.record_login_failed(ip, ua)
         # One message for a wrong name and a wrong password. Telling them apart
         # turns a password guess into a two-step problem.
         raise HTTPException(401, "incorrect username or password")
     _set_cookie(response, token)
     user = auth.user_for_token(token)
-    from app.services import fleet
-    fleet.record_login(user, ip, ua, request.headers.get("x-paraiq-ui"))
     return {"ok": True, "must_change_password": user.must_change,
             "user": {"username": user.username, "role": user.role,
                      "display_name": user.display_name,
@@ -272,14 +261,6 @@ def login(body: LoginBody, response: Response, request: Request):
 @auth_router.post("/logout")
 def logout(response: Response, pp_session: Optional[str] = Cookie(default=None, alias=COOKIE_NAME)):
     if pp_session:
-        try:
-            who = auth.user_for_token(pp_session)
-            if who is not None:
-                from app.services import fleet
-                fleet.record_ops("session.logout", team_id=who.team_id,
-                                 user_id=who.user_id, role=who.role)
-        except Exception:                          # noqa: BLE001
-            pass
         auth.logout(pp_session)
     response.delete_cookie(COOKIE_NAME, path="/")
     return {"ok": True}
@@ -425,9 +406,6 @@ def post_user(body: NewUserBody, user: auth.User = Depends(require_team_admin)):
                                    body.display_name or body.username, role, team_id)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
-    from app.services import fleet
-    fleet.record_change("user.create", user=user,
-                        detail={"role": created.role})
     return {"user_id": created.user_id, "username": created.username,
             "role": created.role, "team_id": created.team_id}
 
@@ -445,8 +423,6 @@ def post_status(user_id: str, status: str,
     if status not in ("active", "disabled"):
         raise HTTPException(400, "status must be active or disabled")
     auth.set_user_status(user_id, status)
-    from app.services import fleet
-    fleet.record_change("user.status", user=user, detail={"to": status})
     return {"ok": True}
 
 
@@ -469,8 +445,6 @@ def post_password(user_id: str, body: PasswordBody,
         auth.set_password(user_id, body.password, must_change=other)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
-    from app.services import fleet
-    fleet.record_change("user.password", user=user, detail={"self": not other})
     return {"ok": True, "temporary": other}
 
 
@@ -485,8 +459,6 @@ def change_own_password(body: OwnPasswordBody,
                                  body.new_password, keep_token=pp_session)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
-    from app.services import fleet
-    fleet.record_change("user.password", user=user, detail={"self": True})
     return {"ok": True}
 
 

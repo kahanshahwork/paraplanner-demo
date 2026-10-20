@@ -35,7 +35,7 @@ import _paths  # noqa: F401,E402  (puts backend/ on sys.path)
 # already, in activation_test.py, and it posted to production.
 import app.core.settings as _boot                              # noqa: E402,F401
 
-_STRAYS = ("PP_KIT_API_KEY", "PP_KIT_API_URL", "PP_CONTROL_URL",
+_STRAYS = ("PP_LICENCE_KEY", "PP_RES_URL", "PP_CONTROL_URL",
            "PP_OPENROUTER_API_KEY", "PP_FIRM_NAME", "PP_INSTALL_ID")
 _cleared = [k for k in _STRAYS if os.environ.pop(k, None) not in (None, "")]
 if _cleared:
@@ -66,7 +66,11 @@ def check(name, cond, detail=""):
 
 
 def unsent():
-    return telemetry.unsent_count()
+    # A failed send leaves its own app.problem row to report the failure later;
+    # these tests count the work events.
+    return db.conn().execute(
+        "SELECT COUNT(*) FROM usage_events WHERE sent_at IS NULL "
+        "AND event != 'app.problem'").fetchone()[0]
 
 
 def reset_ledger():
@@ -123,7 +127,7 @@ print("\na failed send keeps the events instead of dropping them")
 
 reset_ledger()
 st.set_many({"PP_CONTROL_URL": "https://control.test.invalid",
-             "PP_KIT_API_KEY": "pp1.dGVzdA.testsecret"})
+             "PP_LICENCE_KEY": "pp1.dGVzdA.testsecret"})
 check("reporting is on once configured", telemetry.enabled() is True)
 
 for i in range(5):
@@ -157,10 +161,12 @@ captured = []
 orig = post_returning(200, captured)
 sent = telemetry._drain_once()
 restore(orig)
-check("all five go in one batch", sent == 5, f"sent {sent}")
-check("nothing is left waiting", unsent() == 0, f"{unsent()}")
+check("all five go in one batch (plus the failure notes)", sent >= 5, f"sent {sent}")
+check("nothing is left waiting", telemetry.unsent_count() == 0,
+      f"{telemetry.unsent_count()}")
 check("the payload carried five events",
-      captured and len(captured[0]["events"]) == 5,
+      captured and len([e for e in captured[0]["events"]
+                        if e["event"] == "review.run"]) == 5,
       str(captured[:1])[:160])
 
 orig = post_returning(200)

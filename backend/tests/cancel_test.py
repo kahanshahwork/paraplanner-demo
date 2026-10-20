@@ -18,11 +18,12 @@ import threading
 import time
 
 os.environ["PP_DATA_ROOT"] = tempfile.mkdtemp(prefix="ppcancel-")
+os.environ.setdefault("PP_DEFAULT_EXTRACTION_MODEL", "openrouter:test/default-model")
 import _paths  # noqa: F401,E402  (puts backend/ on sys.path)
 import app.core.settings as _boot                     # noqa: E402
 import test_activation_support                # noqa: F401,E402  (licenses this install)
-for stray in ("PP_OPENROUTER_API_KEY", "PP_KIT_API_KEY", "PP_CONTROL_URL",
-              "PP_FIRM_NAME", "PP_KIT_API_URL"):
+for stray in ("PP_OPENROUTER_API_KEY", "PP_LICENCE_KEY", "PP_CONTROL_URL",
+              "PP_FIRM_NAME", "PP_RES_URL"):
     os.environ.pop(stray, None)
 
 from fastapi.testclient import TestClient              # noqa: E402

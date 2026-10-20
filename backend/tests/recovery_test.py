@@ -30,8 +30,8 @@ import _paths  # noqa: F401,E402
 import app.core.settings as _boot                                   # noqa: E402,F401
 import test_activation_support                                      # noqa: F401,E402
 
-for stray in ("PP_OPENROUTER_API_KEY", "PP_KIT_API_KEY", "PP_CONTROL_URL",
-              "PP_FIRM_NAME", "PP_KIT_API_URL", "PP_INSTALL_ID"):
+for stray in ("PP_OPENROUTER_API_KEY", "PP_LICENCE_KEY", "PP_CONTROL_URL",
+              "PP_FIRM_NAME", "PP_RES_URL", "PP_INSTALL_ID"):
     os.environ.pop(stray, None)
 if str(_boot.DATA_ROOT) != _TMP:
     raise SystemExit(f"refusing to run: DATA_ROOT is {_boot.DATA_ROOT}")
@@ -64,7 +64,7 @@ def check(name, cond, detail=""):
 def stored() -> str:
     cx = db.conn()
     parts = []
-    for table in ("ops_events", "error_log", "password_resets", "terms_acceptance"):
+    for table in ("ops_events", "password_resets", "terms_acceptance"):
         for r in cx.execute(f"SELECT * FROM {table}"):
             parts.append(json.dumps(dict(r), default=str))
     return "\n".join(parts)
@@ -118,7 +118,7 @@ def fake_post(url, **kw):
 
 httpx.post = fake_post
 st.set_many({"PP_CONTROL_URL": "https://control.test.invalid",
-             "PP_KIT_API_KEY": "pp1.dGVzdA.testsecret"})
+             "PP_LICENCE_KEY": "pp1.dGVzdA.testsecret"})
 
 OWNER_PW = "owner-password-1"
 BROWSER = {"user-agent": "Mozilla/5.0 Chrome/130"}
@@ -216,7 +216,7 @@ legal.note_remote_version("7"); time.sleep(0.1)
 check("a reply carrying the version we already hold fetches nothing", not seen)
 legal.note_remote_version(""); time.sleep(0.1)
 check("a reply with no version fetches nothing", not seen)
-fleet.apply_commands({"terms_version": "8"}); time.sleep(0.2)
+legal.note_remote_version("8"); time.sleep(0.2)
 check("a reply carrying a newer version triggers one fetch", len(seen) == 1, str(seen))
 legal.sync_from_supplier = _real_sync                                # type: ignore
 
@@ -412,8 +412,6 @@ print("\nit all reaches the supplier in the usual batch")
 kinds = {r["kind"] for r in db.conn().execute("SELECT kind FROM ops_events")}
 check("terms.accepted and password.reset are queued like any other ops event",
       {"terms.accepted", "password.reset"} <= kinds, str(kinds))
-check("they are kept even at the lean reporting level",
-      {"terms.accepted", "password.reset"} <= telemetry.LEAN_OPS)
 posts: list = []
 
 

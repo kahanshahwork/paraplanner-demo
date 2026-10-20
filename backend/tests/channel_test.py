@@ -41,7 +41,7 @@ import _paths  # noqa: F401,E402
 
 import app.core.settings as _boot                                 # noqa: E402,F401
 
-for _n in ("PP_KIT_API_KEY", "PP_KIT_API_URL", "PP_CONTROL_URL", "PP_OPENROUTER_API_KEY",
+for _n in ("PP_LICENCE_KEY", "PP_RES_URL", "PP_CONTROL_URL", "PP_OPENROUTER_API_KEY",
            "PP_FIRM_NAME", "PP_INSTALL_ID"):
     os.environ.pop(_n, None)
 
@@ -303,7 +303,7 @@ def post_with(handler):
     return original
 
 
-KEYS = ("PP_KIT_API_KEY", "PP_KIT_API_URL", "PP_CONTROL_URL", "PP_OPENROUTER_API_KEY", "PP_FIRM_NAME",
+KEYS = ("PP_LICENCE_KEY", "PP_RES_URL", "PP_CONTROL_URL", "PP_OPENROUTER_API_KEY", "PP_FIRM_NAME",
         "PP_ACTIVATED_AT", "PP_MACHINE_STATUS", lease.LEASE_STATUS, lease.LEASE_REASON, lease.LEASE_OK_AT)
 
 
@@ -313,7 +313,7 @@ def blank():
 
 def good_reply(chan=None, status="active"):
     r = {"ok": True, "firm": "Kahan Demo", "status": status,
-         "config": {"openrouter_key": "sk-demo", "kit_url": "https://kits.example", "control_url": "https://c.example"}
+         "config": {"openrouter_key": "sk-demo", "res_url": "https://res.example", "control_url": "https://c.example"}
          if status == "active" else None, "configured": True}
     if chan is not None:
         r["channel"] = chan
@@ -333,7 +333,7 @@ for app_is, reply_is in (("live", "demo"), ("demo", None), ("demo", "live")):
     tag = f"{app_is} app, reply channel {reply_is!r}"
     check(f"{tag}: refused", r.get("ok"), False)
     check(f"{tag}: flagged as a channel problem", r.get("wrong_channel"), True)
-    check(f"{tag}: licence key not saved", S.get("PP_KIT_API_KEY"), None)
+    check(f"{tag}: licence key not saved", S.get("PP_LICENCE_KEY"), None)
     check(f"{tag}: model key not saved", S.get("PP_OPENROUTER_API_KEY"), None)
     check(f"{tag}: firm name not saved", S.get("PP_FIRM_NAME"), None)
     check(f"{tag}: lease untouched", S.get(lease.LEASE_STATUS), "paused")
@@ -393,7 +393,7 @@ print("\nthe lease: a reply from the other channel is not a verdict")
 
 as_channel("live")
 blank()
-S.set_many({"PP_CONTROL_URL": "https://c.example", "PP_KIT_API_KEY": key_for("https://c.example"),
+S.set_many({"PP_CONTROL_URL": "https://c.example", "PP_LICENCE_KEY": key_for("https://c.example"),
             lease.LEASE_STATUS: "active", lease.LEASE_OK_AT: 1000.0})
 for reply, what in (({"status": "revoked", "channel": "demo"}, "a revoked verdict"),
                     ({"status": "active", "channel": "demo"}, "an active verdict")):
@@ -420,9 +420,9 @@ print("\nthe heartbeat: a reply from the other channel adopts nothing")
 
 as_channel("live")
 blank()
-S.set_many({"PP_CONTROL_URL": "https://c.example", "PP_KIT_API_KEY": key_for("https://c.example"),
-            "PP_OPENROUTER_API_KEY": "sk-original", "PP_KIT_API_URL": "https://kits.original"})
-hello_body = {"ok": True, "firm": "X", "model_key": "sk-from-demo", "kit_url": "https://kits.demo",
+S.set_many({"PP_CONTROL_URL": "https://c.example", "PP_LICENCE_KEY": key_for("https://c.example"),
+            "PP_OPENROUTER_API_KEY": "sk-original", "PP_RES_URL": "https://res.original"})
+hello_body = {"ok": True, "firm": "X", "model_key": "sk-from-demo", "res_url": "https://res.demo",
               "control_url": "https://c.demo"}
 orig = post_with(lambda url, **kw: Resp(200, {**hello_body, "channel": "demo"}))
 try:
@@ -431,7 +431,7 @@ finally:
     httpx.post = orig
 check("hello from the demo Worker is reported as failed", r.get("ok"), False)
 check("model key not replaced", S.get("PP_OPENROUTER_API_KEY"), "sk-original")
-check("kit address not replaced", S.get("PP_KIT_API_URL"), "https://kits.original")
+check("resource address not replaced", S.get("PP_RES_URL"), "https://res.original")
 check("control address not replaced", S.get("PP_CONTROL_URL"), "https://c.example")
 
 orig = post_with(lambda url, **kw: Resp(200, {**hello_body, "channel": "live"}))

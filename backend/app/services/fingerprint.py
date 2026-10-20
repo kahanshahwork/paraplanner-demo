@@ -60,7 +60,7 @@ def _volume_serial() -> str:
     """The system drive's serial. Different disk, different machine."""
     try:
         out = subprocess.run(
-            ["cmd", "/c", "vol", "C:"], capture_output=True, text=True,
+            ["cmd", "/c", "vol", "C:"], capture_output=True, text=True, errors="replace",
             timeout=10, creationflags=0x08000000)   # CREATE_NO_WINDOW
         for line in (out.stdout or "").splitlines():
             if "-" in line and any(c.isdigit() for c in line):

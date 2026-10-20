@@ -166,45 +166,8 @@ CREATE TABLE IF NOT EXISTS ops_events (
 );
 CREATE INDEX IF NOT EXISTS idx_ops_install_ts ON ops_events(install_id, ts);
 
--- Errors, one row per (fingerprint, install) with a counter, so a fault that
--- fires a thousand times costs one row. Message is a short scrubbed reason,
--- never a payload, a path or a file name.
-CREATE TABLE IF NOT EXISTS errors (
-    fp           TEXT NOT NULL,
-    install_id   TEXT NOT NULL,
-    kind         TEXT NOT NULL DEFAULT 'other',
-    where_at     TEXT NOT NULL DEFAULT '',
-    cls          TEXT NOT NULL DEFAULT '',
-    message      TEXT NOT NULL DEFAULT '',
-    app_version  TEXT NOT NULL DEFAULT '',
-    ui_build     TEXT NOT NULL DEFAULT '',
-    first_seen   TEXT NOT NULL,
-    last_seen    TEXT NOT NULL,
-    count        INTEGER NOT NULL DEFAULT 1,
-    status       TEXT NOT NULL DEFAULT 'open',
-    PRIMARY KEY (fp, install_id)
-);
-CREATE INDEX IF NOT EXISTS idx_errors_last ON errors(last_seen);
 
--- The change log: every successful admin write, secrets blanked.
-CREATE TABLE IF NOT EXISTS audit (
-    id      INTEGER PRIMARY KEY AUTOINCREMENT,
-    ts      TEXT NOT NULL,
-    actor   TEXT NOT NULL DEFAULT 'admin',
-    action  TEXT NOT NULL,
-    target  TEXT NOT NULL DEFAULT '',
-    detail  TEXT NOT NULL DEFAULT ''
-);
-CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit(ts);
 
--- Support bundles, only ever stored against a request we opened ourselves.
-CREATE TABLE IF NOT EXISTS diag (
-    install_id    TEXT PRIMARY KEY,
-    requested_at  TEXT NOT NULL,
-    token         TEXT,
-    received_at   TEXT,
-    bundle        TEXT
-);
 
 -- A firm owner's forgotten-password requests (0.7.15). The owner presses a button,
 -- reads the four-digit code to the supplier by phone, the supplier approves it in
@@ -224,63 +187,3 @@ CREATE TABLE IF NOT EXISTS reset_requests (
 );
 CREATE INDEX IF NOT EXISTS idx_reset_status ON reset_requests(status, created_at);
 
--- Signed updates, repairs and removals (0.7.15). The Worker only relays: the supplier
--- signs releases and orders on their own PC. The zip itself is in KV, not here.
-CREATE TABLE IF NOT EXISTS releases (
-    channel      TEXT NOT NULL,
-    version      TEXT NOT NULL,
-    build_seq    INTEGER NOT NULL DEFAULT 0,
-    release_json TEXT NOT NULL,
-    sig          TEXT NOT NULL,
-    zip_size     INTEGER NOT NULL DEFAULT 0,
-    zip_sha256   TEXT NOT NULL DEFAULT '',
-    has_package  INTEGER NOT NULL DEFAULT 0,
-    uploaded_at  TEXT NOT NULL,
-    PRIMARY KEY (channel, version)
-);
-CREATE TABLE IF NOT EXISTS update_orders (
-    nonce        TEXT PRIMARY KEY,
-    install_id   TEXT NOT NULL,
-    channel      TEXT NOT NULL,
-    action       TEXT NOT NULL,
-    version      TEXT NOT NULL DEFAULT '',
-    order_b64    TEXT NOT NULL,
-    sig          TEXT NOT NULL,
-    issued_at    INTEGER NOT NULL DEFAULT 0,
-    expires_at   INTEGER NOT NULL,
-    note         TEXT NOT NULL DEFAULT '',
-    created_at   INTEGER NOT NULL,
-    created_by   TEXT NOT NULL DEFAULT 'admin',
-    cancelled_at INTEGER
-);
-CREATE INDEX IF NOT EXISTS idx_orders_install ON update_orders(install_id, expires_at);
-CREATE TABLE IF NOT EXISTS update_status (
-    install_id      TEXT PRIMARY KEY,
-    updated_at      TEXT NOT NULL,
-    updater_version TEXT NOT NULL DEFAULT '',
-    version         TEXT NOT NULL DEFAULT '',
-    build_seq       INTEGER NOT NULL DEFAULT 0,
-    app_running     INTEGER NOT NULL DEFAULT 0,
-    idle            INTEGER,
-    last_outcome    TEXT NOT NULL DEFAULT ''
-);
-CREATE TABLE IF NOT EXISTS update_reports (
-    id           INTEGER PRIMARY KEY AUTOINCREMENT,
-    install_id   TEXT NOT NULL,
-    nonce        TEXT NOT NULL DEFAULT '',
-    outcome      TEXT NOT NULL,
-    terminal     INTEGER NOT NULL DEFAULT 0,
-    detail       TEXT NOT NULL DEFAULT '',
-    from_version TEXT NOT NULL DEFAULT '',
-    to_version   TEXT NOT NULL DEFAULT '',
-    at           INTEGER NOT NULL DEFAULT 0,
-    received_at  TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_upd_reports_nonce ON update_reports(install_id, nonce);
--- One install put into fuller reporting for a limited time (a firm in trouble).
-CREATE TABLE IF NOT EXISTS install_diag (
-    install_id TEXT PRIMARY KEY,
-    until      INTEGER NOT NULL,
-    set_at     INTEGER NOT NULL,
-    note       TEXT NOT NULL DEFAULT ''
-);

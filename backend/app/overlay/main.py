@@ -68,7 +68,19 @@ def http_feed(port: int, token: str, timeout: float = 2.0) -> Callable[[], dict]
         except Exception:                                      # noqa: BLE001
             log.warning("could not switch pets off", exc_info=True)
 
+    def click(page: str) -> Optional[bool]:
+        req = urllib.request.Request(base + "/click", data=json.dumps({"page": page}).encode("utf-8"),
+                                     method="POST",
+                                     headers={"X-Overlay-Token": token, "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                return bool(json.loads(r.read().decode("utf-8")).get("live"))
+        except Exception:                                      # noqa: BLE001
+            log.warning("could not tell the app about a click", exc_info=True)
+            return None
+
     get.off = off                                              # type: ignore[attr-defined]
+    get.click = click                                          # type: ignore[attr-defined]
     return get
 
 
@@ -81,6 +93,7 @@ class Overlay:
         self.parent_pid = parent_pid
         self.open_page = open_page or (lambda page: webbrowser.open(f"http://localhost:{port}{page}"))
         self.off = off or getattr(feed, "off", lambda: None)
+        self.tell_click = getattr(feed, "click", lambda page: None)
         self.positions_path = positions
         self.book = model.PetBook()
         self.saved = model.load_positions(positions)
@@ -124,12 +137,28 @@ class Overlay:
         for pid in list(self.windows):
             self._destroy(pid)
 
+    def _go_to(self, page: str) -> None:
+        """Bring the open app window forward and let its page move to the right place.
+        A new tab is opened only when no page of the app is open."""
+        live = None
+        try:
+            live = self.tell_click(page)
+        except Exception:                                      # noqa: BLE001
+            log.warning("click report failed", exc_info=True)
+        try:
+            if getattr(self.plat, "raise_app_window", lambda match: False)(model.is_app_window):
+                return
+        except Exception:                                      # noqa: BLE001
+            log.warning("could not bring the app window forward", exc_info=True)
+        if live is not True:
+            self.open_page(page)
+
     # ---- what the person does to a pet
     def _handle(self, ev: tuple, now: float) -> None:
         kind, pid = ev[0], ev[1]
         pv = self.book.pets.get(pid)
         if kind == "click" and pv and pv.page:
-            self.open_page(pv.page)
+            self._go_to(pv.page)
         elif kind == "moved" and pv:
             _, _, x, y = ev
             self.saved[pv.key] = [int(x), int(y)]

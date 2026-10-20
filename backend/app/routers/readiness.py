@@ -86,7 +86,11 @@ def stream_review(client_id: str, case_id: str, request: Request,
     # — it is a query parameter, so anyone who can open the review screen could
     # otherwise point a run at whichever model they liked, billed to us.
     from app.services import task_models as _tm
-    mid = _tm.model_for(_tm.REVIEW, DEFAULT_EXTRACTION_MODEL)
+    not_assigned = ""
+    try:
+        mid = _tm.require_model(_tm.REVIEW, DEFAULT_EXTRACTION_MODEL)
+    except _tm.NotAssigned as exc:
+        mid, not_assigned = None, str(exc)
     reasoning_effort = _tm.effort_for(_tm.REVIEW)
 
     started = _time.time()
@@ -110,6 +114,10 @@ def stream_review(client_id: str, case_id: str, request: Request,
         pet = activity.start(user.user_id, "Initial review", team_id=team_id, client_id=client_id,
                              case_id=case_id, local=_here)
         try:
+            if mid is None:
+                _seen.update(ok=False, error=not_assigned, meta={"front": "AI", "cat": "route"})
+                yield f"data: {_json.dumps({'type': 'error', 'error': not_assigned})}\n\n"
+                return
             for ev in readiness.stream_review(client_id, case_id, mid, reasoning_effort, team=team_id):
                 # CHECKED BETWEEN EVENTS, which is the only place it can be:
                 # the generator below is blocked inside a provider call the rest
@@ -125,10 +133,13 @@ def stream_review(client_id: str, case_id: str, request: Request,
                     _seen.update(ok=True, tokens_in=ev.get("tokens_in", 0),
                                  tokens_out=ev.get("tokens_out", 0),
                                  reasoning_tokens=ev.get("reasoning_tokens", 0),
-                                 kit_version=ev.get("kit_version"),
+                                 res_version=ev.get("res_version"),
                                  meta=ev.get("run_meta"))
                 elif ev.get("type") == "error":
-                    _seen.update(ok=False, error=ev.get("error"))
+                    _seen.update(ok=False, error=ev.get("error"), meta=ev.get("run_meta"),
+                                 tokens_in=ev.get("tokens_in", 0),
+                                 tokens_out=ev.get("tokens_out", 0),
+                                 reasoning_tokens=ev.get("reasoning_tokens", 0))
                 yield f"data: {_json.dumps(ev)}\n\n"
         except Exception as e:                      # noqa: BLE001
             _seen.update(ok=False, error=str(e))
@@ -147,7 +158,7 @@ def stream_review(client_id: str, case_id: str, request: Request,
             reasoning_tokens=_seen.get("reasoning_tokens", 0),
             ms=int((_time.time() - started) * 1000),
             ok=_seen.get("ok", False), error=_seen.get("error"),
-            kit_version=_seen.get("kit_version"),
+            res_version=_seen.get("res_version"),
             meta=_seen.get("meta"),
         )
         # Terminator. Every path out of the review — complete, error, or an

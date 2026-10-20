@@ -117,7 +117,9 @@ def pythonw() -> str:
 def spawn_real(port: int, backend_dir: Path) -> Callable[[], object]:
     """A function that starts the overlay and returns the process."""
     def spawn():
-        cmd = [pythonw(), str(backend_dir / "app" / "overlay" / "run.py"),
+        folder = backend_dir / "app" / "overlay"
+        script = folder / "run.pyc" if (folder / "run.pyc").is_file() else folder / "run.py"
+        cmd = [pythonw(), str(script),
                "--port", str(port), "--parent", str(os.getpid())]
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         return subprocess.Popen(cmd, cwd=str(backend_dir), creationflags=flags, close_fds=True,

@@ -263,11 +263,7 @@ def main() -> int:
     print("server is up")
 
     url = open_url()
-    # The updater restarts the app after an update, in the background, with
-    # --background: nobody asked for a browser window, so none is opened. The
-    # tray icon and the server are exactly as normal.
-    if "--background" not in sys.argv:
-        webbrowser.open(url)
+    webbrowser.open(url)
 
     # THE DESKTOP PETS. Started beside the app as a separate process, and only on
     # Windows. Wrapped so that whatever goes wrong here can never stop the app.

@@ -23,6 +23,7 @@ import Settings from "./features/settings/Settings";
 import Backups from "./features/backups/Backups";
 import Usage from "./features/usage/Usage";
 import PetPreview from "./features/pets/PetPreview";
+import PetClicks from "./features/pets/PetClicks";
 
 import "./styles/theme.css";
 import "./features/dashboard/dashboard.css";
@@ -59,6 +60,7 @@ function Gate() {
   if (terms && terms.accepted === false) return <TermsGate onAccepted={refresh} />;
   return (
     <BrowserRouter>
+      <PetClicks />
       <Routes>
         <Route element={<AppLayout />}>
           <Route path="/" element={<Dashboard />} />

@@ -6,7 +6,7 @@ import "./chat.css";
 import Orin, { OrinGreeting } from "../../components/Orin";
 import RichMessage from "../rich/RichMessage";
 import { splitArtefacts } from "../rich/richText";
-import { copyRich, messageHtml } from "../rich/clipboard";
+import { copyRich, copyText, messageHtml } from "../rich/clipboard";
 import { exportToWord, safeFilename } from "../rich/exportWord";
 import { groupByDay, timeOf, dayKey, dayLabel, stamp } from "../../lib/datetime";
 
@@ -143,9 +143,10 @@ export default function Chat() {
     const onClick = (e) => {
       const btn = e.target.closest(".code-copy");
       if (!btn) return;
-      navigator.clipboard.writeText(decodeURIComponent(btn.dataset.code));
-      btn.textContent = "Copied";
-      setTimeout(() => { btn.textContent = "Copy"; }, 1500);
+      copyText(decodeURIComponent(btn.dataset.code)).then((ok) => {
+        btn.textContent = ok ? "Copied" : "Select and copy";
+        setTimeout(() => { btn.textContent = "Copy"; }, 1500);
+      });
     };
     el.addEventListener("click", onClick);
     return () => el.removeEventListener("click", onClick);
@@ -353,8 +354,8 @@ export default function Chat() {
     }
     setLive(null);
   };
-  const copyMessage = (i, text) => {
-    navigator.clipboard.writeText(text); setCopied(i);
+  const copyMessage = async (i, text) => {
+    setCopied((await copyText(text)) ? i : null);
     setTimeout(() => setCopied(null), 1500);
   };
   // A reply is copied as formatted content AND as text, so pasting into Word or
@@ -363,7 +364,7 @@ export default function Chat() {
   const copyAssistant = async (i, text, e) => {
     const root = e.currentTarget.closest(".assistant-body")?.querySelector(".rich-root");
     const ok = root ? await copyRich(messageHtml(root), text)
-      : await navigator.clipboard.writeText(text).then(() => true, () => false);
+      : await copyText(text);
     setCopied(ok ? i : null);
     setTimeout(() => setCopied(null), 1500);
   };
@@ -506,7 +507,7 @@ export default function Chat() {
               what refused a 199k prompt to a 1M-context model. */}
           {ctx?.case_bound && ctx.prompt_tokens > 0 && (
             <span className="badge badge-blue"
-              title={`kit ${(ctx.kit_tokens || 0).toLocaleString()} · CCM ${(ctx.ccm_tokens || 0).toLocaleString()} · history ${(ctx.history_tokens || 0).toLocaleString()}`}>
+              title={`instructions ${(ctx.res_tokens || 0).toLocaleString()} · CCM ${(ctx.ccm_tokens || 0).toLocaleString()} · history ${(ctx.history_tokens || 0).toLocaleString()}`}>
               ~{Math.round(ctx.prompt_tokens / 1000)}k prompt
             </span>
           )}
@@ -557,8 +558,8 @@ export default function Chat() {
 
           {chat && msgs.length === 0 && boundCase && (
             <div className="chat-attached">
-              <strong>{boundCase.label}</strong> attached — the SoA kit and CCM v
-              {boundCase.ccm_version} are sent with every message.
+              <strong>{boundCase.label}</strong> attached — CCM v
+              {boundCase.ccm_version} is included with every message.
             </div>
           )}
 
@@ -777,7 +778,7 @@ export default function Chat() {
             {streaming && !liveHere
               ? "Another chat is still answering — its reply saves there."
               : boundCase
-                ? "Kit and CCM are injected server-side and never appear in the chat."
+                ? "The case picture is included with every message and never appears in the chat."
                 : "No case attached — the model holds no client facts."}
           </div>
         </footer>

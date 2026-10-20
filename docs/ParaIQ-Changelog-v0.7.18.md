@@ -1,0 +1,85 @@
+# ParaIQ — Changelog, build 0.7.18
+
+Read with `ParaIQ-Global-Context.md`. Previous build in the demo repo: `ParaIQ-Changelog-v0.7.17.md`. Live repo and clients: 0.7.13.
+
+**Status:** built and tested in the demo scratch copy (70 suites, 2,690 checks pass, including the admin panel). Not promoted to live; not shipped to any client. The Windows-only parts are listed under "Not proven".
+
+**Order of work when this goes out:** (1) paste the Worker (`kit-service/worker.js`, build `2026-10-20.3`) into the Worker you will use, because the new app asks for `/res/<name>`; (2) install the new admin panel; (3) build and install the new setup. An app that finds the old Worker will say its resources are unavailable and report it.
+
+## 1. What was asked
+
+Find why one client's app seemed faster and different from the owner's, why a 0.7.13 install showed none of its features, make every setup guarantee that the installed version is the running version, make AI failures produce an error that reaches the supplier exactly as the client saw it, replace the tangle of reporting and diagnosis code with one simple path, add no remote updating, and leave no trace in the shipped or installed code of how the product works behind the scenes.
+
+## 2. What was found (and how sure we are)
+
+| Question | Finding | How sure |
+|---|---|---|
+| Why 22 files took about 5 minutes at the client against 10 to 12 minutes for 8 to 10 files here | The model call itself took about the same (client 310 s; yours 195 to 426 s). The extra time here is mostly different job sizes and which provider served the run. | From the OpenRouter export you supplied; not from the client's PC |
+| Why the client's SoA took about 2.5 minutes against 10 to 12 | The run was served by a faster provider (about 250 tokens a second against 60 to 95 on the provider your runs used), and it was a smaller job. | From the same export |
+| Why the CCM had 63 parameters against 120 to 180 | Most likely a different reader version plus run-to-run variation. **Not proven.** The 0.7.13 live app discards the provider and generation id, so nothing recorded what served that run. | Not proven |
+| Why the 0.7.13 install showed none of its features | The live app sent no cache rule for the page itself, the live setup script did not clear old screens before copying, nothing in the page checked that it was the right build, and Settings read the version from the server, which can be right while the screens are old. All of that is fixed in the demo code and is in this build. | A likely cause, **not proven for that client** |
+| What is the app's doing and what is the model's | App side: settings silently dropped, provider pins silently ignored, a stale resource cache, no certificate trust for a security device that re-signs HTTPS. Model side: which provider served, how much it thought. This build records every one of these per run, so the next case is answered from data, not guessed. | See section 4 |
+
+## 3. Install guarantee (the installed version is the running version)
+
+- The page itself is sent with a rule that it must be revalidated; the built files are marked as never changing. An old tab or a cached page cannot outlive an install.
+- The setup script deletes the previous screens and app code before copying, so a file that could not be replaced cannot silently stay old.
+- After copying, the setup runs a check of every installed file against a list of SHA-256 values made at build time (`install_manifest.json`) and tells the person at the setup screen if any file differs. The app repeats the check at every start and reports a bad result.
+- Every page states its screen build with every call and asks the server which build it holds. A page that is behind reloads itself once at load, with a different address so no cache can answer, and shows a banner (not a reload) if it finds out later. A page that is still behind after its one reload reports it. There is no remote "reload everyone" lever any more.
+- The server stops an older copy of itself in the same install folder before copying, and the setup removes the scheduled task and work folder an earlier build created.
+- Settings shows the version, the screens on this PC, the screens in this browser, and whether the installed files match, so "is this the new build" has a visible answer.
+
+## 4. Reporting: one path
+
+**One request** from the app to the supplier: `/v1/events` carries the new events, up to two rare records (terms accepted, password reset) and, when something changed, a snapshot of the PC. `/v1/hello` registers the PC and carries the same snapshot. The reply carries the current settings version and terms version. Nothing is sent that is not in a fixed list of allowed fields.
+
+**Free-plan limits kept in mind.** The hot path uses a few D1 queries; there are no KV writes on it; a PC may send at most 1,500 events a day; the snapshot is sent at most once every 10 minutes and only when it changed; a failed send keeps its rows and retries.
+
+**Errors on the two fronts.**
+
+*AI front* (extraction, Initial review, SoA, chat). Every run, successful or not, writes one record: tokens, time, model, the provider that served it (compared with the provider the supplier pinned), the finish reason, the generation id, the reasoning effort that was really sent and the output limit, and what the router changed on its own: a setting dropped because the provider refused it, a provider pin dropped because no endpoint matched, a pin that matched nothing the provider offers, an output limit refitted, retries, a model key renewed. A failed run carries the exact error text (paths, file names, e-mail addresses, keys and long personal numbers are blanked first) and a cause: `key`, `credit`, `rate`, `route`, `refused`, `provider`, `stalled`, `cutoff`, `empty`, `loop`, `parse`, `cancelled`, `other`. A run that produced very little thinking at a high effort is flagged `thin`. **A task with no model assigned now fails with a plain message and a `route` record** instead of quietly using a model built into the app; the built-in model names and provider pins are gone from the code.
+
+*App front* (the program opens but something breaks). Screen crashes, server faults, install check failures, upload and prepare failures, sign-in problems, licence and network problems are reported as program problems with the exact message: at most 60 a day, the same message once in ten minutes. A document that did not convert is named in the prepare record.
+
+**Root cause of the lost errors** (fixed): the streaming extraction route replaced the exact error with "extraction failed" before recording it. All routes now record the error that was shown.
+
+**Network and security devices.** The app uses the Windows certificate store, so a device that re-signs HTTPS (the client's Sophos) does not break the connection to the model service, the supplier or the resource service. The PC snapshot says whether the HTTPS traffic is being inspected and by whom, whether a proxy is used, whether the model service, the model key and the supplier are reachable, the clock difference, and the security software found.
+
+## 5. Browsers, install folder, pets
+
+- **Browsers.** The built screens target Chrome and Edge 96 or later, Firefox 98 and Safari 15. A browser that cannot run them shows a plain notice, and a page that never starts shows one after 15 seconds; both are reported with the browser's name and version. Copy buttons work on a plain `http` office address (selection fallback), and the case editor no longer needs `structuredClone`.
+- **Install folder.** The default stays `C:\Program Files\ParaIQ`. A folder the person picks is accepted if it is on the PC's own disk. A network drive or location, a removable or disc drive, a cloud-synchronised folder (OneDrive, Dropbox, Google Drive, iCloud, Box, SharePoint) and a path over 100 characters are refused, in the wizard and in a silent install.
+- **Pets.** Clicking a pet now tells the app, brings the already-open app window to the front (a browser window whose title starts with "ParaIQ"), and the open page moves to the right screen by itself. A new tab is opened only when no page of the app is open. **Limit:** if the app is in a background tab of a browser window, Windows cannot be told which tab to show; the page still moves to the right screen when the person next looks at it.
+
+## 6. Settings page, client-facing wording
+
+Settings has one "Supplier connection" line with a Check now button instead of the reporting panels. Review messages no longer name environment settings or tell a firm to change a model; they say what happened and to tell the supplier. The word OpenRouter no longer appears in the message about missing model access.
+
+## 7. Nothing of the backend left in what is installed
+
+The build now does these steps, in order, and stops if any fails:
+
+1. Rewrites every Python file without comments or docstrings (and removes comments inside the database definitions).
+2. Compiles with the bundled interpreter and deletes the source files. What is installed is compiled files only (the launcher stays a stripped script).
+3. Ships `requirements.txt` without commentary.
+4. Scans names, strings and file names in the compiled files, the text files, the launcher and every string in the built screens for the banned words (kit, kits, knowledge, doctrine, preamble, shipment, the layer file names). Any hit stops the build and is printed.
+5. Resource text for local publishing lives in `backend/app/res_local/` and never ships.
+
+On this repo the scan finds nothing in the compiled app, the screens or the launcher. `OpenRouter` and model ids in code are not on the banned list (the owner has not asked for it); say if they should be.
+
+## 8. Removed
+
+`installer/updater/` (the update service, signing tool and public key), the scheduled task, remote update, repair and removal, per-install diagnostic mode, the daily send fuse, sign-in and sign-out rows, the error table, the lean and full reporting levels, `/health/telemetry`, `/health/idle`, the hard-coded model names and provider pins, and their tests. The admin panel's Updates, Fleet and diagnostic screens are replaced by **PCs** (one card per PC, worst first, with the last failure and the last program problem, and a details panel with the snapshot and recent jobs). `ParaIQ-Remote-Removal-Clause-DRAFT.md` is kept for reference but nothing in the product can remove software now.
+
+## 9. Not proven (needs Windows, a real client, or the supplier's accounts)
+
+- The setup compile (Inno), the folder check at the wizard, the old-task removal on an upgrade, the compiled app on the real embedded Python 3.12 (tested here on the sandbox's Python with the same steps), the tray, the overlay windows and the window-to-front call, Office automation, the Windows certificate store behind a real Sophos device.
+- Anything about the client's PC: the cause of the missing features is a likely cause, not a finding.
+- The Cloudflare deploy of the Worker.
+- **Rehearsal to run before sending anything:** install the 0.7.13 live setup, keep a browser tab open on it, install 0.7.18 over it, reload, and check Settings shows version 0.7.18, screens equal on the PC and in the browser, and installed files match. Then open the app in a second browser.
+
+## 10. Things to know
+
+- The legal-notice and terms wording changed to match the new reporting; **have a lawyer read it** before it reaches a client.
+- Old reviews lose their resource-version stamp, and every install fetches its resources once after the upgrade (the cache now lasts one day).
+- A firm's PC that has not yet received its model assignment (for example because the supplier cannot be reached) now stops with the message and a `route` record on your PCs screen.

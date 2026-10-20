@@ -53,5 +53,6 @@ export default defineConfig(({ command }) => {
   return {
     plugins: [react(), uiBuildPlugin(build, version)],
     define: { __UI_BUILD__: JSON.stringify(build) },
+    build: { target: ['chrome96', 'edge96', 'firefox98', 'safari15'] },
   }
 })

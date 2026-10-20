@@ -11,6 +11,7 @@ Every call returns the text AND a token record (in/out) so the UI can show
 """
 from dataclasses import dataclass, field
 from typing import Any, Optional
+from app.services import net
 import datetime as _dt
 import os
 
@@ -18,7 +19,6 @@ from app.core import settings as _settings
 from app.core.settings import DATA_ROOT
 
 from app.core.config import (MODEL_REGISTRY, PROVIDERS,
-                             OPENROUTER_PROVIDER_ORDER, OPENROUTER_ALLOW_FALLBACKS,
                              OPENROUTER_SAMPLING, LOOP_WINDOW_CHARS,
                              LOOP_MAX_REPEATS, LOOP_CHECK_EVERY,
                              MAX_OUTPUT_TOKENS, PROMPT_ESTIMATE_MARGIN,
@@ -41,6 +41,7 @@ class ModelResult:
     cached_tokens: int = 0
     raw: dict[str, Any] = field(default_factory=dict)
     error: Optional[str] = None
+    trace: dict[str, Any] = field(default_factory=dict)
 
 
 class ModelRouter:
@@ -105,6 +106,14 @@ class ModelRouter:
         timeout: int = 120,
         reasoning_effort: str | None = None,
     ) -> ModelResult:
+        trace: dict = {}
+        res = self._complete_impl(model_id, messages, max_tokens, temperature,
+                                  response_json, timeout, reasoning_effort, trace)
+        res.trace = trace
+        return res
+
+    def _complete_impl(self, model_id, messages, max_tokens, temperature,
+                       response_json, timeout, reasoning_effort, trace) -> ModelResult:
         """Single entry point. messages is OpenAI-style [{role, content}, ...]
         where content may be a string or multimodal parts (text + image_url)."""
         conf = self._provider_conf(model_id)
@@ -118,7 +127,7 @@ class ModelRouter:
             return ModelResult(
                 text="",
                 model_id=model_id,
-                error=f"No API key set ({conf['api_key_env']}). Set it to enable this provider.",
+                error="No API key has been supplied for model access on this PC. Please tell your supplier.",
             )
 
         # Anthropic uses its own Messages API (not OpenAI-compatible).
@@ -136,11 +145,12 @@ class ModelRouter:
         payload = _build_payload(model_id, upstream_model, messages,
                                  max_tokens, temperature, response_json,
                                  reasoning_effort)
+        _note_request(trace, payload, upstream_model)
 
         import httpx
 
         try:
-            with httpx.Client(timeout=timeout) as client:
+            with net.client(timeout=timeout) as client:
                 resp = client.post(
                     f"{conf['base_url']}/chat/completions",
                     headers={"Authorization": f"Bearer {api_key}"},
@@ -151,8 +161,9 @@ class ModelRouter:
                 # and go again, once. See _renewed_key.
                 fresh = _renewed_key(api_key)
                 if fresh:
+                    trace["key_renewed"] = True
                     api_key = fresh
-                    with httpx.Client(timeout=timeout) as client:
+                    with net.client(timeout=timeout) as client:
                         resp = client.post(
                             f"{conf['base_url']}/chat/completions",
                             headers={"Authorization": f"Bearer {api_key}"},
@@ -166,8 +177,12 @@ class ModelRouter:
                 msg = _provider_error(resp)
                 refit, _room = _refit_max_tokens(payload, msg)
                 clean, dropped = (refit, ["max_tokens"]) if refit else _strip_optional(payload, msg)
+                if refit:
+                    trace["refit"] = _room
+                elif dropped:
+                    trace["dropped"] = ",".join(dropped)
                 if dropped:
-                    with httpx.Client(timeout=timeout) as client:
+                    with net.client(timeout=timeout) as client:
                         resp = client.post(
                             f"{conf['base_url']}/chat/completions",
                             headers={"Authorization": f"Bearer {api_key}"},
@@ -179,7 +194,8 @@ class ModelRouter:
                     # Same logic as the streaming path: strip the pin and retry
                     # plain rather than surfacing a stale-tag failure.
                     plain = {k: v for k, v in payload.items() if k != "provider"}
-                    with httpx.Client(timeout=timeout) as client:
+                    trace["pin_dropped"] = True
+                    with net.client(timeout=timeout) as client:
                         resp = client.post(
                             f"{conf['base_url']}/chat/completions",
                             headers={"Authorization": f"Bearer {api_key}"},
@@ -225,6 +241,15 @@ class ModelRouter:
         response_json: bool = False,
         reasoning_effort: str | None = None,
     ):
+        trace: dict = {}
+        for ev in self._stream_impl(model_id, messages, max_tokens, temperature,
+                                    response_json, reasoning_effort, trace):
+            if ev.get("type") in ("done", "error"):
+                ev["trace"] = trace
+            yield ev
+
+    def _stream_impl(self, model_id, messages, max_tokens, temperature,
+                     response_json, reasoning_effort, trace):
         """Streaming variant. Yields dicts:
           {"type":"delta","text": <chunk>}     — incremental output
           {"type":"done","text": <full>, "tokens_in": n, "tokens_out": n}
@@ -236,7 +261,7 @@ class ModelRouter:
 
         if not api_key:
             yield {"type": "error",
-                   "error": f"No API key set ({conf['api_key_env']}). Set it to enable this provider."}
+                   "error": "No API key has been supplied for model access on this PC. Please tell your supplier."}
             return
 
         # Anthropic uses its own Messages API + SSE event shape
@@ -250,6 +275,7 @@ class ModelRouter:
                                  reasoning_effort)
         payload["stream"] = True
         payload["stream_options"] = {"include_usage": True}
+        _note_request(trace, payload, upstream_model)
 
         import httpx, json as _json, time as _time
 
@@ -278,7 +304,7 @@ class ModelRouter:
         last_error = None
 
         try:
-            with httpx.Client(timeout=None) as client:
+            with net.client(timeout=None) as client:
                 for attempt, wait in enumerate(BACKOFF):
                     if wait:
                         _time.sleep(wait)
@@ -297,6 +323,7 @@ class ModelRouter:
                         if resp.status_code in TRANSIENT:
                             resp.read()
                             last_error = _provider_error(resp)
+                            trace["retries"] = attempt + 1
                             if attempt < len(BACKOFF) - 1:
                                 yield {"type": "reasoning",
                                        "text": f"\n[endpoint busy — retrying in "
@@ -313,6 +340,7 @@ class ModelRouter:
                                 # current key and go again, once.
                                 fresh = _renewed_key(api_key)
                                 if fresh:
+                                    trace["key_renewed"] = True
                                     yield {"type": "reasoning",
                                            "text": "\n[model key renewed — "
                                                    "retrying]\n"}
@@ -325,6 +353,7 @@ class ModelRouter:
                                 # and go again rather than failing the job.
                                 refit, room = _refit_max_tokens(payload, err)
                                 if refit:
+                                    trace["refit"] = room
                                     yield {"type": "reasoning",
                                            "text": f"\n[output ceiling refitted to "
                                                    f"{room:,} tokens to fit this "
@@ -334,6 +363,7 @@ class ModelRouter:
                                     return
                                 clean, dropped = _strip_optional(payload, err)
                                 if dropped:
+                                    trace["dropped"] = ",".join(dropped)
                                     yield from _stream_once(conf, api_key, clean,
                                                             model_id)
                                     return
@@ -357,6 +387,7 @@ class ModelRouter:
                                     and "provider" in payload):
                                 plain = {k: v for k, v in payload.items()
                                          if k != "provider"}
+                                trace["pin_dropped"] = True
                                 yield {"type": "reasoning",
                                        "text": "\n[provider pin had no matching "
                                                "endpoints — retrying without pin]\n"}
@@ -592,7 +623,7 @@ def _stream_once(conf, api_key, payload, model_id):
     # which is the one thing needed to check native token counts against a bill.
     served_by = generation_id = None
     try:
-        with httpx.Client(timeout=None) as client:
+        with net.client(timeout=None) as client:
             with client.stream(
                 "POST",
                 f"{conf['base_url']}/chat/completions",
@@ -1231,6 +1262,28 @@ def _renewed_key(rejected_key: str) -> Optional[str]:
         return None
 
 
+def _note_request(trace: dict, payload: dict, upstream_model: str = "") -> None:
+    """What was actually sent, so a later reader can compare it with what was asked."""
+    try:
+        if upstream_model and "provider" not in payload:
+            from app.services import task_models as _tm
+            wanted = _tm.providers_for(upstream_model)
+            if wanted:
+                trace["pin_ignored"] = ",".join(wanted)
+        r = payload.get("reasoning")
+        effort = r.get("effort") if isinstance(r, dict) else payload.get("reasoning_effort")
+        if effort:
+            trace["effort"] = str(effort)
+        out = payload.get("max_tokens") or payload.get("max_completion_tokens")
+        if out:
+            trace["max_out"] = int(out)
+        prov = payload.get("provider")
+        if isinstance(prov, dict) and prov.get("order"):
+            trace["pin"] = [str(x) for x in list(prov["order"])[:5]]
+    except Exception:      # noqa: BLE001
+        pass
+
+
 def _provider_error(resp) -> str:
     """Turn a provider 4xx/5xx into a readable message. OpenAI/NVIDIA return a
     JSON body like {"error": {"message": "...", "type": "...", "code": "..."}}.
@@ -1242,7 +1295,16 @@ def _provider_error(resp) -> str:
         msg = err.get("message") if isinstance(err, dict) else str(err)
         code = err.get("code") if isinstance(err, dict) else None
         detail = msg or str(body)
-        return f"{resp.status_code}: {detail}" + (f" (code: {code})" if code else "")
+        meta = err.get("metadata") if isinstance(err, dict) else None
+        extra = ""
+        if isinstance(meta, dict):
+            who = meta.get("provider_name")
+            raw = meta.get("raw")
+            if raw is not None and not isinstance(raw, str):
+                raw = str(raw)
+            extra = ((f" [provider: {who}]" if who else "")
+                     + (f" [raw: {raw[:240]}]" if raw else ""))
+        return f"{resp.status_code}: {detail}" + (f" (code: {code})" if code else "") + extra
     except Exception:
         return f"{resp.status_code}: {resp.text[:400]}"
 
@@ -1342,7 +1404,7 @@ def _anthropic_complete(conf, api_key, model_id, upstream_model, messages, max_t
     system_text, msgs, effort = _to_anthropic(messages, model_id)
     payload = _anthropic_payload(upstream_model, system_text, msgs, effort, max_tokens)
     try:
-        with httpx.Client(timeout=180) as client:
+        with net.client(timeout=180) as client:
             resp = client.post(
                 f"{conf['base_url']}/messages",
                 headers={
@@ -1377,7 +1439,7 @@ def _anthropic_stream(conf, api_key, model_id, upstream_model, messages, max_tok
     full = []
     tokens_in = tokens_out = 0
     try:
-        with httpx.Client(timeout=None) as client:
+        with net.client(timeout=None) as client:
             with client.stream(
                 "POST",
                 f"{conf['base_url']}/messages",

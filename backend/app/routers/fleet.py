@@ -1,12 +1,9 @@
-"""
-Two small endpoints the screens use to look after themselves.
+"""Two small endpoints the screens use to look after themselves.
 
-  GET  /api/build         what screen build and reload-epoch the server holds.
-                          Public, no-store, no secrets: a page that is too old to
-                          be signed in must still be able to ask.
-  POST /api/client-error  a screen reports that it broke. Public, because the
-                          screen that broke may be the sign-in page. Rate
-                          limited, length limited, and scrubbed.
+  GET  /api/build         the screen build the server holds. Public, no-store: a page
+                          too old to be signed in must still be able to ask.
+  POST /api/client-error  a screen reports that it broke. Public (the screen that broke
+                          may be the sign-in page), rate limited and length limited.
 """
 from __future__ import annotations
 
@@ -27,15 +24,14 @@ _NO_STORE = {"Cache-Control": "no-store, max-age=0"}
 
 @fleet_router.get("/build")
 def build():
-    return JSONResponse({"server_version": APP_VERSION,
-                         "ui_build": fleet.ui_build(),
-                         "ui_epoch": fleet.ui_epoch()}, headers=_NO_STORE)
+    return JSONResponse({"server_version": APP_VERSION, "ui_build": fleet.ui_build()},
+                        headers=_NO_STORE)
 
 
 class ClientError(BaseModel):
     message: str = Field("", max_length=600)
     cls: str = Field("Error", max_length=80)
-    where: str = Field("", max_length=200)      # a route or a component name
+    where: str = Field("", max_length=200)
     ui: str = Field("", max_length=60)
 
 
@@ -49,6 +45,6 @@ def client_error(body: ClientError):
         return JSONResponse({"ok": False, "dropped": True}, status_code=429)
     _times.append(now)
     where = scrub.route_label(body.where) or "(screen)"
-    fleet.record_error("ui", where, body.cls or "Error", body.message,
-                       ui=fleet.clean_ui_label(body.ui))
+    text = f"{body.cls}: {body.message}" if body.message else (body.cls or "Error")
+    fleet.problem("screen", where, text, ui=fleet.clean_ui_label(body.ui))
     return {"ok": True}

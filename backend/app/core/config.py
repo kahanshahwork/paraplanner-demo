@@ -97,25 +97,6 @@ OPENROUTER_FEATURED = [
     "x-ai/grok-4.5",
 ]
 
-# Which OpenRouter endpoints may serve a request, in order.
-#
-# WHY THIS IS PINNED. Left to itself OpenRouter picks any of 27 endpoints for
-# GLM 5.2, and they are NOT interchangeable. A run routed to Fireworks stopped
-# dead at 65,536 output tokens and cost $0.5552; the identical run on CoreWeave
-# cost $0.3035. Same model, same tokens, 83% more money and a truncated answer.
-# For costed work the endpoint has to be fixed or the numbers measure nothing.
-#
-# Slugs are copied from the provider cards on OpenRouter's model page (the copy
-# button next to the provider name), including the /fp4 variant suffix — a slug
-# that does not match exactly is ignored silently.
-OPENROUTER_PROVIDER_ORDER = [
-    s.strip() for s in os.getenv(
-        "PP_OPENROUTER_PROVIDERS", "coreweave/fp4,decart/fp4").split(",") if s.strip()
-]
-# False = these endpoints or nothing. A fallback to some 27th provider with a
-# 65k ceiling is not a fallback, it is the failure this pinning exists to stop.
-OPENROUTER_ALLOW_FALLBACKS = os.getenv("PP_OPENROUTER_ALLOW_FALLBACKS", "0") == "1"
-
 # Sampling for models served through OpenRouter that carry no registry entry.
 #
 # WHY THIS EXISTS. Discovered models have no hand-typed config, so the payload
@@ -180,10 +161,8 @@ LOOP_CHECK_EVERY = int(os.getenv("PP_LOOP_CHECK_EVERY", "2000"))
 MODEL_CATALOG_TTL = int(os.getenv("PP_MODEL_CATALOG_TTL", "900"))
 
 # Extraction is completeness-critical and needs vision.
-DEFAULT_EXTRACTION_MODEL = os.getenv(
-    "PP_DEFAULT_EXTRACTION_MODEL", "openrouter:openai/gpt-5.6-terra"
-)
+DEFAULT_EXTRACTION_MODEL = os.getenv("PP_DEFAULT_EXTRACTION_MODEL", "")
 
 # --- SoA back-half -----------------------------------------------------------
-SOA_REASONING_MODEL = os.getenv("PP_SOA_REASONING_MODEL", "openrouter:z-ai/glm-5.2")
+SOA_REASONING_MODEL = os.getenv("PP_SOA_REASONING_MODEL", "")
 

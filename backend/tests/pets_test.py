@@ -22,11 +22,12 @@ import tempfile
 import time
 
 os.environ["PP_DATA_ROOT"] = tempfile.mkdtemp(prefix="pppets-")
+os.environ.setdefault("PP_DEFAULT_EXTRACTION_MODEL", "openrouter:test/default-model")
 import _paths  # noqa: F401,E402
 import app.core.settings as _boot                     # noqa: E402,F401
 import test_activation_support                        # noqa: F401,E402
-for stray in ("PP_OPENROUTER_API_KEY", "PP_KIT_API_KEY", "PP_CONTROL_URL",
-              "PP_FIRM_NAME", "PP_KIT_API_URL"):
+for stray in ("PP_OPENROUTER_API_KEY", "PP_LICENCE_KEY", "PP_CONTROL_URL",
+              "PP_FIRM_NAME", "PP_RES_URL"):
     os.environ.pop(stray, None)
 
 from fastapi.testclient import TestClient              # noqa: E402
@@ -154,10 +155,42 @@ with TestClient(app) as c:
     check("with names hidden the feed carries no case name", j["pets"][0]["name"].startswith("Case "), str(j))
     pets_prefs.save({"hide_names": False})
 
-    print("\n-- the settings page's door -------------------------------------")
-    check("signed out: refused", c.get("/api/pets/state").status_code == 401)
+    print("\n-- a pet click reaches the open page ---------------------------")
+    TOK = H("s3cret-token-value")
+    check("a click report needs the token", c.post("/api/pets/click", json={"page": "/x"}).status_code == 404)
+    fleet.is_local = lambda ip: False
+    check("…and must come from this PC", c.post("/api/pets/click", json={"page": "/x"}, headers=TOK).status_code == 404)
+    fleet.is_local = real_is_local
+    pets_mod._page_seen["at"] = 0.0
+    r = c.post("/api/pets/click", json={"page": "/clients/c1/cases/k1/review"}, headers=TOK)
+    check("with no page open the overlay is told so", r.status_code == 200 and r.json() == {"live": False}, r.text)
     c.post("/api/auth/signup", json={"username": "owner", "password": "owner-password-1",
                                      "display_name": "Owner", "firm_name": "Pets Firm"})
+    real_local_req = activity.request_is_local
+    activity.request_is_local = lambda req: True
+    j = c.get("/api/pets/click?since=-1").json()
+    check("a page's first look sets its baseline and returns no destination", j["page"] == "" and j["id"] >= 1, str(j))
+    base = j["id"]
+    check("now a page is counted as open", c.post("/api/pets/click", json={"page": "/a/b"}, headers=TOK).json() == {"live": True})
+    j = c.get(f"/api/pets/click?since={base}").json()
+    check("the next look is given the destination", j["page"] == "/a/b" and j["id"] == base + 1, str(j))
+    j = c.get(f"/api/pets/click?since={j['id']}").json()
+    check("and only once", j["page"] == "", str(j))
+    c.post("/api/pets/click", json={"page": "//evil.example/x"}, headers=TOK)
+    j = c.get(f"/api/pets/click?since={base + 1}").json()
+    check("an address that leaves the app becomes the home page", j["page"] == "/", str(j))
+    pets_mod._click["at"] = time.time() - 120
+    c.post("/api/pets/click", json={"page": "/old"}, headers=TOK)
+    pets_mod._click["at"] = time.time() - 120
+    check("a click nobody picked up for a while is not replayed", c.get(f"/api/pets/click?since={base + 2}").json()["page"] == "")
+    activity.request_is_local = lambda req: False
+    check("a page on another PC never navigates", c.get(f"/api/pets/click?since={base}").json()["page"] == "")
+    activity.request_is_local = real_local_req
+    c.post("/api/auth/logout")
+
+    print("\n-- the settings page's door -------------------------------------")
+    check("signed out: refused", c.get("/api/pets/state").status_code == 401)
+    c.post("/api/auth/login", json={"username": "owner", "password": "owner-password-1"})
     me = c.get("/api/auth/me").json()
     team = me.get("team_id")
     activity.reset()
@@ -189,7 +222,7 @@ with TestClient(app) as c:
     from app.storage.repositories import CaseRepo, ClientRepo
     from app.models.domain import CaseCreate, ClientCreate
     chat_mod._known_model = lambda mid: True
-    chat_mod._case_context = lambda case_id, team_id: ("KIT", "CCM")
+    chat_mod._case_context = lambda case_id, team_id: ("RES", "CCM")
 
     client = ClientRepo(team).create(ClientCreate(advisor_id="adv", display_name="Patel"))
     case = CaseRepo(team).create(CaseCreate(client_id=client.client_id, year="2026", name="Retirement review"))

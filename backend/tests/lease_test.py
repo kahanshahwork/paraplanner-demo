@@ -31,7 +31,7 @@ from app.services import lease                      # noqa: E402
 from app import version as _version                 # noqa: E402
 
 _CLEARED = []
-for _k in ("PP_CONTROL_URL", "PP_KIT_API_KEY", "PP_KIT_API_URL",
+for _k in ("PP_CONTROL_URL", "PP_LICENCE_KEY", "PP_RES_URL",
            "PP_OPENROUTER_API_KEY"):
     if os.environ.pop(_k, None) is not None:
         _CLEARED.append(_k)
@@ -161,14 +161,14 @@ print("\ncheck_now() never raises and never locks on a network failure")
 # --------------------------------------------------------------------------- #
 
 reset()
-_settings.set_many({"PP_CONTROL_URL": "", "PP_KIT_API_KEY": ""})
+_settings.set_many({"PP_CONTROL_URL": "", "PP_LICENCE_KEY": ""})
 result = lease.check_now()
 check("no control url is a soft failure", result.get("ok"), False)
 check("and does not lock", lease.is_locked(), False)
 
 reset()
 _settings.set_many({"PP_CONTROL_URL": "http://127.0.0.1:9",
-                    "PP_KIT_API_KEY": "pp1.test.test"})
+                    "PP_LICENCE_KEY": "pp1.test.test"})
 result = lease.check_now()
 check("an unreachable host is a soft failure", result.get("ok"), False)
 check("and still does not lock", lease.is_locked(), False)

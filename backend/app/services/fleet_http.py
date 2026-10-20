@@ -1,35 +1,22 @@
-"""
-The HTTP side of fleet monitoring: a plain ASGI middleware.
+"""Plain ASGI middleware: notes which screen build each browser runs, and reports server
+faults (an exception that escaped a route, or a 5xx) with the route (ids removed) and the
+message. A request body is never read.
 
-PLAIN ASGI, NOT @app.middleware("http"). The extraction and review endpoints
-stream their progress to the browser; Starlette's BaseHTTPMiddleware wraps the
-response body and has a history of interfering with streaming and with client
-disconnects. This wrapper touches the response only to read the status code, so
-a stream passes through exactly as before.
-
-IT DOES TWO THINGS
-  * notes which screen build each browser says it is running (the
-    X-ParaIQ-UI header the new screens send; its absence from a real browser
-    means a screen older than 0.7.14);
-  * records server faults — an exception that escaped a route, or a 5xx — as an
-    error fingerprint with the route (ids removed) and the exception CLASS. The
-    message goes through scrub.py first. A request body is never read here.
+Plain ASGI rather than @app.middleware("http") so streamed responses pass through
+untouched.
 """
 from __future__ import annotations
 
 from app.services import fleet, scrub
 
-# Not faults of ours: the browser went away, or a task was cancelled.
 _IGNORED = {"ClientDisconnect", "EndOfStream", "BrokenResourceError",
             "ClosedResourceError", "CancelledError", "ConnectionResetError",
             "BrokenPipeError"}
 
 _NOT_TRACKED = ("/api/client-error",)
 
-# A request WITHOUT the build header is evidence of an old screen only when it
-# is one the new screens always make through the header-adding client. Streams
-# (EventSource), downloads and preview links cannot carry a custom header, so
-# counting those would label every up-to-date browser "legacy".
+# Requests a current screen always makes through its own header-adding client; a
+# request without the header from a real browser on one of these means an old screen.
 _LEGACY_PROBES = ("/api/auth/state", "/api/auth/me")
 
 
@@ -69,7 +56,7 @@ class FleetMiddleware:
             raise
         else:
             if status["code"] >= 500:
-                _report(scope, f"HTTP{status['code']}", "")
+                _report(scope, f"HTTP {status['code']}", "", status["code"])
 
 
 def _where(scope) -> str:
@@ -79,12 +66,24 @@ def _where(scope) -> str:
     return f"{scope.get('method', 'GET')} {label}"[:120]
 
 
-def _report(scope, cls: str, message: str) -> None:
+def _cat(path: str) -> str:
+    if "/auth/" in path:
+        return "signin"
+    if "/upload" in path or "/documents" in path:
+        return "upload"
+    if "/prepare" in path:
+        return "prepare"
+    return "server"
+
+
+def _report(scope, cls: str, message: str, http: int = 0) -> None:
     try:
         if cls in _IGNORED:
             return
-        if not str(scope.get("path", "")).startswith("/api/"):
+        path = str(scope.get("path", ""))
+        if not path.startswith("/api/"):
             return
-        fleet.record_error("server", _where(scope), cls, message)
+        text = f"{cls}: {message}" if message else cls
+        fleet.problem(_cat(path), _where(scope), text, http=http or None)
     except Exception:                                          # noqa: BLE001
         pass

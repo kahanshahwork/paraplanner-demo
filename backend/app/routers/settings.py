@@ -45,7 +45,7 @@ class SaveBody(BaseModel):
     send, "" is a field the person emptied on purpose. For a secret, only the
     first is honoured — see CLEAR_ME below.
     """
-    PP_KIT_API_KEY: Optional[str] = None
+    PP_LICENCE_KEY: Optional[str] = None
     # The four supplier-managed fields are deliberately ABSENT from this model
     # rather than present-and-ignored. Pydantic drops unknown fields, so an old
     # cached copy of the settings page submitting a firm name gets a successful
@@ -109,11 +109,6 @@ def save_settings(body: SaveBody, user=Depends(require_owner)):
 
     if values:
         st.set_many(values)
-        # WHICH settings changed, never what they were changed to: a key or a
-        # URL does not belong on anybody else's server.
-        from app.services import fleet
-        fleet.record_change("settings.save", user=user,
-                            detail={"keys": sorted(values)[:10]})
 
     return {
         "ok": True,
@@ -157,7 +152,7 @@ def check_all(refresh: bool = False) -> dict:
     """
     return {
         "model_access": _check_model_access(refresh=refresh),
-        "kits": _check_kits(),
+        "res": _check_res(),
         "reporting": _check_reporting(),
     }
 
@@ -170,7 +165,7 @@ def _check_model_access(refresh: bool = False) -> dict:
     money to tell us less.
     """
     if not st.get("PP_OPENROUTER_API_KEY"):
-        return {"ok": False, "detail": "No OpenRouter key is set. Nothing that "
+        return {"ok": False, "detail": "No model access has been supplied. Nothing that "
                                        "calls a model can run without it."}
     try:
         from app.services.model_catalog import fetch_catalog
@@ -187,43 +182,43 @@ def _check_model_access(refresh: bool = False) -> dict:
     return {"ok": True, "detail": f"{len(ids)} models available"}
 
 
-def _check_kits() -> dict:
+def _check_res() -> dict:
     """Can this installation get its kits?
 
-    THE KIT SERVICE IS REQUIRED, NOT OPTIONAL. kit_client still has a
+    THE KIT SERVICE IS REQUIRED, NOT OPTIONAL. res_client still has a
     local-files path and it is still the right default in the code — but this
-    product ships no local kits, so an unset PP_KIT_API_URL means the app cannot
+    product ships no local kits, so an unset PP_RES_URL means the app cannot
     fetch a kit at all. service_health() reports that case as "using local
     files" and then fails on a missing filename, which is true and useless: a
     firm cannot act on a filename. Checked here first, and named plainly.
     """
-    if not st.get("PP_KIT_API_URL"):
+    if not st.get("PP_RES_URL"):
         return {"ok": False,
-                "detail": "No kit service address is set. This installation "
-                          "has no bundled kits, so extraction, review and SoA "
+                "detail": "No resource service address is set. This installation "
+                          "has no bundled resources, so extraction, review and SoA "
                           "cannot run until it is set."}
-    if not st.get("PP_KIT_API_KEY"):
+    if not st.get("PP_LICENCE_KEY"):
         return {"ok": False,
-                "detail": "A kit service address is set but there is no licence "
-                          "key, so kit downloads will be refused."}
+                "detail": "A resource service address is set but there is no licence "
+                          "key, so resource downloads will be refused."}
     try:
-        from app.services import kit_client
-        health = kit_client.service_health()
+        from app.services import res_client
+        health = res_client.service_health()
     except Exception as exc:                        # noqa: BLE001
-        return {"ok": False, "detail": f"the kit client could not be reached ({exc})"}
+        return {"ok": False, "detail": f"the resource client could not be reached ({exc})"}
 
     if health.get("ok"):
-        kits = health.get("kits") or {}
+        res = health.get("res") or {}
         return {"ok": True,
-                "detail": f"all {len(kits)} kits are readable from the kit service"}
+                "detail": f"all {len(res)} resources are readable from the resource service"}
     # Carry the per-kit reason through: "up but missing the SoA kit" and
     # "revoked key" need different phone calls.
     detail = health.get("detail") or ""
-    for name, row in (health.get("kits") or {}).items():
+    for name, row in (health.get("res") or {}).items():
         if not row.get("ok"):
             detail = f"{name}: {row.get('error')}"
             break
-    return {"ok": False, "detail": detail or "kits are not available"}
+    return {"ok": False, "detail": detail or "resources are not available"}
 
 
 def _check_reporting() -> dict:
@@ -313,5 +308,4 @@ def get_install(user=Depends(require_owner)):
         "ui_build": fleet.ui_build(),
         "integrity": fleet.integrity(),
         "ui_seen": fleet.ui_seen(),
-        "telemetry_level": fleet.telemetry_level(),
     }
