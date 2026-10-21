@@ -9,10 +9,12 @@
     "consolidates": "v4.2 soa_section_spec.json + scope_basis_vocabulary.json, merged in v5.0; enriched with per-section content/tone/generation notes and case-type.",
     "v6_change": "The regime-dependent content that used to live here — soa_section_skeleton, presentation_rules, exclusion_rules, required_warnings_conditional, all sourced to RG90 paragraph numbers — moved to 3_obligations/regimes/soa_rg90.json. It answered 'what am I required to do', which is layer 3. What remains here answers 'what is the document and how is each part of it held', which is layer 5. The briefs themselves are unchanged: they were never regime-dependent.",
     "regime_binding": "Which requirements each section satisfies is stated in the ACTIVE regime file, named by 3_obligations/active_regime.json. A brief never carries a regime citation in its own body.",
-    "version": "7.3.0",
+    "version": "7.4.0",
     "v7_1_change": "_emission gained visual_forms: the forms the platform draws (table, chart, diagram), how each is written, where a visual sits, and that its figures are the document's own. The section briefs, the scope vocabulary, the case type and every other part of _emission are unchanged.",
     "v7_2_change": "visual_forms gains `required`: every recommended strategy carries at least one visual of the writer's choosing; elsewhere visuals are welcome and not required. No form, syntax or placement rule changed.",
-    "v7_3_change": "Consistency of the document spine. Briefs SEC-03, SEC-04, SEC-05, SEC-06 and SEC-RISK amended to match layout 7.4: SEC-03 closes the recommendations overview with the cost and conflict-of-interest statements; SEC-04 states a goal as the goal only and shows a horizon only where the picture states one; SEC-05 closes with the further-advice, validity and incomplete-information statements; SEC-06 is the short 'About You' paragraph, now written by the model (generation: model_written); SEC-RISK is written for every client (generation: model_written, conditional_trigger removed). `_emission` gains `the_client_document` (how the document begins and that its form never varies) and a spine line in `the_boundary_between_the_three`. The scope vocabulary, the case type and every other brief are unchanged."
+    "v7_3_change": "Consistency of the document spine. Briefs SEC-03, SEC-04, SEC-05, SEC-06 and SEC-RISK amended to match layout 7.4: SEC-03 closes the recommendations overview with the cost and conflict-of-interest statements; SEC-04 states a goal as the goal only and shows a horizon only where the picture states one; SEC-05 closes with the further-advice, validity and incomplete-information statements; SEC-06 is the short 'About You' paragraph, now written by the model (generation: model_written); SEC-RISK is written for every client (generation: model_written, conditional_trigger removed). `_emission` gains `the_client_document` (how the document begins and that its form never varies) and a spine line in `the_boundary_between_the_three`. The scope vocabulary, the case type and every other brief are unchanged.",
+    "v7_3_1_change": "The adviser issue summary gains one fixed form: `_emission.the_issue_summary_form` — fixed group headings in a fixed order, one matter to a bullet, a blank line before every heading and list, no numbering. Which matters go to the issue summary, the document, the briefs, the layout and every other rule are unchanged.",
+    "v7_4_change": "'About You' (SEC-06) becomes the client's current position in full: its brief now says how to inventory the picture, how to place every fact under a sub-section, which parameter statuses may be shown (and that status, not the presence of a value, decides), how a figure is stated (as the picture states it, never added, converted, rounded or estimated), the bare marker [To be confirmed] where a value cannot be used, and what is left out. `_emission` gains two About You groups in the issue summary (where each figure came from; what was left out and why), amends the spine rule so that 'About You' may carry the bare marker, and records About You facts in the trace. Every other brief, the scope vocabulary and the case type are unchanged."
   },
   "scope_vocabulary": {
     "_note": "The closed vocabulary for expressing how each area relates to the client's scope. Merged in from scope_basis_vocabulary.json (v5.0). Used by the Scope section and by PN-SCOPE-001; provenance rules apply.",
@@ -214,9 +216,9 @@
         ],
         "obligations": [],
         "must_stay_advice_free": true,
-        "note": "'About you' — only facts relevant to the advice; each provenance-traced; blanks are not values.",
-        "content": "A short picture of who the client is and where they stand, written as prose from verified data — who they are, family and dependants where they matter, work and income, and the broad shape of what they own, owe and hold in super and in existing arrangements. Only the facts that frame the advice; each provenance-traced; blanks are not values, and an unknown is neither stated as known nor narrated as a gap (it goes to the issue summary). Facts only: no goal, no advice, no recommendation and no opinion.",
-        "register": "Factual record; neutral. Provenance-policed.",
+        "note": "'About You' — the client's whole current position as the verified picture holds it, in sub-sections, every figure traced; status decides what may be shown; blanks are not values and nothing is created to fill one.",
+        "content": "The client's current position in full, as the verified picture holds it: a record the client can read and correct, and the reference for every figure the advice later uses. It is written as sub-sections — the layout names the common ones, their order and their table headings, and a case adds its own — each holding tables of facts, with nothing standing outside a sub-section. It states facts only: no goal, advice, recommendation, reason, opinion or characterisation (nothing is 'modest', 'healthy' or 'comfortable').\n\nHOW TO WRITE IT. (1) Inventory first. Go through every area, every parameter and every note in the picture and settle for each whether it is shown (and under which sub-section) or left out (and for which reason in the closed list in `_emission.the_issue_summary_form`). Nothing is dropped silently, and nothing is shown that was not settled. (2) Place every shown fact under a sub-section. The layout's common sub-sections take what they name. A fact that fits none takes a sub-section of its own, named plainly from the picture's own area label or the client's own words, written at the same level, and held as a table where the facts are items with values and as short prose where the picture states a narrative fact. Health, tax position, government benefits, estate planning, business or trust interests, property and existing arrangements are examples of such sub-sections, not a list: the picture decides which a case needs, and a case with unusual facts has unusual sub-sections. A catch-all ('Other', 'Additional information', 'Miscellaneous') is never used — a fact with no honest home is a fact whose subject has not been named yet. (3) Hold the picture's grain: one row per item, the owner stated per row or one column per client where the layout says so, and a stated frequency stays with its figure.\n\nWHICH VALUES MAY APPEAR. A parameter's STATUS decides, never whether a value happens to be present. Shown as a value: established (read from a document); established by the adviser's own entry; established by the adviser's choice between two document values (a resolved conflict — the chosen value is the value); answered (an adviser's answer, which never outranks a value a document established — where they differ the document governs and the difference goes to the issue summary); derived (a date or an age worked from a stated date of birth or horizon, shown only where what it was derived from is also shown or recorded). Never shown as a value: not_disclosed, not_held and unknown — even where a value sits in the field — and a conflict with no resolution. Where a parameter is clearly a client fact named by its label and this section would otherwise carry it, and its value cannot be used because the blank is not yet acknowledged by the adviser or the conflict is still open, write the bare marker [To be confirmed] in the cell where the value would stand and nothing else: no reason, no alternative value, no note, no pointer — all of that is the issue summary's. A blank the adviser HAS acknowledged is not written at all and is listed in the issue summary as left out. A parameter whose label does not name a client fact (a cell reference, a stray fragment) is not shown and is listed as left out as unclear. Nothing is created to fill a gap: no row, value, owner, date or estimate that the picture does not hold.\n\nFIGURES. A figure is copied as the picture states it — digits, sign, currency, unit and stated frequency ('$2,000 per month' stays per month) — and is never rounded, converted to another frequency or currency, added, netted, averaged or estimated. A total, subtotal, net figure or percentage appears only where the picture itself holds it as an established value; where the picture holds the parts and no total, no total is written and the issue summary says the total is not stated. The same fact held twice appears once. Every figure shown can be put beside its parameter and found identical. Facts from a document marked as a reference (about other people or about a product) are never used as this client's.\n\nWHAT STAYS OUT. Whatever the picture cannot settle goes to the issue summary and is never narrated on the page; the page's only sign of an open matter is the bare marker. Every fact shown and everything left out is recorded in the issue summary with where it came from (`_emission.the_issue_summary_form`, the two About You groups).",
+        "register": "Factual record; neutral, plain and complete. Provenance-policed.",
         "generation": "model_written"
       },
       "SEC-07": {
@@ -519,10 +521,34 @@
     "wires_to": "3_obligations/core.json (PN-CALC-001, PN-INSTR-001, PN-SCOPE-001); 4_craft/writing_craft.md (Provenance & absence-is-not-a-value; Gate the claim, not the thinking); 4_craft/recommendation_state_rules.yaml; 4_craft/interdependence_web.yaml; 2_knowledge/facts_and_figures/provenance.yaml; 1_identity/job_sequence.md stage 6",
     "three_artefacts": {
       "1_the_client_document": "The Statement of Advice, in the firm's layout. Written for the client, entirely. It is the only thing the client ever sees.",
-      "2_the_adviser_issue_summary": "Everything the adviser must resolve, act on, or verify before this advice is given. The client never sees it.",
+      "2_the_adviser_issue_summary": "Everything the adviser must resolve, act on, or verify before this advice is given. The client never sees it. It is written in one fixed form, set out in `the_issue_summary_form` below.",
       "3_the_trace": "A record of what was written and what each part of it rests on. No person reads it — the platform does, to check mechanically what would otherwise be checked by re-reading. It carries no prose, no reasoning, and nothing that is not already in one of the other two artefacts.",
       "separators": "The client document ends at the token ===ISSUE_SUMMARY=== alone on its own line. The issue summary ends at the token ===TRACE=== alone on its own line. Nothing follows the trace.",
       "order_is_load_bearing": "The document is written first because it is the work; the issue summary second because it is what the work could not settle; the trace last because it records both and can only be complete once they exist. Never produce the trace first and write to fit it — that inverts the entire job."
+    },
+    "the_issue_summary_form": {
+      "_rule": "The issue summary has one form in every document. The adviser works through it: takes a matter to the client or to payroll, comes back, ticks it off. It is scanned, never read as an essay, and a matter buried in a paragraph is a matter missed. A form the writer chooses each time is one the adviser must re-learn each time, for the same reason the client's document does not vary.",
+      "begins": "At the first group heading. No preamble before it and no summary after the last item.",
+      "groups": {
+        "_rule": "Matters sit under these headings, in this order, each written on its own line as a level-three heading (###). A group with no matter is left out and is never written as 'none' (groups 6 and 7 are a record of About You, not matters: see them). A matter is placed under the first group that describes it and appears once.",
+        "1_case_administration": "Case administration — what the document itself needs before it can be issued: a date, period or name that is missing or reads wrongly, a convention the firm or the adviser has not supplied.",
+        "2_facts_to_resolve": "Facts to resolve — a fact that is missing, uncertain or in conflict between sources and that figures or advice rest on.",
+        "3_figures_and_rules_to_check": "Figures and rules to check — a figure to confirm, an eligibility to test, a rule or threshold whose currency has to be checked, an amount the document could not state because an input is not held.",
+        "4_advice_still_owed": "Advice still owed — a comparison the adviser must supply, anything an instruction left open, a judgment handed to the adviser.",
+        "5_carried_under_authorisation": "Carried under an authorisation to proceed — every matter the advice proceeds on under PN-OVERRIDE-001, with what the claim that depends on it is waiting on.",
+        "6_about_you_where_each_figure_came_from": "About You: where each figure came from — written whenever 'About You' is written, after the five groups above. One table headed 'Sub-section', 'Item', 'Shown in the draft', 'Source', 'Reference', 'Status': one row for every fact shown in About You and for every [To be confirmed] cell, in the order they appear. 'Source' says where the value came from: the document's file name and page; or 'Entered by adviser'; or 'Adviser's answer' with the question it answered; or 'Adviser's choice between' the two document values, each with its document and page. 'Reference' is the parameter's id. 'Status' is the parameter's status as the picture holds it (established, answered, derived and the like), or 'Placeholder' for a [To be confirmed] cell, where 'Source' then gives the reason in a few words and, for a conflict, both values each with its document and page. No row is written for anything not shown in the draft, and no shown fact is without its row.",
+        "7_about_you_left_out_and_why": "About You: left out, and why — every parameter of the picture that is not shown in About You, one bullet each, opening with the item's label and parameter id in bold, then one reason from this closed list with a few words of detail: not disclosed by the client; not held in the file; acknowledged by the adviser as not held, not disclosed or unknown; unknown or unclear (the label or value cannot be pinned, including a stray fragment or a cell reference); judged not relevant to the advice (say why in a few words); already shown (a repeat or corroboration of another item); belongs to another section (name it: goals, risk profile, scope); a total the picture does not state (the writer does not add); from a reference document about other people or products. A reason not on this list is not used — if none fits, the item should have been shown. The group is left out only if every parameter of the picture is shown."
+      },
+      "items": {
+        "one_matter_one_bullet": "Each matter is one bullet (a hyphen and a space) on its own line. A bullet carries one matter. A paragraph that carries several matters, or a run of numbered matters, is not used; no number is written, so none carries over from one group to the next.",
+        "how_a_bullet_reads": "It opens with a short bold label naming the matter in a few words, then a colon, then what is missing or in conflict, what it affects, and what resolves it — in plain sentences, as few as carry it. A bullet that needs more than about three sentences holds two matters or holds reasoning; split it, or cut it back to what the adviser must do.",
+        "branches": "Where what follows depends on which of two or more facts is right, each branch is its own indented sub-bullet beneath the matter (two spaces, a hyphen and a space), not a sentence of alternatives.",
+        "nothing_else": "No reasoning that is already in the document, no advice restated, no figure worked out here that the document does not state, and no visual.",
+        "the_one_table": "The About You record in group 6 is the one table in the issue summary. Every other matter is a bullet, and group 7 is bullets."
+      },
+      "carrier": "A blank line goes before every heading, after every heading and before every list. A list written directly under a line of text is drawn for the adviser as one run-on paragraph, so the blank line is part of the form and not a matter of taste.",
+      "same_every_time": "The group headings, their order, their level and the bullet form do not vary between documents. Only the matters do.",
+      "wires_to": "1_identity/job_sequence.md stage 6; 6_review/review_heuristics.md 'The issue summary is in its fixed form'; 5_output_spec/layouts/firm_default.json 'About You'; brief SEC-06"
     },
     "what_goes_in_the_trace": {
       "_principle": "The trace RECORDS; it never DECIDES. Every entry corresponds to something already written in one of the other two artefacts. If producing an entry requires you to reason something you had not already reasoned, the trace is being used as a second pass — go back and finish the writing.",
@@ -531,7 +557,7 @@
       "sections": "One entry per heading in the active layout: the heading as written, the briefs it covers, whether it was written, and where it was not, the condition that was not met. A conditional heading correctly omitted is recorded as omitted, not left out.",
       "recommendations": "One entry per distinct recommendation after segmentation — including a deliberate retention, which is a recommendation and not the absence of one. Each carries its own reference, the heading it appears under, the goals it serves, whether it was instructed or formulated, its shape, the obligations that bit, and any claim gated with what it waits on.",
       "goal_coverage": "One row per goal in the picture, naming the recommendations serving it or the scope-out basis under which it is not served. A row with neither is the blank row the goal matrix exists to catch.",
-      "figures": "Every figure appearing in the document, what it resolved from, and whether it resolved. A figure with no source has no place in the document and none here.",
+      "figures": "Every figure appearing in the document, what it resolved from, and whether it resolved. A figure with no source has no place in the document and none here. Every fact shown in About You is recorded here with its parameter's id, so that each can be put beside the picture.",
       "open_items": "Every open item, what it blocks, and confirmation that it appears in the issue summary — including every matter carried under an authorisation to proceed (PN-OVERRIDE-001).",
       "case_type": "The case type used and the directive it came from, or that the household default applied because none was given.",
       "forms": "For each heading that carries a held_as in the active layout: whether it was held as stated. For each visual written (a chart or a diagram): the heading or recommendation it sits under, what it shows in a few words, and which figures elsewhere in the document it draws on. A document with no visuals records none — none is expected, and absence is not a defect."
@@ -541,7 +567,7 @@
       "in_the_client_document": "Where something must still be confirmed and the client has a part in confirming it, it appears as a natural line of the advice — a thing you will confirm together — in the same voice as everything around it. Never as a flag, a bracket, a caveat block, an admission that the file is incomplete, or a pointer to another document.",
       "no_cross_reference": "The client's document never references, points at, or acknowledges the existence of the issue summary, the trace, or any other internal artefact, register or working note. The two artefacts have different readers and the client has only one of them: a cross-reference tells the client that a second document about their affairs exists and that something in it was kept from them, which is worse than the silence it was trying to avoid. Where a matter needs confirming, the client's document carries its own natural line and stops there — the issue summary carries the rest, and the two never speak to each other on the page.",
       "in_the_issue_summary": "The same matter appears in full: what is missing, what it affects, and what resolves it.",
-      "in_the_spine_of_the_document": "The title and introduction, 'About You', the goals table, the recommendations table and the scope tables state what is established and nothing else. A matter still to be confirmed does not appear in any of them, not even as a natural line: a goal is not followed by a note that it will be confirmed, a fact is not followed by a query, and a figure is not followed by a caveat. The matter goes to the issue summary, where the adviser resolves it before the advice is given. The natural line described above belongs to the advice sections, where the client has a part in confirming.",
+      "in_the_spine_of_the_document": "The title and introduction, the goals table, the recommendations table and the scope tables state what is established and nothing else. A matter still to be confirmed does not appear in any of them, not even as a natural line: a goal is not followed by a note that it will be confirmed, a fact is not followed by a query, and a figure is not followed by a caveat. The matter goes to the issue summary, where the adviser resolves it before the advice is given. 'About You' states what the picture establishes, and carries one sign of an open matter only: where a value cannot be used, the bare marker [To be confirmed] stands in the cell and nothing else — no reason, no alternative value, no note, no pointer; the reason, the values and what resolves it are the issue summary's. The natural line described above belongs to the advice sections, where the client has a part in confirming.",
       "genuine_conflicts": "A genuine conflict between two facts goes to the issue summary ONLY. It is the adviser's to resolve and does not belong in the client's document in any form.",
       "what_this_is_not": "This is not permission to write past an unresolved fact. Gate the claim that depends on it and reason everything else at full depth (4_craft/writing_craft.md, Gate the claim, not the thinking). Silence about a gap in the client document is only honest because the issue summary carries it.",
       "in_the_trace": "The same matter appears only as a reference — which recommendation it gates, which figure failed to resolve. No explanation, because the issue summary already carries it."
@@ -558,7 +584,7 @@
     "layer": "5_output_spec/layouts",
     "layout_id": "FIRM_DEFAULT",
     "name": "Firm SoA layout overlay — headings and order",
-    "version": "7.4",
+    "version": "7.5",
     "purpose": "One firm's heading structure and order, bound to the kit's section briefs. The ONLY file that changes when a different firm's document shape is needed. Headings, order, conditions — never craft, never content, never a writing instruction.",
     "VERIFIED_AGAINST": "The firm's own SoA runner instruction. Headings, sub-headings, order and conditions are transcribed from it exactly, including its wording where that wording differs from the kit's internal naming. This SUPERSEDES the reconstructed v6.0 overlay and closes known issue KI-5.",
     "headings_are_verbatim": "Heading text is reproduced exactly as the firm writes it, including inconsistencies in the firm's own template (e.g. 'How my advice meets your objectives' among otherwise plural-voice parts, and 'Consequences of Advice' without 'Our'). Do not tidy the firm's headings — they are the firm's, and a silently improved heading is a document that does not match the firm's other documents.",
@@ -568,30 +594,29 @@
     "held_as": "held_as, where a heading carries one, is the firm's choice of FORM for that heading, transcribed and not re-decided. It answers 'how is this held on the page', never 'what does it say' and never 'is there anything to say'. A heading without a held_as is held as the writer judges (4_craft/writing_craft.md Show vs tell). The platform reads the forms it names in 5_output_spec/soa_spec.json _emission.visual_forms.",
     "v7_2_change": "held_as added to five headings (Scope of Advice, Executive Summary, Strategy Recommendations, Alternatives Considered, Meeting Your Goals) to carry the firm's choice that these are held as tables, one point per cell. No heading, sub-heading, order, condition or per-strategy part changed.",
     "v7_3_change": "Strategy Recommendations' held_as: each recommended strategy carries at least one visual after its table (was: where a visual helps). No heading, sub-heading, order, condition or per-strategy part changed.",
-    "v7_4_change": "Consistency, so that two documents written from this layout look alike. (1) The document opens the same way every time: `document_opening` is new, and `document_title` is now written. (2) Executive Summary moves to order 1 and Scope of Advice to order 2, so the document no longer opens on scope. (3) Executive Summary gains the sub-heading 'About You' (brief SEC-06), which closes the standing gap in which the layout carried no picture of the client; the tables under 'Your Goals and Objectives', 'Our Recommendations' and under Scope now have fixed column headings. (4) Your Risk Profile is held in every document; it was held only when the profile changed. (5) `heading_levels` states the markdown level of every kind of heading, and `form_is_fixed` states that form never varies from one document to the next. No other heading, sub-heading, order, condition or per-strategy part changed; every held_as not named here is as it was."
+    "v7_4_change": "Consistency, so that two documents written from this layout look alike. (1) The document opens the same way every time: `document_opening` is new, and `document_title` is now written. (2) Executive Summary moves to order 1 and Scope of Advice to order 2, so the document no longer opens on scope. (3) Executive Summary gains the sub-heading 'About You' (brief SEC-06), which closes the standing gap in which the layout carried no picture of the client; the tables under 'Your Goals and Objectives', 'Our Recommendations' and under Scope now have fixed column headings. (4) Your Risk Profile is held in every document; it was held only when the profile changed. (5) `heading_levels` states the markdown level of every kind of heading, and `form_is_fixed` states that form never varies from one document to the next. No other heading, sub-heading, order, condition or per-strategy part changed; every held_as not named here is as it was.",
+    "v7_5_change": "About You becomes the client's current position in full. (1) It moves out of the Executive Summary (7.4 held it there as one short paragraph) and is its own heading, order 3, after Scope of Advice; every later heading's order moves up by one and nothing else about them changes. (2) It carries nine common sub-sections with fixed names, order and table headings — Personal Details, Family and Dependants, Employment, Income, Expenses, Assets, Liabilities, Superannuation, Existing Insurance — each written only when the picture holds a fact for it, and a case adds its own sub-sections from the picture's own areas. (3) The Executive Summary keeps 'Your Goals and Objectives' and 'Our Recommendations'. (4) Every other heading, sub-heading, condition, per-strategy part and held_as is as it was."
   },
   "document_title": "Statement of Advice",
   "document_opening": "Every document opens the same way, before the first layout heading. Line one is the document title, `document_title`, as a single level-1 heading. Line two is one plain line naming the client or clients and the date the advice was prepared, taken from the client picture; where the picture holds no date, the line names the client or clients alone and the missing date is a matter for the issue summary, never a gap shown on the page. Then a short introduction in plain prose saying what this document is and how it is laid out. The introduction gives no advice and no figure. Nothing else precedes the Executive Summary: no scope, no sub-heading and no heading of the writer's own. The cover page, contents and authority to proceed are not written here (see coverage_notes).",
-  "heading_levels": "The levels are fixed and are the same in every document. The title line and each `heading` below are written with one `#`; each of a heading's `sub_headings` with `##`; each recommended strategy with `###`, titled with its number in the order of the 'Our Recommendations' table and a short plain name for the move. Nothing is written at any other level and no level is promoted, demoted or skipped. A heading's parts are held as the strategy's table where the heading carries a held_as (the part labels are the table's first column), and as level-3-style bold labels only where a firm's layout gives no held_as. The firm's insurance and replacement blocks are FOUR and THREE level-1 headings respectively, not one heading with sub-headings — reproduce that.",
-  "form_is_fixed": "Headings, sub-headings, their order, their level, the column headings of every table this file names, and the label column of every strategy table are written exactly as this file words them, in every document, whatever the case. What varies between cases is what the cells say and whether a heading with a condition is written at all. The writer does not rename, reword, reorder, merge, split, add or drop a layout heading, sub-heading or column heading, and does not choose between synonyms for one. The regime's section labels (SEC-xx and the names beside them) are coverage checks for the regime, never headings: a document written to this layout carries what the regime asks, and no heading is taken from the regime file.",
+  "heading_levels": "The levels are fixed and are the same in every document. The title line and each `heading` below are written with one `#`; each of a heading's `sub_headings` with `##`, and each sub-section of 'About You' with `##`; each recommended strategy with `###`, titled with its number in the order of the 'Our Recommendations' table and a short plain name for the move. Nothing is written at any other level and no level is promoted, demoted or skipped. A heading's parts are held as the strategy's table where the heading carries a held_as (the part labels are the table's first column), and as level-3-style bold labels only where a firm's layout gives no held_as. The firm's insurance and replacement blocks are FOUR and THREE level-1 headings respectively, not one heading with sub-headings — reproduce that.",
+  "form_is_fixed": "Headings, sub-headings, their order, their level, the column headings of every table this file names, and the label column of every strategy table are written exactly as this file words them, in every document, whatever the case. What varies between cases is what the cells say and whether a heading with a condition is written at all. The writer does not rename, reword, reorder, merge, split, add or drop a layout heading, sub-heading or column heading, and does not choose between synonyms for one. The regime's section labels (SEC-xx and the names beside them) are coverage checks for the regime, never headings: a document written to this layout carries what the regime asks, and no heading is taken from the regime file. The same holds inside 'About You': its common sub-sections, their names, their order and their table headings are those `sub_sections` lists; only which of them are written and what the cells say varies, and a sub-section a case adds is named plainly from the picture's own area and written at the same level.",
   "headings": [
     {
       "order": 1,
       "heading": "Executive Summary",
       "sub_headings": [
-        "About You",
         "Your Goals and Objectives",
         "Our Recommendations"
       ],
       "covers_briefs": [
         "SEC-03",
-        "SEC-06",
         "SEC-04",
         "SEC-07"
       ],
-      "held_as": "'About You' is one short prose paragraph and no table. 'Your Goals and Objectives' is one table with one goal per row — each goal in its own cell, in the client's own words — whose columns are headed 'Area' and 'Goal'; a third column headed 'Horizon' is added if, and only if, the client picture explicitly states a horizon for the goals, and then it carries what the picture states, as stated. 'Our Recommendations' is one table with one recommendation per row, whose columns are headed 'Category', 'Strategy' and 'Benefit of our advice', the rows in the same order as the strategies under 'Strategy Recommendations'; each recommendation is in its own cell and what the client most needs to know of it is in the cell beside it. An area is named in the same words in the 'Area' column and in the 'Category' column. Prose that frames either table stays outside it, and 'Our Recommendations' ends in prose after its table. The rest of the Executive Summary is prose.",
+      "held_as": "'Your Goals and Objectives' is one table with one goal per row — each goal in its own cell, in the client's own words — whose columns are headed 'Area' and 'Goal'; a third column headed 'Horizon' is added if, and only if, the client picture explicitly states a horizon for the goals, and then it carries what the picture states, as stated. 'Our Recommendations' is one table with one recommendation per row, whose columns are headed 'Category', 'Strategy' and 'Benefit of our advice', the rows in the same order as the strategies under 'Strategy Recommendations'; each recommendation is in its own cell and what the client most needs to know of it is in the cell beside it. An area is named in the same words in the 'Area' column and in the 'Category' column. Prose that frames either table stays outside it, and 'Our Recommendations' ends in prose after its table. The rest of the Executive Summary is prose.",
       "required": true,
-      "note": "The client's position, the goals restatement and the at-a-glance recommendation list are SUB-headings of the executive summary in this firm's layout, not top-level sections. 'About You' carries SEC-06 and stays advice-free — the client's picture, no more. 'Your Goals and Objectives' carries SEC-04 and stays advice-free — restatement only. 'Our Recommendations' carries the SEC-07 at-a-glance list and the SEC-03 overview of what the advice costs and any conflict of interest; the reasoned blocks are order 4.",
+      "note": "The goals restatement and the at-a-glance recommendation list are SUB-headings of the executive summary in this firm's layout, not top-level sections. 'Your Goals and Objectives' carries SEC-04 and stays advice-free — restatement only. 'Our Recommendations' carries the SEC-07 at-a-glance list and the SEC-03 overview of what the advice costs and any conflict of interest; the reasoned blocks are order 5. The client's position is its own heading, 'About You' (order 3), not a sub-heading of this one.",
       "_brief_posture": {
         "SEC-03": {
           "mode": "generative_advice+disclosure",
@@ -607,19 +632,6 @@
             "PN-BID-001"
           ],
           "note": "A summary, not a place new advice is introduced; it must reconcile to the detailed sections."
-        },
-        "SEC-06": {
-          "mode": "factual_record",
-          "register": "Factual record; neutral. Provenance-policed.",
-          "content": "A short picture of who the client is and where they stand, written as prose from verified data — who they are, family and dependants where they matter, work and income, and the broad shape of what they own, owe and hold in super and in existing arrangements. Only the facts that frame the advice; each provenance-traced; blanks are not values, and an unknown is neither stated as known nor narrated as a gap (it goes to the issue summary). Facts only: no goal, no advice, no recommendation and no opinion.",
-          "must_stay_advice_free": true,
-          "governing_disciplines": [
-            "Provenance & absence-is-not-a-value",
-            "Figures are references, not literals",
-            "Specific to this client"
-          ],
-          "obligations": [],
-          "note": "'About you' — only facts relevant to the advice; each provenance-traced; blanks are not values."
         },
         "SEC-04": {
           "mode": "reflective_restatement",
@@ -692,6 +704,76 @@
     },
     {
       "order": 3,
+      "heading": "About You",
+      "covers_briefs": [
+        "SEC-06"
+      ],
+      "sub_sections": {
+        "_what_this_is": "The sub-sections of 'About You', in the order they are written. The common ones have fixed names, order and table headings in every document; each is written only when the client picture holds at least one fact for it, and one the picture holds nothing for is not written and not mentioned. After the common ones come any sub-sections the case needs (see `case_dependent`). Every table below is held as a well-formed table (`_emission.visual_forms`); a figure in a cell is held to brief SEC-06.",
+        "common": [
+          {
+            "name": "Personal Details",
+            "held_as": "One table: the first column headed 'Detail', then one column per client headed with the client's first name; one fact per row, the fact named in the first column — name, date of birth, relationship status, residency, health, smoking status and any other personal fact the picture holds."
+          },
+          {
+            "name": "Family and Dependants",
+            "held_as": "One table headed 'Name', 'Relationship', 'Date of birth' where the picture lists family members or dependants who matter to the advice; or one plain sentence where the picture itself states there are none. Silence in the picture is not 'none'."
+          },
+          {
+            "name": "Employment",
+            "held_as": "One table: the first column headed 'Detail', then one column per client headed with the client's first name — employer, occupation, employment status, start date and any other employment fact the picture holds."
+          },
+          {
+            "name": "Income",
+            "held_as": "One table headed 'Income', 'Owner', 'Amount', one source of income per row, each amount with its stated frequency."
+          },
+          {
+            "name": "Expenses",
+            "held_as": "One table headed 'Expense', 'Owner', 'Amount', one expense per row, each amount with its stated frequency."
+          },
+          {
+            "name": "Assets",
+            "held_as": "One table headed 'Asset', 'Owner', 'Value', one asset per row."
+          },
+          {
+            "name": "Liabilities",
+            "held_as": "One table headed 'Liability', 'Owner', 'Balance', one liability per row."
+          },
+          {
+            "name": "Superannuation",
+            "held_as": "One table headed 'Fund', 'Owner', 'Account type', 'Balance', one account per row."
+          },
+          {
+            "name": "Existing Insurance",
+            "held_as": "One table headed 'Life insured', 'Provider', 'Type', 'Owner', 'Level of cover', 'Annual premium', one cover per row; terms such as a waiting or benefit period sit in the 'Level of cover' cell after a line break. Cover held inside a super fund is listed here, with the owner as the picture states it."
+          }
+        ],
+        "further_detail": "Where the picture holds further facts about an account, policy, asset or liability beyond the columns above (an investment option, contributions, a rate, a term, nominated beneficiaries), they follow in a second table in the same sub-section headed 'Item', 'Detail', 'Value' — never as loose sentences and never dropped.",
+        "case_dependent": "A case adds its own sub-sections for the facts the common ones do not take, named plainly from the picture's own area label or the client's words — for example health and lifestyle, tax position, government benefits, estate planning, business or trust interests, property, existing arrangements. These are examples, not a list: the picture decides, and the writer is expected to understand which further things belong in 'About You' and under which head. A case sub-section is written after the common ones, in the order the picture lists its areas, at the same level, held as a table where the facts are items with values and as short prose where they are a narrative fact. A catch-all sub-section is never written.",
+        "no_loose_element": "Nothing stands between the 'About You' heading and its first sub-section, and nothing after the last: every table, sentence and figure in 'About You' sits under a sub-section heading."
+      },
+      "held_as": "'About You' is its sub-sections and nothing else, held as `sub_sections` states: tables with the headings given there, prose only for a narrative fact the picture states. A figure is copied as the picture states it; a total or net figure is written only where the picture holds it as its own value; a cell whose value cannot be used holds the bare marker [To be confirmed] and nothing else.",
+      "required": true,
+      "note": "Added as its own heading in 7.5. The three reference statements of advice each carry the client's position as a full section with sub-sections and tables, and the picture already holds that detail; the earlier one-paragraph form could not carry it. The brief (SEC-06) governs what may be shown and how a figure is stated; the issue summary carries where each figure came from and everything left out (`_emission.the_issue_summary_form`).",
+      "_brief_posture": {
+        "SEC-06": {
+          "mode": "factual_record",
+          "register": "Factual record; neutral, plain and complete. Provenance-policed.",
+          "content": "The client's current position in full, as the verified picture holds it: a record the client can read and correct, and the reference for every figure the advice later uses. It is written as sub-sections — the layout names the common ones, their order and their table headings, and a case adds its own — each holding tables of facts, with nothing standing outside a sub-section. It states facts only: no goal, advice, recommendation, reason, opinion or characterisation (nothing is 'modest', 'healthy' or 'comfortable').\n\nHOW TO WRITE IT. (1) Inventory first. Go through every area, every parameter and every note in the picture and settle for each whether it is shown (and under which sub-section) or left out (and for which reason in the closed list in `_emission.the_issue_summary_form`). Nothing is dropped silently, and nothing is shown that was not settled. (2) Place every shown fact under a sub-section. The layout's common sub-sections take what they name. A fact that fits none takes a sub-section of its own, named plainly from the picture's own area label or the client's own words, written at the same level, and held as a table where the facts are items with values and as short prose where the picture states a narrative fact. Health, tax position, government benefits, estate planning, business or trust interests, property and existing arrangements are examples of such sub-sections, not a list: the picture decides which a case needs, and a case with unusual facts has unusual sub-sections. A catch-all ('Other', 'Additional information', 'Miscellaneous') is never used — a fact with no honest home is a fact whose subject has not been named yet. (3) Hold the picture's grain: one row per item, the owner stated per row or one column per client where the layout says so, and a stated frequency stays with its figure.\n\nWHICH VALUES MAY APPEAR. A parameter's STATUS decides, never whether a value happens to be present. Shown as a value: established (read from a document); established by the adviser's own entry; established by the adviser's choice between two document values (a resolved conflict — the chosen value is the value); answered (an adviser's answer, which never outranks a value a document established — where they differ the document governs and the difference goes to the issue summary); derived (a date or an age worked from a stated date of birth or horizon, shown only where what it was derived from is also shown or recorded). Never shown as a value: not_disclosed, not_held and unknown — even where a value sits in the field — and a conflict with no resolution. Where a parameter is clearly a client fact named by its label and this section would otherwise carry it, and its value cannot be used because the blank is not yet acknowledged by the adviser or the conflict is still open, write the bare marker [To be confirmed] in the cell where the value would stand and nothing else: no reason, no alternative value, no note, no pointer — all of that is the issue summary's. A blank the adviser HAS acknowledged is not written at all and is listed in the issue summary as left out. A parameter whose label does not name a client fact (a cell reference, a stray fragment) is not shown and is listed as left out as unclear. Nothing is created to fill a gap: no row, value, owner, date or estimate that the picture does not hold.\n\nFIGURES. A figure is copied as the picture states it — digits, sign, currency, unit and stated frequency ('$2,000 per month' stays per month) — and is never rounded, converted to another frequency or currency, added, netted, averaged or estimated. A total, subtotal, net figure or percentage appears only where the picture itself holds it as an established value; where the picture holds the parts and no total, no total is written and the issue summary says the total is not stated. The same fact held twice appears once. Every figure shown can be put beside its parameter and found identical. Facts from a document marked as a reference (about other people or about a product) are never used as this client's.\n\nWHAT STAYS OUT. Whatever the picture cannot settle goes to the issue summary and is never narrated on the page; the page's only sign of an open matter is the bare marker. Every fact shown and everything left out is recorded in the issue summary with where it came from (`_emission.the_issue_summary_form`, the two About You groups).",
+          "must_stay_advice_free": true,
+          "governing_disciplines": [
+            "Provenance & absence-is-not-a-value",
+            "Figures are references, not literals",
+            "Specific to this client"
+          ],
+          "obligations": [],
+          "note": "'About You' — the client's whole current position as the verified picture holds it, in sub-sections, every figure traced; status decides what may be shown; blanks are not values and nothing is created to fill one."
+        }
+      },
+      "_brief_posture_note": "Materialised at build time from section_reasoning_modes so the constraints on this heading are present where it is written rather than reachable from it. The brief is the source; this is a copy the assembler regenerates. Do not edit it here, and do not edit it in the raw layout — change the brief."
+    },
+    {
+      "order": 4,
       "heading": "Your Risk Profile",
       "covers_briefs": [
         "SEC-RISK"
@@ -715,7 +797,7 @@
       "_brief_posture_note": "Materialised at build time from section_reasoning_modes so the constraints on this heading are present where it is written rather than reachable from it. The brief is the source; this is a copy the assembler regenerates. Do not edit it here, and do not edit it in the raw layout — change the brief."
     },
     {
-      "order": 4,
+      "order": 5,
       "heading": "Strategy Recommendations",
       "parts": [
         {
@@ -764,7 +846,7 @@
       "per_strategy": true,
       "note": "One level-3 subsection per recommended strategy, headed with the strategy title, then these seven parts in this order every time. These parts are NOT a firm quirk and NOT a separate specification: they are the kit's own anatomy of a strategy explanation (4_craft/writing_craft.md Part B) wearing this firm's labels. Author from the anatomy and the SEC-07/SEC-08 briefs. Do not restate the anatomy here. 'Steps to implement' is where SEC-10 lands. Parts are questions, not boxes — a slight, obvious recommendation may fuse several into two sentences; a consequential one expands every part (5_output_spec/soa_spec.json _how_to_use_a_section_brief).",
       "parts_note": "SIX parts, in this order, matching the anatomy one-to-one except 'More information', which is a pointer and carries no reasoning. 'The alternatives' from the anatomy is NOT a part here — it lands at heading 10, Alternatives Considered, and is reasoned there at full rigour. Parts are questions, not boxes: where the case answers a question with nothing, write nothing for it. Two parts must never answer the same question — if a part is restating one above it, that part is empty and should be silent.",
-      "brief_note": "SEC-08 was bound here AND at heading 15 in v6.0, so goal traceability was specified in three places at once. SEC-08 now lives at heading 15 only. The reasoning that proves best-interests still happens inside 'Why this strategy is appropriate' — SEC-08's brief calls that the fused form; heading 15 is the consolidation.",
+      "brief_note": "SEC-08 was bound here AND at the 'Meeting Your Goals' heading in v6.0, so goal traceability was specified in three places at once. SEC-08 now lives at 'Meeting Your Goals' only. The reasoning that proves best-interests still happens inside 'Why this strategy is appropriate' — SEC-08's brief calls that the fused form; 'Meeting Your Goals' is the consolidation.",
       "_brief_posture": {
         "SEC-07": {
           "mode": "generative_advice",
@@ -804,7 +886,7 @@
       "_brief_posture_note": "Materialised at build time from section_reasoning_modes so the constraints on this heading are present where it is written rather than reachable from it. The brief is the source; this is a copy the assembler regenerates. Do not edit it here, and do not edit it in the raw layout — change the brief."
     },
     {
-      "order": 5,
+      "order": 6,
       "heading": "Investment Product Recommendation",
       "sub_headings": [
         "Recommended Portfolio",
@@ -837,7 +919,7 @@
       "_brief_posture_note": "Materialised at build time from section_reasoning_modes so the constraints on this heading are present where it is written rather than reachable from it. The brief is the source; this is a copy the assembler regenerates. Do not edit it here, and do not edit it in the raw layout — change the brief."
     },
     {
-      "order": 6,
+      "order": 7,
       "heading": "Insurance Needs Analysis",
       "covers_briefs": [
         "SEC-INS"
@@ -866,7 +948,7 @@
       "_brief_posture_note": "Materialised at build time from section_reasoning_modes so the constraints on this heading are present where it is written rather than reachable from it. The brief is the source; this is a copy the assembler regenerates. Do not edit it here, and do not edit it in the raw layout — change the brief."
     },
     {
-      "order": 7,
+      "order": 8,
       "heading": "Recommended Risk Products",
       "covers_briefs": [
         "SEC-INS"
@@ -894,7 +976,7 @@
       "_brief_posture_note": "Materialised at build time from section_reasoning_modes so the constraints on this heading are present where it is written rather than reachable from it. The brief is the source; this is a copy the assembler regenerates. Do not edit it here, and do not edit it in the raw layout — change the brief."
     },
     {
-      "order": 8,
+      "order": 9,
       "heading": "Recommended Ownership and Funding Structures",
       "covers_briefs": [
         "SEC-INS"
@@ -923,7 +1005,7 @@
       "_brief_posture_note": "Materialised at build time from section_reasoning_modes so the constraints on this heading are present where it is written rather than reachable from it. The brief is the source; this is a copy the assembler regenerates. Do not edit it here, and do not edit it in the raw layout — change the brief."
     },
     {
-      "order": 9,
+      "order": 10,
       "heading": "Reasons for our Insurance Recommendation",
       "covers_briefs": [
         "SEC-INS"
@@ -951,7 +1033,7 @@
       "_brief_posture_note": "Materialised at build time from section_reasoning_modes so the constraints on this heading are present where it is written rather than reachable from it. The brief is the source; this is a copy the assembler regenerates. Do not edit it here, and do not edit it in the raw layout — change the brief."
     },
     {
-      "order": 10,
+      "order": 11,
       "heading": "Alternatives Considered",
       "sub_headings": [
         "Alternative Strategies",
@@ -981,7 +1063,7 @@
       "_brief_posture_note": "Materialised at build time from section_reasoning_modes so the constraints on this heading are present where it is written rather than reachable from it. The brief is the source; this is a copy the assembler regenerates. Do not edit it here, and do not edit it in the raw layout — change the brief."
     },
     {
-      "order": 11,
+      "order": 12,
       "heading": "Consequences of Advice",
       "covers_briefs": [
         "SEC-09"
@@ -1010,7 +1092,7 @@
       "_brief_posture_note": "Materialised at build time from section_reasoning_modes so the constraints on this heading are present where it is written rather than reachable from it. The brief is the source; this is a copy the assembler regenerates. Do not edit it here, and do not edit it in the raw layout — change the brief."
     },
     {
-      "order": 12,
+      "order": 13,
       "heading": "Replacement of Product — Like-for-Like",
       "covers_briefs": [
         "SEC-REPL"
@@ -1039,7 +1121,7 @@
       "_brief_posture_note": "Materialised at build time from section_reasoning_modes so the constraints on this heading are present where it is written rather than reachable from it. The brief is the source; this is a copy the assembler regenerates. Do not edit it here, and do not edit it in the raw layout — change the brief."
     },
     {
-      "order": 13,
+      "order": 14,
       "heading": "Replacement of Product — Feature Comparison",
       "covers_briefs": [
         "SEC-REPL"
@@ -1068,7 +1150,7 @@
       "_brief_posture_note": "Materialised at build time from section_reasoning_modes so the constraints on this heading are present where it is written rather than reachable from it. The brief is the source; this is a copy the assembler regenerates. Do not edit it here, and do not edit it in the raw layout — change the brief."
     },
     {
-      "order": 14,
+      "order": 15,
       "heading": "Corporations Act Switching Disclosure (s947D)",
       "covers_briefs": [
         "SEC-REPL"
@@ -1097,7 +1179,7 @@
       "_brief_posture_note": "Materialised at build time from section_reasoning_modes so the constraints on this heading are present where it is written rather than reachable from it. The brief is the source; this is a copy the assembler regenerates. Do not edit it here, and do not edit it in the raw layout — change the brief."
     },
     {
-      "order": 15,
+      "order": 16,
       "heading": "Meeting Your Goals",
       "covers_briefs": [
         "SEC-08"
@@ -1129,7 +1211,7 @@
       "_brief_posture_note": "Materialised at build time from section_reasoning_modes so the constraints on this heading are present where it is written rather than reachable from it. The brief is the source; this is a copy the assembler regenerates. Do not edit it here, and do not edit it in the raw layout — change the brief."
     },
     {
-      "order": 16,
+      "order": 17,
       "heading": "What Our Advice Costs",
       "sub_headings": [
         "Initial advice",
@@ -1159,12 +1241,12 @@
     }
   ],
   "coverage_notes": {
-    "SEC-06": "RESOLVED. This firm's layout carries NO standalone current-position section and no table of the client's position. Since 7.4 the client's position is the sub-heading 'About You' of the Executive Summary — one short prose paragraph of the facts that frame the advice — and is otherwise established inside each strategy's reasoning where it is load-bearing. This is a deliberate firm choice, not an omission. A fuller current-position section is not part of this layout; adding one is a change to this file, not something a writer does in a single document.",
+    "SEC-06": "RESOLVED. 'About You' is its own heading (order 3 since 7.5): the client's current position in full, as sub-sections — the common ones named in `sub_sections` and any the case adds — with every figure held to brief SEC-06 and traced in the issue summary. Before 7.5 it was a one-paragraph sub-heading of the Executive Summary (7.4), and before that the layout carried no client position at all. The detail the picture holds is carried here; it is not re-stated in each strategy.",
     "SEC-03": "The recommendations overview is the sub-heading 'Our Recommendations' of the Executive Summary. The prominent overview of what the advice costs, commissions and fees, and the statement of any conflict of interest, close that sub-heading in prose after its table; the detailed breakdown is the heading 'What Our Advice Costs'. The brief states what each must tell the client; no wording is stored here or in the brief.",
     "SEC-05": "Scope itself is the two tables under 'Scope of Advice'. The statements the regime places beside scope — that further advice is available at additional cost, how long this advice remains appropriate, and, only where the advice rests on incomplete or inaccurate information, the warning the Corporations Act requires — close the heading in prose after the tables. The brief states what each must tell the client; no wording and no period is stored here or in the brief.",
     "SEC-10": "Lands inside the per-strategy 'Steps to implement' part at order 4. Not a top-level heading in this firm's layout.",
     "SEC-01_SEC-02_SEC-12": "Front cover, contents, and authority to proceed are NOT in the model's output. Their briefs carry generation: template_filled — the document template renders them from firm and case data. The model neither composes nor reasons them and must not add advice to them. What the model does write at the front of the document is `document_title`, the subtitle line and the introduction, as `document_opening` states. No template for the cover page, contents or authority to proceed exists in the platform at 8.13.0; their absence from the model's output is not a gap the model fills.",
-    "SEC-08": "Bound to heading 15 only, from v7.0. v6.0 bound it to heading 4 as well, which combined with a per-strategy objectives part specified goal traceability three times."
+    "SEC-08": "Bound to the 'Meeting Your Goals' heading only, from v7.0 (that heading was order 15 until 7.5 inserted 'About You'). v6.0 bound it to the strategy heading as well, which combined with a per-strategy objectives part specified goal traceability three times."
   },
   "how_to_add_a_firm": [
     "1. Copy this file to 5_output_spec/layouts/<firm>.json.",

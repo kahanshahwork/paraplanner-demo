@@ -1,0 +1,25 @@
+.rh { margin: 20px 0 0; padding: 0; }
+.rh-head {
+  display: flex; align-items: center; gap: 8px; width: 100%; padding: 14px 18px;
+  background: none; border: 0; cursor: pointer; font: inherit; text-align: left; color: var(--text);
+}
+.rh-caret { width: 12px; color: var(--text-dim); font-size: 11px; }
+.rh-body { padding: 0 18px 16px; border-top: 1px solid var(--border); }
+.rh-day { margin-top: 14px; }
+.rh-daylabel { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--text-soft); margin-bottom: 6px; }
+.rh-list { list-style: none; margin: 0; padding: 0; }
+.rh-row {
+  display: flex; align-items: center; gap: 12px; padding: 9px 10px; border-radius: 8px;
+  border: 1px solid var(--border); margin-bottom: 6px; background: var(--surface); font-size: 13px;
+}
+.rh-current { border-color: var(--green); background: var(--green-soft); }
+.rh-time { font-variant-numeric: tabular-nums; font-weight: 700; min-width: 44px; }
+.rh-main { flex: 1; min-width: 0; }
+.rh-err { color: var(--red); font-size: 12px; margin-top: 3px; }
+.rh-note { font-size: 12px; margin: 10px 0 0; }
+.rh-viewer { max-height: 60vh; overflow: auto; font-size: 13px; }
+.rh-viewer h4 { margin: 14px 0 6px; font-size: 13px; }
+.rh-plain { margin: 0; padding-left: 18px; }
+.rh-plain li { margin: 4px 0; }
+.rh-meta { margin-top: 0; }
+.rh-answer { margin-top: 3px; color: var(--green); }

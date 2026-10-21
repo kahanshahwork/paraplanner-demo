@@ -18,6 +18,41 @@ import "./runhistory.css";
 
 const MODE_LABEL = { fresh: "Fresh picture", add: "Added documents" };
 
+/* THE ADVISER'S MESSAGE SENT WITH A RUN, shown with that run. Each run carries its
+ * own, so two runs with different messages read differently here; a run with none
+ * shows nothing in its row (it would only be clutter) and says so in the viewer.
+ * Long messages are shortened in the row and open in place — never cut in the
+ * record itself. */
+const PREVIEW_CHARS = 180;
+
+function RunMessageLine({ text }) {
+  const [all, setAll] = useState(false);
+  if (!text) return null;
+  const long = text.length > PREVIEW_CHARS;
+  return (
+    <div className="rh-msg">
+      <span className="rh-msg-label">Message sent with this run</span>
+      {long && !all ? text.slice(0, PREVIEW_CHARS).trimEnd() + "…" : text}
+      {long && (
+        <button className="rh-msg-more" onClick={() => setAll((a) => !a)}>
+          {all ? "Show less" : "Show all"}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function RecordMessage({ text }) {
+  return (
+    <>
+      <h4>Message sent with this run</h4>
+      {text
+        ? <div className="rh-msg" style={{ marginTop: 0 }}>{text}</div>
+        : <p className="muted rh-msg-none">No message was sent with this run.</p>}
+    </>
+  );
+}
+
 function RunLine({ run, kind, onOpen }) {
   // A run the adviser stopped themselves is not a failure — see cancel.py.
   // It is still recorded with ok:false (the tokens were spent either way),
@@ -38,6 +73,7 @@ function RunLine({ run, kind, onOpen }) {
               {run.ok && run.mode === "add" && typeof run.added === "number" ? ` · ${run.added} new` : ""}
             </span>
             {!run.ok && run.error && !stopped && <div className="rh-err">{run.error}</div>}
+            <RunMessageLine text={run.instruction} />
           </>
         ) : (
           <>
@@ -48,6 +84,7 @@ function RunLine({ run, kind, onOpen }) {
               {run.open ? ` · ${run.open} open` : ""}
               {run.ccm_version ? ` · picture v${run.ccm_version}` : ""}
             </span>
+            <RunMessageLine text={run.instruction} />
           </>
         )}
       </span>
@@ -131,6 +168,7 @@ function ExtractionRecord({ rec }) {
       <p className="muted rh-meta">
         {MODE_LABEL[rec.mode] || "Fresh picture"} · in {Number(rec.tokens_in || 0).toLocaleString()} · out {Number(rec.tokens_out || 0).toLocaleString()} tokens
       </p>
+      <RecordMessage text={rec.instruction} />
       <h4>Documents read</h4>
       <ul className="rh-plain">{(rec.files_read || []).map((f) => <li key={f}>{f}</li>)}</ul>
       {counts && (
@@ -158,6 +196,8 @@ function ReviewRecord({ rec }) {
       <p className="muted rh-meta">
         {findings.length} queries · picture v{rec.ccm_version ?? "?"}
       </p>
+      <RecordMessage text={rec.instruction} />
+      <h4>Queries raised</h4>
       <ul className="rh-plain">
         {findings.map((f) => (
           <li key={f.finding_id}>

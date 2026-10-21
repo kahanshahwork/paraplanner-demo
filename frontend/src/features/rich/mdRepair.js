@@ -1,6 +1,8 @@
 /*
- * mdRepair.js — makes a model's slightly-wrong Markdown tables and figure blocks
- * parse the way the model meant them, BEFORE the parser sees them.
+ * mdRepair.js — makes a model's slightly-wrong Markdown tables, figure blocks and
+ * numbered lists parse the way the model meant them, BEFORE the parser sees them.
+ * (Lists: a numbered list that starts above 1 directly under a line of text is drawn
+ * as one run-on paragraph; see "numbered lists" below. 0.7.20.)
  *
  * WHY THIS EXISTS. A reply showed a strategy as one paragraph of pipes. The
  * parser is a strict one: a table needs a delimiter row with the same number of
@@ -10,9 +12,9 @@
  * client's advice.
  *
  * WHAT IT DOES, AND NEVER DOES.
- *   - It is structural. It never looks at a word, a heading or a number; it counts
- *     cells and lines. What the cells say is the model's, and is passed through
- *     untouched.
+ *   - It is structural. It never looks at a word or a heading; it counts cells and
+ *     lines (and, for lists, reads the number at the start of a line). What the
+ *     cells and the items say is the model's, and is passed through untouched.
  *   - It never drops text. Where it has to widen a table to keep a cell, it widens.
  *   - It leaves anything already valid byte for byte as it was, and it is
  *     idempotent: repairing a repaired text changes nothing.
@@ -266,8 +268,95 @@ export function repairMarkdown(src, { streaming = false } = {}) {
     if (!atEnd && a[j].trim() !== "") { out.push(""); note("blank-after-table", j + 1); }
     i = j;
   }
-  const text = out.join("\n");
+  // ---- pass 3: numbered lists that cannot start where the model put them ---
+  const done = listRepair(out, note);
+  const text = done.join("\n");
   return { text: fixes.length ? text : original, fixes };
+}
+
+// ---- numbered lists ------------------------------------------------------
+//
+// WHY. A numbered list that starts at a number other than 1 cannot begin on the line
+// straight under a line of text: the parser reads "4. …" as more of that paragraph, and
+// the whole group is drawn as one run-on paragraph. A model that numbers across groups
+// (1 to 3 under one heading, 4 to 6 under the next) and writes the second group's label
+// directly above "4." does exactly this. The adviser's notes were drawn that way.
+//
+// WHAT. (a) A blank line is put in before such a list. (b) Where the items themselves
+// were written on one line ("**Label** 4. First 5. Second 6. Third"), they are put on
+// their own lines first — but only for a RUN: the line must start with the first number
+// (after an optional bold label) and carry the following numbers, in order, each after
+// the end of a sentence and before a capital. A lone "4." in a sentence is never split.
+// Both are structural; no word is read or changed, and text inside fences and tables, a
+// list already open, and a list that starts at 1 are left exactly as written.
+const ORDERED_START = /^ {0,3}(\d{1,2})[.)]\s+\S/;
+const LIST_START = /^ {0,3}([-*+]|\d{1,9}[.)])\s+\S/;
+const NOT_PARAGRAPH = /^ {0,3}(#{1,6}\s|>|[-*+]\s|\d{1,9}[.)]\s|`{3,}|~{3,}|([-*_]\s*){3,}$)/;
+const RUN_HEAD = /^( {0,3})(?:(\*\*[^*\n]{1,80}\*\*|__[^_\n]{1,80}__)([ \t]+))?(\d{1,2})\.[ \t]+(?=\S)/;
+
+/** "**Label** 4. A. 5. B. 6. C." -> ["**Label**", "", "4. A.", "5. B.", "6. C."]; null when it is not a run. */
+function splitRun(line) {
+  const m = line.match(RUN_HEAD);
+  if (!m) return null;
+  const first = Number(m[4]);
+  const label = m[2] || "";
+  const markerStart = m[1].length + (label ? label.length + m[3].length : 0);
+  const cuts = [markerStart];
+  let pos = markerStart + m[4].length + 2;
+  for (let want = first + 1; want <= 99; want++) {
+    const re = new RegExp("([.;:)\\]\u201d\"'*!?])([ \\t]+)(" + want + ")\\.[ \\t]+(?=[A-Z\u201c\"(*])", "g");
+    re.lastIndex = pos;
+    const f = re.exec(line);
+    if (!f) break;
+    const at = f.index + f[1].length + f[2].length;
+    cuts.push(at);
+    pos = at + String(want).length + 2;
+  }
+  if (cuts.length < 2) return null;
+  const items = cuts.map((c, i) => line.slice(c, cuts[i + 1] ?? line.length).replace(/\s+$/, ""));
+  return label ? [label, "", ...items] : items;
+}
+
+function listRepair(lines, note) {
+  const done = [];
+  let fence = null;
+  let inList = false;        // a list is open: an item here continues it
+  let blankBefore = false;
+  const push = (l) => {
+    if (l.trim() === "") { done.push(l); blankBefore = true; return; }
+    if (LIST_START.test(l)) inList = true;
+    else if (inList && /^ {2,}\S/.test(l)) { /* nested or continued item */ }
+    else if (inList && !blankBefore) { /* lazy continuation of the item above */ }
+    else inList = false;
+    blankBefore = false;
+    done.push(l);
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    if (fence) {
+      const close = l.match(/^ {0,3}(`{3,}|~{3,})\s*$/);
+      if (close && close[1][0] === fence.ch && close[1].length >= fence.len) fence = null;
+      done.push(l); continue;
+    }
+    const open = l.match(FENCE_OPEN);
+    if (open) { fence = { ch: open[1][0], len: open[1].length }; inList = false; blankBefore = false; done.push(l); continue; }
+    if (isPipeLine(l)) { inList = false; blankBefore = false; done.push(l); continue; }
+
+    let parts = [l];
+    const run = splitRun(l);
+    if (run) { parts = run; note("list-run-split", i + 1); }
+    for (const p of parts) {
+      const m = p.match(ORDERED_START);
+      if (m && Number(m[1]) !== 1 && !inList) {
+        const prev = done.length ? done[done.length - 1] : "";
+        if (prev.trim() !== "" && !NOT_PARAGRAPH.test(prev) && !isPipeLine(prev) && indentOf(prev) < 4) {
+          push(""); note("list-blank-before", i + 1);
+        }
+      }
+      push(p);
+    }
+  }
+  return done;
 }
 
 /**

@@ -41,7 +41,7 @@ def _team_of(user, requested: Optional[str] = None) -> str:
 
 from app.core.config import DEFAULT_EXTRACTION_MODEL
 from app.storage.repositories import CaseRepo
-from app.services import readiness, run_history, answers_import
+from app.services import readiness, run_history, answers_import, run_instruction
 
 readiness_router = APIRouter(prefix="/api", tags=["readiness"])
 
@@ -68,6 +68,7 @@ def stream_review(client_id: str, case_id: str, request: Request,
                   model_id: str | None = None,
                   reasoning_effort: str | None = None,
                   run_id: str | None = None,
+                  instruction: str | None = None,
                   user=Depends(current_user), team: Optional[str] = None):
     """Streaming review — the path the UI uses.
 
@@ -82,6 +83,12 @@ def stream_review(client_id: str, case_id: str, request: Request,
 
     if not CaseRepo(team_id).get(client_id, case_id):
         raise HTTPException(404, "case not found")
+    # The adviser's own note for this run, checked before the stream opens so a
+    # note that is too long comes back as a message, not as a shortened note.
+    try:
+        note = run_instruction.clean(instruction)
+    except run_instruction.TooLong as exc:
+        raise HTTPException(400, str(exc))
     # ASSIGNED, NOT SUBMITTED. A model id arriving from the browser is ignored
     # — it is a query parameter, so anyone who can open the review screen could
     # otherwise point a run at whichever model they liked, billed to us.
@@ -118,7 +125,8 @@ def stream_review(client_id: str, case_id: str, request: Request,
                 _seen.update(ok=False, error=not_assigned, meta={"front": "AI", "cat": "route"})
                 yield f"data: {_json.dumps({'type': 'error', 'error': not_assigned})}\n\n"
                 return
-            for ev in readiness.stream_review(client_id, case_id, mid, reasoning_effort, team=team_id):
+            for ev in readiness.stream_review(client_id, case_id, mid, reasoning_effort, team=team_id,
+                                          instruction=note):
                 # CHECKED BETWEEN EVENTS, which is the only place it can be:
                 # the generator below is blocked inside a provider call the rest
                 # of the time. A review is minutes long, so the gap between

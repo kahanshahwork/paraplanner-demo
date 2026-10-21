@@ -4,6 +4,7 @@ import { api } from "../../api/client";
 import Modal from "../../components/Modal";
 import Working from "../../components/Working";
 import RunHistory from "./RunHistory";
+import RunMessage from "./RunMessage";
 import MergeReport from "./MergeReport";
 import ValueChecks from "./ValueChecks";
 import { stamp, whenShort, timeOf, dayKey } from "../../lib/datetime";
@@ -45,6 +46,10 @@ export default function Extraction() {
   // Every extraction this case has had, newest first, and how the next one runs.
   const [runs, setRuns] = useState([]);
   const [mode, setMode] = useState(null);         // "add" | "fresh" | null = not chosen yet
+  // The adviser's own note for the NEXT run. Sent with it, kept on its record and
+  // shown beside it in the history. Emptied when a run finishes so the next run
+  // starts blank: a note sent twice by accident would read as if it were meant.
+  const [message, setMessage] = useState("");
   const fileRef = useRef();
   const nav = useNavigate();
 
@@ -310,7 +315,7 @@ export default function Extraction() {
     // assigned per task on the control panel — and sending them would only
     // suggest to whoever reads the address bar that editing them does
     // something.
-    const url = api.extractStreamUrl(clientId, caseId, rid, adding ? "add" : "fresh");
+    const url = api.extractStreamUrl(clientId, caseId, rid, adding ? "add" : "fresh", message);
     const es = new EventSource(url);
 
     es.onmessage = (e) => {
@@ -346,6 +351,8 @@ export default function Extraction() {
                          : (ev.error || "Failed."),
         }));
         es.close(); setRunning(false);
+        // Kept when the run failed, so the note is not lost with the attempt.
+        if (ev.ok) setMessage("");
         load(); // pull the saved extraction result
       }
     };
@@ -755,6 +762,8 @@ export default function Extraction() {
             </div>
           )}
 
+          <RunMessage kind="extraction" value={message} onChange={setMessage} disabled={running} />
+
           <button className="btn btn-primary" style={{ marginTop: 16, width: "100%" }}
             disabled={!canRun} onClick={() => setConfirming(true)}>
             {running ? (adding ? "Adding documents…" : "Reading documents…")
@@ -895,6 +904,12 @@ export default function Extraction() {
               );
             })}
           </div>
+          {message.trim() && (
+            <div className="rh-msg">
+              <span className="rh-msg-label">Your message, sent with this run</span>
+              {message.trim()}
+            </div>
+          )}
           {selectable && allIds.length > selected.size && (
             <p className="confirm-excluded">
               {allIds.length - selected.size} prepared document

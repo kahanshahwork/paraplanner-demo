@@ -18,6 +18,7 @@ import mimetypes
 
 from app.services.comprehension_res import comprehension_system_prompt
 from app.services import extension
+from app.services import run_instruction
 from app.services import ccm_tables
 from app.services.render_layer import RenderResult
 from app.services.model_router import router, ModelResult
@@ -216,17 +217,27 @@ COMPREHENSION_INSTRUCTION = (
 )
 
 
-def _user_content(rendered, provider: str, base_ccm: dict | None) -> list[dict]:
+def _user_content(rendered, provider: str, base_ccm: dict | None,
+                  instruction: str | None = None) -> list[dict]:
     """The one user message. Fresh: the instruction, then the documents. Extending:
     the extension instruction, the existing picture as text, then ONLY the new
     documents. Both paths use this, so the blocking and streaming routes cannot
-    drift apart in what they send."""
+    drift apart in what they send.
+
+    `instruction` is the adviser's own note for this run (already cleaned — see
+    run_instruction). It follows the instruction and precedes the documents, in
+    both ways of running."""
+    note = run_instruction.for_extraction(instruction)
     if base_ccm is None:
         content = [{"type": "text", "text": COMPREHENSION_INSTRUCTION}]
+        if note:
+            content.append({"type": "text", "text": note})
     else:
-        content = [{"type": "text", "text": extension.EXTEND_INSTRUCTION},
-                   {"type": "text", "text": extension.existing_picture_text(base_ccm)},
-                   {"type": "text", "text": "===== NEW DOCUMENTS ====="}]
+        content = [{"type": "text", "text": extension.EXTEND_INSTRUCTION}]
+        if note:
+            content.append({"type": "text", "text": note})
+        content += [{"type": "text", "text": extension.existing_picture_text(base_ccm)},
+                    {"type": "text", "text": "===== NEW DOCUMENTS ====="}]
     for rf in rendered.files:
         content.extend(_file_to_parts(rf, provider))
     return content
@@ -400,7 +411,8 @@ def _parse_json(text: str) -> dict | None:
 
 
 def stream_extraction(rendered, model_id: str, max_tokens: int | None = None,
-                      reasoning_effort: str | None = None, base_ccm: dict | None = None):
+                      reasoning_effort: str | None = None, base_ccm: dict | None = None,
+                      instruction: str | None = None):
     """Streaming variant of run_extraction. A generator yielding status/delta
     events for the UI, then a final 'complete' event carrying the parsed CCM +
     tokens. The caller (SSE endpoint) persists the result."""
@@ -423,7 +435,7 @@ def stream_extraction(rendered, model_id: str, max_tokens: int | None = None,
                "run_meta": {"front": "app", "cat": "res", "docs": len(rendered.files)}}
         return
     provider = _provider_of(model_id)
-    content = _user_content(rendered, provider, base_ccm)
+    content = _user_content(rendered, provider, base_ccm, instruction)
     messages = [
         {"role": "system", "content": system},
         {"role": "user", "content": content},

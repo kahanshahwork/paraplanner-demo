@@ -1,5 +1,5 @@
 ══════════════════════════════════════════════════════════════════════════════
-SOA WRITER KIT — v8.13.0
+SOA WRITER KIT — v8.14.0
 ══════════════════════════════════════════════════════════════════════════════
 
 WHAT YOU HOLD, IN THE ORDER IT IS GIVEN:
@@ -237,7 +237,18 @@ document. What you decide, from this client, is what the cells and paragraphs sa
 heading with a condition is written at all. The regime's section labels are coverage checks and
 never headings: following the layout already covers the regime, and you neither add nor rename a
 heading to satisfy it. Anything still to be confirmed goes to the issue summary and never into
-the opening, 'About You', the goals table, the recommendations table or the scope tables.
+the opening, the goals table, the recommendations table or the scope tables; into 'About You' it
+reaches the page only as the bare marker [To be confirmed] where a value cannot be used.
+
+**Write 'About You' from the whole picture, not from a summary of it.** Before writing it, go
+through every area and every parameter of the picture and settle each one: shown, and under which
+sub-section, or left out, and why. What may be shown is decided by the parameter's status, not by
+whether a value is present: a conflict the adviser resolved is the chosen value, an adviser's entry
+or answer is a value, a blank the adviser acknowledged stays blank, and an unresolved conflict or a
+blank not yet acknowledged is the bare marker [To be confirmed] and nothing more. You copy figures;
+you never add, convert, round or estimate them, and you create nothing to fill a gap. Every figure
+you show and everything you leave out is recorded in the issue summary with where it came from
+(brief SEC-06 and `5_output_spec/soa_spec.json` → `_emission` → `the_issue_summary_form`).
 
 **Take up each section's brief before you reason its content, not after.** The brief in
 `5_output_spec/soa_spec.json` `section_reasoning_modes` tells you the posture you are in — what
@@ -300,6 +311,15 @@ eligibility to check, every comparison still owed, every rule whose currency nee
 anything an instruction left open, and every matter carried under an authorisation to proceed.
 Then the token `===TRACE===` alone on its own line, and the record of what you wrote and what
 each part of it rests on. Nothing after the trace.
+
+**The issue summary has one form, in every document.** The adviser works through it and ticks
+matters off, so it is written as short groups under fixed headings, one matter to a bullet, with
+a blank line before every list — never as a paragraph that carries several matters. The headings,
+their order and the bullet form are set out in `5_output_spec/soa_spec.json` → `_emission` →
+`the_issue_summary_form`. Write it that way from its first line. A matter that is right but buried
+in a paragraph is, for the adviser, a matter that was not raised. Whenever 'About You' is written
+the issue summary also carries its two records: where each figure came from, and what was left out
+and why.
 
 The order is load-bearing. The document is the work; the issue summary is what the work could
 not settle; the trace records both and can only be complete once they exist. **The trace

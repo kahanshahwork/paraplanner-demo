@@ -60,6 +60,7 @@ from app.storage.repositories import ExtractionRepo, CaseRepo, CCMRepo
 from app.storage import paths
 from app.services.render_layer import render, upload_name_of, discard_prepared, LOOSE_GROUP
 from app.services import upload_edit
+from app.services import run_instruction
 from app.services.extraction import run_extraction
 from app.core.config import DEFAULT_EXTRACTION_MODEL, DEFAULT_FIRM
 from app.services import task_models as _tm
@@ -880,7 +881,7 @@ def _with_prepare(meta, seen: dict):
 @extraction_router.get("/clients/{client_id}/cases/{case_id}/extract-stream")
 def extract_stream(client_id: str, case_id: str, request: Request, model_id: str = None,
                    reasoning_effort: str | None = None, run_id: str | None = None,
-                   mode: str = "fresh",
+                   mode: str = "fresh", instruction: str | None = None,
                    user=Depends(current_user), team: Optional[str] = None):
     """Server-Sent Events stream of the extraction. Renders uploads, streams the
     model's output live to the browser, then persists the draft CCM + tokens.
@@ -906,6 +907,13 @@ def extract_stream(client_id: str, case_id: str, request: Request, model_id: str
     # behaves as a fresh one.
     if mode not in ("fresh", "add"):
         raise HTTPException(400, "mode must be 'fresh' or 'add'")
+    # THE ADVISER'S OWN NOTE FOR THIS RUN, if they wrote one. Checked here, before
+    # the stream opens, so a note that is too long comes back as a message the
+    # screen can show rather than a run that quietly sent something shorter.
+    try:
+        note = run_instruction.clean(instruction)
+    except run_instruction.TooLong as exc:
+        raise HTTPException(400, str(exc))
     base_ccm, base_info = (None, None)
     if mode == "add":
         base_ccm, base_info = _current_picture(team_id, client_id, case_id)
@@ -975,7 +983,7 @@ def extract_stream(client_id: str, case_id: str, request: Request, model_id: str
             failure = None
             for ev in stream_extraction(rendered, model_id=model_id,
                                         reasoning_effort=reasoning_effort,
-                                        base_ccm=base_ccm):
+                                        base_ccm=base_ccm, instruction=note):
                 if ev["type"] == "status" and ev.get("stage") == "reading" \
                         and "prepare_ms" not in _seen:
                     _seen["prepare_ms"] = int((_time.time() - started) * 1000)
@@ -1008,6 +1016,7 @@ def extract_stream(client_id: str, case_id: str, request: Request, model_id: str
                           "files_read": final["files_read"], "draft_ccm": final["ccm"],
                           "output_checks": final.get("output_checks", []),
                           "mode": mode, "base": base_info,
+                          "instruction": note,
                           "read_ids": read_ids,
                           "merge_report": final.get("merge_report"),
                           "tables_report": final.get("tables_report"),
@@ -1025,7 +1034,8 @@ def extract_stream(client_id: str, case_id: str, request: Request, model_id: str
                           "tokens_out": src.get("tokens_out", 0), "error": err,
                           "render_notes": [], "files_read": [f.name for f in rendered.files],
                           "draft_ccm": None, "raw_text": src.get("raw_text", ""),
-                          "mode": mode, "base": base_info, "read_ids": read_ids, **stamp}
+                          "mode": mode, "base": base_info, "read_ids": read_ids,
+                          "instruction": note, **stamp}
                 ExtractionRepo(team_id).save_result(client_id, case_id, record)
                 CaseRepo(team_id).update(client_id, case_id, {"status": "created"})
                 _seen.update(ok=False, error=err, model=model_id,

@@ -6,6 +6,7 @@ import "./review.css";
 import { reviewToMarkdown } from "../../rich/reviewDoc";
 import { exportToWord } from "../../rich/exportWord";
 import RunHistory from "../RunHistory";
+import RunMessage from "../RunMessage";
 import AnswersImport from "./AnswersImport";
 import { stamp, whenShort } from "../../../lib/datetime";
 
@@ -48,6 +49,10 @@ export default function Review() {
   // error anywhere to notice.
   useEffect(() => () => { esRef.current?.close(); esRef.current = null; }, []);
   const [adding, setAdding] = useState(false);
+  // The adviser's own note for the NEXT review: sent with it, kept on its record,
+  // shown beside it in the history. Emptied once a review completes so the next
+  // starts blank; kept if the run failed or was stopped.
+  const [message, setMessage] = useState("");
 
   useEffect(() => {
     api.getReview(clientId, caseId)
@@ -86,7 +91,7 @@ export default function Review() {
     const rid = api.newRunId();
     runIdRef.current = rid;
     // Model and effort are assigned by the supplier, so nothing is passed.
-    const es = new EventSource(api.reviewStreamUrl(clientId, caseId, null, null, rid));
+    const es = new EventSource(api.reviewStreamUrl(clientId, caseId, null, null, rid, message));
     esRef.current = es;
 
     // One place that ends the run, used by every exit below. Closing is what
@@ -133,6 +138,7 @@ export default function Review() {
         stop();
       } else if (ev.type === "complete") {
         setReview(ev.review);
+        setMessage("");
         api.listReviewRuns(clientId, caseId).then((r) => setRuns(r.runs || [])).catch(() => {});
         setLive((l) => ({ ...l, stage: "done", done: true, message: "Review complete.",
                           tokens_in: ev.tokens_in, tokens_out: ev.tokens_out,
@@ -251,6 +257,10 @@ export default function Review() {
             Continue to verify →
           </button>
         )}
+      </div>
+
+      <div className="no-print rv-message">
+        <RunMessage kind="review" value={message} onChange={setMessage} disabled={running} />
       </div>
 
       {error && <div className="rv-error no-print">{error}</div>}

@@ -98,6 +98,10 @@ def _summary(rec: dict, kind: str) -> dict:
             "tokens_out": rec.get("tokens_out", 0),
             "res_version": rec.get("res_version"),
             "added": (report.get("counts") or {}).get("added_parameters") if report else None,
+            # The adviser's own note sent with this run, if any. Each run keeps
+            # its own — a second run with a different note does not change the
+            # first one's.
+            "instruction": rec.get("instruction") or None,
         }
     counts = ((rec.get("summary") or {}).get("counts")) or {}
     findings = rec.get("findings") or []
@@ -115,6 +119,7 @@ def _summary(rec: dict, kind: str) -> dict:
         "res_version": rec.get("res_version"),
         "tokens_in": rec.get("tokens_in", 0),
         "tokens_out": rec.get("tokens_out", 0),
+        "instruction": rec.get("instruction") or None,
     }
 
 

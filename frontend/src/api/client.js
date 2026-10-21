@@ -309,10 +309,13 @@ export const api = {
   // mode: "fresh" builds a new picture from the selected documents (as always);
   // "add" reads the selected documents together with the existing picture and
   // returns one complete picture.
-  extractStreamUrl: (clientId, caseId, runId, mode) =>
+  // instruction: the adviser's own note for this run, optional (at most
+  // RUN_MESSAGE_MAX characters — the server checks again).
+  extractStreamUrl: (clientId, caseId, runId, mode, instruction) =>
     `${BASE}/api/clients/${clientId}/cases/${caseId}/extract-stream`
     + `?run_id=${encodeURIComponent(runId)}`
-    + (mode === "add" ? "&mode=add" : ""),
+    + (mode === "add" ? "&mode=add" : "")
+    + (instruction && instruction.trim() ? `&instruction=${encodeURIComponent(instruction.trim())}` : ""),
   listExtractionRuns: (clientId, caseId) =>
     req("GET", `/api/clients/${clientId}/cases/${caseId}/extraction/runs`),
   getExtractionRun: (clientId, caseId, runId) =>
@@ -336,10 +339,11 @@ export const api = {
   petsClick: (since) => req("GET", `/api/pets/click?since=${since}`),
   petsSetPrefs: (patch) => req("PUT", "/api/pets/prefs", patch),
 
-  reviewStreamUrl: (clientId, caseId, modelId, effort, runId) => {
+  reviewStreamUrl: (clientId, caseId, modelId, effort, runId, instruction) => {
     const q = new URLSearchParams({ model_id: modelId || "" });
     if (effort) q.set("reasoning_effort", effort);
     if (runId) q.set("run_id", runId);
+    if (instruction && instruction.trim()) q.set("instruction", instruction.trim());
     return `${BASE}/api/clients/${clientId}/cases/${caseId}/review/stream?${q}`;
   },
 

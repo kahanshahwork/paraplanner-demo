@@ -127,6 +127,50 @@ console.log("\n-- the repair is stable -----------------------------------------
   check("it reports what it did", once.fixes.length > 0 && once.fixes.every((f) => f.kind && f.line >= 0));
 }
 
+console.log("\n-- numbered lists (0.7.20): the adviser notes that were drawn as one paragraph --");
+{
+  // The shape that went wrong: 1-3 under one heading, then a bold label with 4-6 straight under it.
+  const group1 = "### Case administration\n\n1. Advice date: confirm it.\n2. Agreement period reads wrongly.\n3. Validity was not supplied.\n\n";
+  const listsOf = (t) => marked.lexer(t, { gfm: true }).filter((x) => x.type === "list");
+  const asWritten = group1 + "**Facts to resolve**\n4. Salary sacrifice: confirm the amount.\n5. Tax scale: not held.\n6. Cover: reconcile.";
+  const rawLists = listsOf(asWritten);
+  check("(proof it is the bug) as written, the second group is NOT a list", rawLists.length === 1 && rawLists[0].items.length === 3);
+  const fixed = repairMarkdown(asWritten);
+  const fl = listsOf(fixed.text);
+  check("a label with 4-6 straight under it becomes a list that starts at 4",
+        fl.length === 2 && fl[1].items.length === 3 && Number(fl[1].start) === 4, JSON.stringify(fixed.text));
+  check("…and says what it did", fixed.fixes.some((f) => f.kind === "list-blank-before"));
+  check("…and every word is still there", ["Salary sacrifice: confirm the amount.", "Tax scale: not held.", "Cover: reconcile.", "**Facts to resolve**"].every((w) => fixed.text.includes(w)));
+
+  // The same group with the items run together on one line.
+  const run = group1 + "**Facts to resolve** 4. Salary sacrifice: confirm the amount ($4,000 or $8,000). 5. Tax scale: not held. 6. Cover: reconcile (see 2023-24).";
+  const rr = repairMarkdown(run);
+  const rl = listsOf(rr.text);
+  check("items run together on one line, after a bold label, become separate items",
+        rl.length === 2 && rl[1].items.length === 3 && Number(rl[1].start) === 4, JSON.stringify(rr.text));
+  check("…with the label on its own line", /^\*\*Facts to resolve\*\*$/m.test(rr.text));
+  const bare = repairMarkdown("4. First matter. 5. Second matter. 6. Third matter.");
+  check("a bare run starting at the line start is split", listsOf(bare.text).length === 1 && listsOf(bare.text)[0].items.length === 3, JSON.stringify(bare.text));
+
+  // Nothing valid is touched.
+  const same = (name, t) => check(name, repairMarkdown(t).text === t && repairMarkdown(t).fixes.length === 0);
+  same("a list starting at 1 under a line of text is untouched", "Steps:\n1. One\n2. Two\n");
+  same("a bulleted list under a label is untouched", "**Facts to resolve**\n- One\n- Two\n");
+  same("a list that starts at 4 after a blank line is untouched", "Heading\n\n4. One\n5. Two\n");
+  same("a lazy continuation inside a list is untouched", "3. foo\nbar\n4. baz\n");
+  same("a numbered line inside fenced code is untouched", "```\ntext\n4. not a list\n```\n");
+  check("a numbered line straight under a table gets no list repair (the table pass puts its own blank line in)",
+        !repairMarkdown("| a | b |\n|---|---|\n| 1 | 2 |\n4. After the table\n").fixes.some((f) => f.kind.startsWith("list-")));
+  same("a sentence that mentions a number is untouched", "In section 4. Then we turn to 5. The next part is fine.\n");
+  same("a year at the start of a continuation line is untouched", "The change took effect in\n2023. It was welcome.\n");
+  same("an ordinary paragraph is untouched", "One paragraph.\nSecond line of it.\n");
+  // A repaired text is stable.
+  const again = repairMarkdown(fixed.text);
+  check("repairing the repaired list changes nothing", again.text === fixed.text && again.fixes.length === 0, JSON.stringify(again.fixes));
+  const again2 = repairMarkdown(rr.text);
+  check("…also for the run-together form", again2.text === rr.text && again2.fixes.length === 0, JSON.stringify(again2.fixes));
+}
+
 console.log("\n-- figures ----------------------------------------------------------");
 {
   const unclosed = "Intro\n\n```chart\n{\"type\":\"bar\"}\n";

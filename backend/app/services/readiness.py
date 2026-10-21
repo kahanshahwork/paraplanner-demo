@@ -31,6 +31,7 @@ from app.services.res_client import res_meta
 from app.services.readiness_res import RES_NAME as RES_NAME_READINESS
 from app.services.model_router import router
 from app.services import ccm_tables
+from app.services import run_instruction
 
 VALID_KINDS = {"missing", "conflict", "unclear", "confirmation_needed", "unbindable_instruction"}
 VALID_SEVERITIES = {"blocking", "attention"}
@@ -250,7 +251,7 @@ def _validate(parsed: dict) -> dict:
     return parsed
 
 
-def _resolve_ccm(client_id: str, case_id: str, team: str, firm: str) -> tuple[dict | None, str, int]:
+def _resolve_ccm(client_id: str, case_id: str, team: str, firm: str) -> tuple[dict | None, str, int, str | None]:
     """The picture to review: the approved CCM if one exists, else the draft the
     extraction pass produced.
 
@@ -263,11 +264,16 @@ def _resolve_ccm(client_id: str, case_id: str, team: str, firm: str) -> tuple[di
     """
     ccm = CCMRepo(team, firm).get_current(client_id, case_id)
     if ccm is not None:
-        return ccm, "ccm", CCMRepo(team, firm).get_version(client_id, case_id)
-    rec = ExtractionRepo(team, firm).get_result(client_id, case_id)
+        return ccm, "ccm", CCMRepo(team, firm).get_version(client_id, case_id), None
+    # THE NEWEST EXTRACTION THAT PRODUCED A PICTURE, not simply the newest one. A
+    # failed or stopped re-extraction replaces extraction.json, so reading that file
+    # alone made the review say "no draft picture" while a good one sat one step
+    # back in the run history. Verify already looks back the same way.
+    from app.services import run_history
+    rec = run_history.latest_good_extraction(team, client_id, case_id, firm)
     if rec and rec.get("draft_ccm"):
-        return rec["draft_ccm"], "draft", 0
-    return None, "none", 0
+        return rec["draft_ccm"], "draft", 0, run_history.run_id_of(rec, "extraction")
+    return None, "none", 0, None
 
 
 def _est_tokens(text: str) -> int:
@@ -341,7 +347,7 @@ _IN_FLIGHT: set[tuple[str, str]] = set()
 
 def stream_review(client_id: str, case_id: str, model_id: str,
                   reasoning_effort: str | None = None,
-                  *, team: str, firm: str = DEFAULT_FIRM):
+                  *, team: str, firm: str = DEFAULT_FIRM, instruction: str | None = None):
     """Run the review as a stream, yielding seam events.
 
     Streaming is not cosmetic here. `complete()` has no retry for a transient
@@ -377,20 +383,24 @@ def stream_review(client_id: str, case_id: str, model_id: str,
         return
     _IN_FLIGHT.add(key)
     try:
-        yield from _stream_review_inner(client_id, case_id, model_id, reasoning_effort, team, firm)
+        yield from _stream_review_inner(client_id, case_id, model_id, reasoning_effort, team, firm,
+                                        instruction)
     finally:
         _IN_FLIGHT.discard(key)
 
 
 def _stream_review_inner(client_id: str, case_id: str, model_id: str,
-                         reasoning_effort: str | None, team: str, firm: str):
-    ccm, source, version = _resolve_ccm(client_id, case_id, team, firm)
+                         reasoning_effort: str | None, team: str, firm: str,
+                         instruction: str | None = None):
+    ccm, source, version, draft_run_id = _resolve_ccm(client_id, case_id, team, firm)
     if ccm is None:
         yield {"type": "error", "reason": "no_draft",
                "error": "This case has no draft picture yet — run extraction first."}
         return
 
-    ccm_text = _render_ccm(ccm)
+    # The picture, then (if the adviser wrote one) their note — sized together, so
+    # a note can never be what tips a review over the model's limit unseen.
+    ccm_text = _render_ccm(ccm) + (run_instruction.for_review(instruction) or "")
     ship = _fit_check(ccm_text, model_id)
     if "error" in ship:
         yield {"type": "error", "reason": "too_large", "error": ship["error"], "sizing": ship,
@@ -404,6 +414,8 @@ def _stream_review_inner(client_id: str, case_id: str, model_id: str,
 
     messages = [
         {"role": "system", "content": readiness_system_prompt()},
+        # The adviser's own note for this run, if they wrote one, goes AFTER the
+        # picture so the picture stays the front of the message. See run_instruction.
         {"role": "user", "content": ccm_text},
     ]
 
@@ -492,10 +504,15 @@ def _stream_review_inner(client_id: str, case_id: str, model_id: str,
     review["review_id"] = f"rev_{uuid.uuid4().hex[:10]}"
     review["case_id"] = case_id
     review["ccm_source"] = source
+    # Which extraction's picture a draft review was made on (None for an approved
+    # CCM). Lets the run be traced to a run in the extraction history.
+    review["draft_run_id"] = draft_run_id
     review["ccm_version"] = version if source == "ccm" else ccm.get("_version", 0)
     review["generated_at"] = _now()
     review["model"] = model_id
     review["reasoning_effort"] = reasoning_effort
+    # Kept on the run it was sent with, so the history can show it beside that run.
+    review["instruction"] = instruction
     # The provider's own count, not our estimate. len//4 undercounts badly on
     # the requirement index (dense JSON tokenises nearer 2.5 chars/token), which
     # is why the estimate read ~64k while real runs reported far more.

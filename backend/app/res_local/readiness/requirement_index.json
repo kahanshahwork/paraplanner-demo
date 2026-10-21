@@ -5757,7 +5757,6 @@
     "order": 1,
     "heading": "Executive Summary",
     "sub_headings": [
-     "About You",
      "Your Goals and Objectives",
      "Our Recommendations"
     ],
@@ -5787,7 +5786,7 @@
    },
    {
     "order": 3,
-    "heading": "Your Risk Profile",
+    "heading": "About You",
     "sub_headings": [],
     "required": true,
     "condition": null,
@@ -5795,6 +5794,14 @@
    },
    {
     "order": 4,
+    "heading": "Your Risk Profile",
+    "sub_headings": [],
+    "required": true,
+    "condition": null,
+    "obligations": []
+   },
+   {
+    "order": 5,
     "heading": "Strategy Recommendations",
     "sub_headings": [],
     "required": true,
@@ -5808,7 +5815,7 @@
     ]
    },
    {
-    "order": 5,
+    "order": 6,
     "heading": "Investment Product Recommendation",
     "sub_headings": [
      "Recommended Portfolio",
@@ -5822,7 +5829,7 @@
     ]
    },
    {
-    "order": 6,
+    "order": 7,
     "heading": "Insurance Needs Analysis",
     "sub_headings": [],
     "required": "conditional",
@@ -5833,7 +5840,7 @@
     ]
    },
    {
-    "order": 7,
+    "order": 8,
     "heading": "Recommended Risk Products",
     "sub_headings": [],
     "required": "conditional",
@@ -5844,7 +5851,7 @@
     ]
    },
    {
-    "order": 8,
+    "order": 9,
     "heading": "Recommended Ownership and Funding Structures",
     "sub_headings": [],
     "required": "conditional",
@@ -5855,7 +5862,7 @@
     ]
    },
    {
-    "order": 9,
+    "order": 10,
     "heading": "Reasons for our Insurance Recommendation",
     "sub_headings": [],
     "required": "conditional",
@@ -5866,7 +5873,7 @@
     ]
    },
    {
-    "order": 10,
+    "order": 11,
     "heading": "Alternatives Considered",
     "sub_headings": [
      "Alternative Strategies",
@@ -5879,7 +5886,7 @@
     ]
    },
    {
-    "order": 11,
+    "order": 12,
     "heading": "Consequences of Advice",
     "sub_headings": [],
     "required": true,
@@ -5890,7 +5897,7 @@
     ]
    },
    {
-    "order": 12,
+    "order": 13,
     "heading": "Replacement of Product — Like-for-Like",
     "sub_headings": [],
     "required": "conditional",
@@ -5901,7 +5908,7 @@
     ]
    },
    {
-    "order": 13,
+    "order": 14,
     "heading": "Replacement of Product — Feature Comparison",
     "sub_headings": [],
     "required": "conditional",
@@ -5912,7 +5919,7 @@
     ]
    },
    {
-    "order": 14,
+    "order": 15,
     "heading": "Corporations Act Switching Disclosure (s947D)",
     "sub_headings": [],
     "required": "conditional",
@@ -5923,7 +5930,7 @@
     ]
    },
    {
-    "order": 15,
+    "order": 16,
     "heading": "Meeting Your Goals",
     "sub_headings": [],
     "required": true,
@@ -5935,7 +5942,7 @@
     ]
    },
    {
-    "order": 16,
+    "order": 17,
     "heading": "What Our Advice Costs",
     "sub_headings": [
      "Initial advice",
