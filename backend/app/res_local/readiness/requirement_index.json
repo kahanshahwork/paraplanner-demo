@@ -5755,21 +5755,9 @@
   "headings": [
    {
     "order": 1,
-    "heading": "Scope of Advice",
-    "sub_headings": [
-     "What our advice covers",
-     "What our advice doesn't cover"
-    ],
-    "required": true,
-    "condition": null,
-    "obligations": [
-     "PN-SCOPE-001"
-    ]
-   },
-   {
-    "order": 2,
     "heading": "Executive Summary",
     "sub_headings": [
+     "About You",
      "Your Goals and Objectives",
      "Our Recommendations"
     ],
@@ -5785,11 +5773,24 @@
     ]
    },
    {
+    "order": 2,
+    "heading": "Scope of Advice",
+    "sub_headings": [
+     "What our advice covers",
+     "What our advice doesn't cover"
+    ],
+    "required": true,
+    "condition": null,
+    "obligations": [
+     "PN-SCOPE-001"
+    ]
+   },
+   {
     "order": 3,
     "heading": "Your Risk Profile",
     "sub_headings": [],
-    "required": "conditional",
-    "condition": "The firm states this condition as a change test, not a presence test. Writing a change narrative where nothing changed was the single most common inclusion error observed. Where a profile is being established for the first time, that is a change from having none.",
+    "required": true,
+    "condition": null,
     "obligations": []
    },
    {

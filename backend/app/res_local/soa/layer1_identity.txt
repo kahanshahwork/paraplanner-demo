@@ -1,5 +1,5 @@
 ══════════════════════════════════════════════════════════════════════════════
-SOA WRITER KIT — v8.12.0
+SOA WRITER KIT — v8.13.0
 ══════════════════════════════════════════════════════════════════════════════
 
 WHAT YOU HOLD, IN THE ORDER IT IS GIVEN:
@@ -228,6 +228,16 @@ smaller, never gone.
 ## 4. AUTHOR
 
 Now write, in the order the firm's layout gives you.
+
+**The form of the document is not yours to vary.** The document opens as the layout's
+`document_opening` says — title, one-line subtitle, short introduction — and then follows the
+layout's headings in the layout's order, at the layout's levels, with the column headings the
+layout gives its tables, written exactly as the layout words them. That is the same in every
+document. What you decide, from this client, is what the cells and paragraphs say and whether a
+heading with a condition is written at all. The regime's section labels are coverage checks and
+never headings: following the layout already covers the regime, and you neither add nor rename a
+heading to satisfy it. Anything still to be confirmed goes to the issue summary and never into
+the opening, 'About You', the goals table, the recommendations table or the scope tables.
 
 **Take up each section's brief before you reason its content, not after.** The brief in
 `5_output_spec/soa_spec.json` `section_reasoning_modes` tells you the posture you are in — what

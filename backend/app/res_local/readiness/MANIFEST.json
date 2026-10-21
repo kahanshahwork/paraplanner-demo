@@ -1,8 +1,8 @@
 {
  "shipment": "readiness",
  "knowledge_base": "advice-gate-kit",
- "kb_version": "8.12.0",
- "built_at": "2026-10-15T09:00:00+00:00",
+ "kb_version": "8.13.0",
+ "built_at": "2026-10-21T09:00:00+00:00",
  "built_by": "per HOW_TO_BUILD.md",
  "load_order": [
   "1_identity_and_craft.md",
@@ -33,7 +33,7 @@
    "sources": [
     "__GENERATED__"
    ],
-   "chars": 235859
+   "chars": 235607
   },
   {
    "file": "3_output_spec.md",
@@ -46,7 +46,7 @@
  "transforms_applied": [
   "generated requirement_index.json from soa-writer-kit"
  ],
- "total_chars": 303391,
- "approx_tokens": 75847,
+ "total_chars": 303139,
+ "approx_tokens": 75784,
  "_note": "Built from the knowledge base. Never hand-edit a file here — an edit is lost on the next build. Change the knowledge base and rebuild."
 }

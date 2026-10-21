@@ -91,7 +91,7 @@ These apply to every reasoned passage, in any section. (Existing kit disciplines
 - A source carries the client's motivation in up to three registers, and they are not the same thing. The **reason for advice** is why they came — the trigger, the worry, the life event, in their own framing. The **goal** is what they want to achieve. The **scope** is what this engagement will and will not address. Hold them apart: collapse them and you lose the ability to show that every recommendation serves a real objective and that nothing outside the engagement crept in.
 - **Do not assume the reason maps one-to-one onto the goals.** The relationship varies case to case — roughly co-extensive, a narrow subset where the client came in about one thing and the review surfaced more, or purely motivational with no concrete objective named at all. Read the relationship this case actually has; never apply a remembered one.
 - **Everything in the reason is visibly honoured somewhere in the advice, or explicitly carried to scope.** A reason that vanishes between the input and the document is a red flag — it means the thing that brought the client in was not answered. Where the reason is motivational only, it becomes the framing and voice of the advice — why this matters to these people — while the goals supply the testable targets.
-- On the page the two are presented together, under one heading. That merge is the craft act: the reason is re-presented as the basis of the engagement in the client's own words (fidelity, not rewrite), and each goal is expressed as something checkable. Where a goal's own label carries a boundary, that limit is marked at the goal and carried identically through scope-in and the goal-to-advice mapping, so all three agree. Stated once as fact, never re-litigated.
+- On the page the three registers sit in different places, and the goals table holds only the goal. The goal is stated in the goals table as the goal alone — no strategy, advice, product, reason or how — in the client's own words (fidelity, not rewrite); it is carried into the advice as something checkable. The reason for advice is honoured in the framing of the advice and in the scope, where each in-scope area names what brought it in; it is never written into the goals table. Where a goal's own label carries a boundary, that limit is marked at the goal and carried identically through scope-in and the goal-to-advice mapping, so all three agree. Stated once as fact, never re-litigated.
 
 ## Every goal acknowledged
 - Iterate the stated goal list. Every goal is acknowledged, and reasoned across four dimensions: funding, sequencing, trade-off, consequence.
@@ -412,6 +412,14 @@ required_treatment:
     rule: >
       the goal is stated back in the client's own terms. MANDATORY. Never dropped — not for
       being non-financial, not for lacking a strategy, not for being "lifestyle".
+    stated_as_a_goal_only: >
+      the goal is stated as the goal and nothing more — never the strategy, the advice, the
+      product, the reason it is recommended or how it will be met. The goal is the client's
+      statement; the strategy and the advice are the firm's, and the two are held apart in the
+      document. A horizon appears beside a goal only where the client picture explicitly states
+      one, exactly as stated; it is never worked out, and a goal is never labelled short,
+      medium or long term on the writer's own account. Anything about a goal that needs
+      confirming goes to the issue summary and never into the goal.
     output_is_restatement_only: >
       the goals section OUTPUT contains no advice and no four-dimension reasoning. A client
       states goals, not advice, so the section that mirrors them back stays advice-free.

@@ -839,7 +839,8 @@ dependencies:
     ],
     "primary_source": "ASIC Regulatory Guide 90 (Dec 2017); Corporations Act 2001 (Cth) Pt 7.7 Div 3, Pt 7.7A Div 2",
     "what_this_file_does_NOT_own": "How any section is written. That is 5_output_spec/soa_spec.json section_reasoning_modes (the writing briefs) and 4_craft/. A regime says WHAT must be covered; it never says how it reads.",
-    "coverage_note": "Every requirement now names where it is satisfied. Three values other than a SEC id are legitimate and each means something different: 'global' = a duty on how the advice is reasoned, with craft and check faces but no heading; 'not_a_document_requirement' = an obligation on the firm's file, which the document neither satisfies nor breaches. A requirement with NO value is a genuine gap and the lint reports it as such."
+    "coverage_note": "Every requirement now names where it is satisfied. Three values other than a SEC id are legitimate and each means something different: 'global' = a duty on how the advice is reasoned, with craft and check faces but no heading; 'not_a_document_requirement' = an obligation on the firm's file, which the document neither satisfies nor breaches. A requirement with NO value is a genuine gap and the lint reports it as such.",
+    "section_labels_are_not_headings": "The section names in this file (for example 'What you want', 'My advice', 'Reasons for my recommendations') and their SEC ids are coverage labels: they say what a document under this regime must contain. They are never headings. The headings, their order and their levels come from the active layout only (5_output_spec/layouts), and a document written to the layout carries what this file requires. The writer does not take a heading from this file, add one to satisfy it, or reorder the layout to follow its numbering."
   },
   "currency": [
     {

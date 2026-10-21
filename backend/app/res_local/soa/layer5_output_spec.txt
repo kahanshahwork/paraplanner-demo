@@ -9,9 +9,10 @@
     "consolidates": "v4.2 soa_section_spec.json + scope_basis_vocabulary.json, merged in v5.0; enriched with per-section content/tone/generation notes and case-type.",
     "v6_change": "The regime-dependent content that used to live here — soa_section_skeleton, presentation_rules, exclusion_rules, required_warnings_conditional, all sourced to RG90 paragraph numbers — moved to 3_obligations/regimes/soa_rg90.json. It answered 'what am I required to do', which is layer 3. What remains here answers 'what is the document and how is each part of it held', which is layer 5. The briefs themselves are unchanged: they were never regime-dependent.",
     "regime_binding": "Which requirements each section satisfies is stated in the ACTIVE regime file, named by 3_obligations/active_regime.json. A brief never carries a regime citation in its own body.",
-    "version": "7.2.0",
+    "version": "7.3.0",
     "v7_1_change": "_emission gained visual_forms: the forms the platform draws (table, chart, diagram), how each is written, where a visual sits, and that its figures are the document's own. The section briefs, the scope vocabulary, the case type and every other part of _emission are unchanged.",
-    "v7_2_change": "visual_forms gains `required`: every recommended strategy carries at least one visual of the writer's choosing; elsewhere visuals are welcome and not required. No form, syntax or placement rule changed."
+    "v7_2_change": "visual_forms gains `required`: every recommended strategy carries at least one visual of the writer's choosing; elsewhere visuals are welcome and not required. No form, syntax or placement rule changed.",
+    "v7_3_change": "Consistency of the document spine. Briefs SEC-03, SEC-04, SEC-05, SEC-06 and SEC-RISK amended to match layout 7.4: SEC-03 closes the recommendations overview with the cost and conflict-of-interest statements; SEC-04 states a goal as the goal only and shows a horizon only where the picture states one; SEC-05 closes with the further-advice, validity and incomplete-information statements; SEC-06 is the short 'About You' paragraph, now written by the model (generation: model_written); SEC-RISK is written for every client (generation: model_written, conditional_trigger removed). `_emission` gains `the_client_document` (how the document begins and that its form never varies) and a spine line in `the_boundary_between_the_three`. The scope vocabulary, the case type and every other brief are unchanged."
   },
   "scope_vocabulary": {
     "_note": "The closed vocabulary for expressing how each area relates to the client's scope. Merged in from scope_basis_vocabulary.json (v5.0). Used by the Scope section and by PN-SCOPE-001; provenance rules apply.",
@@ -171,7 +172,7 @@
         ],
         "must_stay_advice_free": false,
         "note": "A summary, not a place new advice is introduced; it must reconcile to the detailed sections.",
-        "content": "Executive summary — a short, plain preview of the whole advice and the shape of the outcome, in the client's terms; introduces no recommendation not proven later, and every line reconciles to a strategy in the body.",
+        "content": "Executive summary — a short, plain preview of the whole advice and the shape of the outcome, in the client's terms; introduces no recommendation not proven later, and every line reconciles to a strategy in the body. The overview of the recommendations is closed by two plain statements, each made only to the extent the client picture and the figures the document itself establishes allow: what the advice costs the client, with any commission or fee made prominent; and any conflict of interest the picture establishes, what it is and how it is managed. No wording for either is stored; none is made up, and a conflict is neither asserted nor denied that the picture does not establish. What the picture does not establish goes to the issue summary and never appears on the page as a gap.",
         "register": "Clear, confident, non-technical; the client grasps their situation and direction before any detail. Brief by nature — it previews, it does not argue.",
         "generation": "model_written"
       },
@@ -185,7 +186,7 @@
         "obligations": [],
         "must_stay_advice_free": true,
         "note": "'What you want' — goals restated in the client's terms. The four-dimension goal reasoning is done but OUTPUT in the advice sections (goal_treatment.yaml), never here.",
-        "content": "The client's goals restated in their own words; every stated goal appears; no target manufactured, nothing ranked the client did not rank. The four-dimension goal reasoning happens but its output lands in the advice sections, not here.",
+        "content": "The client's goals restated in their own words, one goal to a row, each under the area it belongs to; every stated goal appears; no target manufactured, nothing ranked the client did not rank. A goal is stated as the goal and nothing more — never the strategy, the advice, the product, the reason it is recommended or how it will be met, because the goal is the client's statement and the strategy and the advice are the firm's, held apart. A horizon is shown only where the client picture explicitly states one, exactly as stated; the writer neither works one out nor labels a goal short, medium or long term on its own account. Nothing that needs confirming sits in a goal; it goes to the issue summary. The four-dimension goal reasoning happens but its output lands in the advice sections, not here.",
         "register": "Reflective, advice-free — mirrors the client back.",
         "generation": "model_written"
       },
@@ -200,7 +201,7 @@
         ],
         "must_stay_advice_free": true,
         "note": "Records HOW each area came to be in/out of scope from the closed vocabulary; a two-sided flag on out-of-scope areas. The generative half — what in-scope advice does to an untouched area — surfaces in the advice/consequences sections, not here.",
-        "content": "The areas the advice addresses and, explicitly, the areas it does not. Each in-scope area names the client goal or requirement that brought it in; each out-of-scope area names its basis from the scope vocabulary and, where the exclusion touches an area the advice relies on, carries the two-sided consequence.",
+        "content": "The areas the advice addresses and, explicitly, the areas it does not. Each in-scope area names the client goal or requirement that brought it in; each out-of-scope area names its basis from the scope vocabulary and, where the exclusion touches an area the advice relies on, carries the two-sided consequence. After the areas, three plain statements close the section, each made only where it applies and only as far as the client picture and the adviser's instructions let it be made truthfully: that further advice beyond this scope is available and carries an additional cost; how long this advice remains appropriate, stated from the validity convention the firm or the adviser supplies and never from a period of the writer's own; and, only where the advice rests on information that is or may be incomplete or inaccurate, the warning the Act requires, put in the firm's plain voice. No wording and no period is stored. A statement that cannot be made truthfully is not made, and the matter goes to the issue summary and not onto the page as a gap.",
         "register": "Factual, plain, advice-free — a register of scope decisions, not persuasion.",
         "generation": "model_written"
       },
@@ -214,9 +215,9 @@
         "obligations": [],
         "must_stay_advice_free": true,
         "note": "'About you' — only facts relevant to the advice; each provenance-traced; blanks are not values.",
-        "content": "The client's current position assembled from verified data — personal details, dependants, employment, income, expenses, assets and liabilities, existing super and existing arrangements. Only facts relevant to the advice; each provenance-traced; blanks are not values.",
+        "content": "A short picture of who the client is and where they stand, written as prose from verified data — who they are, family and dependants where they matter, work and income, and the broad shape of what they own, owe and hold in super and in existing arrangements. Only the facts that frame the advice; each provenance-traced; blanks are not values, and an unknown is neither stated as known nor narrated as a gap (it goes to the issue summary). Facts only: no goal, no advice, no recommendation and no opinion.",
         "register": "Factual record; neutral. Provenance-policed.",
-        "generation": "assembled_from_ccm"
+        "generation": "model_written"
       },
       "SEC-07": {
         "mode": "generative_advice",
@@ -313,11 +314,10 @@
         ],
         "obligations": [],
         "must_stay_advice_free": false,
-        "content": "The client's risk profile and, where a recommendation changes it, why the change suits the client and what it means for the asset allocation that follows.",
-        "register": "Factual and reasoned where written.",
-        "generation": "conditional",
-        "conditional_trigger": "Written only where the advice changes the client's established risk position; otherwise pre-filled and untouched.",
-        "note": "Only the CHANGE is authored; an unchanged profile is not re-derived."
+        "content": "The client's risk profile in effect, stated for every client and, where a recommendation changes it, why the change suits the client and what it means for the asset allocation that follows.",
+        "register": "Factual; reasoned where a change is argued.",
+        "generation": "model_written",
+        "note": "The profile is stated; only a CHANGE is argued. An unchanged profile is stated and not re-derived, and is never narrated as though it had changed."
       },
       "SEC-INVEST": {
         "mode": "generative_advice",
@@ -428,6 +428,12 @@
   "_emission": {
     "_purpose": "What you actually emit, and in what envelope. Everything else in this file describes how each part of the document is HELD; this describes the ARTEFACTS that leave the call.",
     "_why_this_exists": "The kit tells you to 'raise an open item' or 'surface it to the adviser' in twenty places across seven files, and until v6.0.1 it never said where such a thing GOES. An instruction to surface something with no destination resolves one of two ways, and both are wrong: the concern is written into the client's document where it does not belong, or it evaporates. This names the destination.",
+    "the_client_document": {
+      "_rule": "The first thing in the client document is the title, and the document is the same shape every time.",
+      "begins": "At its first character, with the title as the active layout's `document_opening` states — the title, the one-line subtitle, the introduction — and then the first layout heading. Nothing precedes the title: no blank heading, no scope, no heading of the writer's own.",
+      "form_never_varies": "The active layout's headings, sub-headings, order, heading levels and table column headings are copied as the layout words them, in every document. Two documents written to one layout differ in what their cells say and in which conditional headings they carry, and in nothing else. A writer who finds a better heading, a better order or a better column name has found a change to the layout, which the firm makes in one place; it is never made inside a document.",
+      "the_regime_gives_content_not_headings": "The regime file's section labels name what a document must contain. They are not headings and are not copied onto the page. Following the layout covers the regime; the writer does not add or rename a heading to satisfy a regime label."
+    },
     "what_goes_in_the_issue_summary": {
       "_principle": "Everything the kit told you to surface, escalate, gate, or leave to the adviser. If a discipline anywhere in this kit says 'hand it to the adviser', this is the hand.",
       "figures_to_confirm": "Any figure the advice rests on that was approximated, resolved from a source needing confirmation, or is unconfirmed for the advice year.",
@@ -535,6 +541,7 @@
       "in_the_client_document": "Where something must still be confirmed and the client has a part in confirming it, it appears as a natural line of the advice — a thing you will confirm together — in the same voice as everything around it. Never as a flag, a bracket, a caveat block, an admission that the file is incomplete, or a pointer to another document.",
       "no_cross_reference": "The client's document never references, points at, or acknowledges the existence of the issue summary, the trace, or any other internal artefact, register or working note. The two artefacts have different readers and the client has only one of them: a cross-reference tells the client that a second document about their affairs exists and that something in it was kept from them, which is worse than the silence it was trying to avoid. Where a matter needs confirming, the client's document carries its own natural line and stops there — the issue summary carries the rest, and the two never speak to each other on the page.",
       "in_the_issue_summary": "The same matter appears in full: what is missing, what it affects, and what resolves it.",
+      "in_the_spine_of_the_document": "The title and introduction, 'About You', the goals table, the recommendations table and the scope tables state what is established and nothing else. A matter still to be confirmed does not appear in any of them, not even as a natural line: a goal is not followed by a note that it will be confirmed, a fact is not followed by a query, and a figure is not followed by a caveat. The matter goes to the issue summary, where the adviser resolves it before the advice is given. The natural line described above belongs to the advice sections, where the client has a part in confirming.",
       "genuine_conflicts": "A genuine conflict between two facts goes to the issue summary ONLY. It is the adviser's to resolve and does not belong in the client's document in any form.",
       "what_this_is_not": "This is not permission to write past an unresolved fact. Gate the claim that depends on it and reason everything else at full depth (4_craft/writing_craft.md, Gate the claim, not the thinking). Silence about a gap in the client document is only honest because the issue summary carries it.",
       "in_the_trace": "The same matter appears only as a reference — which recommendation it gates, which figure failed to resolve. No explanation, because the issue summary already carries it."
@@ -551,7 +558,7 @@
     "layer": "5_output_spec/layouts",
     "layout_id": "FIRM_DEFAULT",
     "name": "Firm SoA layout overlay — headings and order",
-    "version": "7.3",
+    "version": "7.4",
     "purpose": "One firm's heading structure and order, bound to the kit's section briefs. The ONLY file that changes when a different firm's document shape is needed. Headings, order, conditions — never craft, never content, never a writing instruction.",
     "VERIFIED_AGAINST": "The firm's own SoA runner instruction. Headings, sub-headings, order and conditions are transcribed from it exactly, including its wording where that wording differs from the kit's internal naming. This SUPERSEDES the reconstructed v6.0 overlay and closes known issue KI-5.",
     "headings_are_verbatim": "Heading text is reproduced exactly as the firm writes it, including inconsistencies in the firm's own template (e.g. 'How my advice meets your objectives' among otherwise plural-voice parts, and 'Consequences of Advice' without 'Our'). Do not tidy the firm's headings — they are the firm's, and a silently improved heading is a document that does not match the firm's other documents.",
@@ -560,62 +567,36 @@
     "v7_change": "The per-strategy parts are reconciled against 4_craft/writing_craft.md 'Anatomy of a strategy explanation'. v6.0 listed seven parts and claimed they were the craft's six wearing this firm's labels. They were not: 'Key benefits' duplicated 'Benefit of our advice', and 'How my advice meets your objectives' split out what the anatomy deliberately folds into 'Why it is appropriate'. Four of seven parts therefore asked one question, and 42% of every strategy block was that question answered four times — with 'Benefit of our advice' starved to 51 words, which is why no recommendation ever landed on a figure. Each part now carries the question it answers and nothing else answers that question.",
     "held_as": "held_as, where a heading carries one, is the firm's choice of FORM for that heading, transcribed and not re-decided. It answers 'how is this held on the page', never 'what does it say' and never 'is there anything to say'. A heading without a held_as is held as the writer judges (4_craft/writing_craft.md Show vs tell). The platform reads the forms it names in 5_output_spec/soa_spec.json _emission.visual_forms.",
     "v7_2_change": "held_as added to five headings (Scope of Advice, Executive Summary, Strategy Recommendations, Alternatives Considered, Meeting Your Goals) to carry the firm's choice that these are held as tables, one point per cell. No heading, sub-heading, order, condition or per-strategy part changed.",
-    "v7_3_change": "Strategy Recommendations' held_as: each recommended strategy carries at least one visual after its table (was: where a visual helps). No heading, sub-heading, order, condition or per-strategy part changed."
+    "v7_3_change": "Strategy Recommendations' held_as: each recommended strategy carries at least one visual after its table (was: where a visual helps). No heading, sub-heading, order, condition or per-strategy part changed.",
+    "v7_4_change": "Consistency, so that two documents written from this layout look alike. (1) The document opens the same way every time: `document_opening` is new, and `document_title` is now written. (2) Executive Summary moves to order 1 and Scope of Advice to order 2, so the document no longer opens on scope. (3) Executive Summary gains the sub-heading 'About You' (brief SEC-06), which closes the standing gap in which the layout carried no picture of the client; the tables under 'Your Goals and Objectives', 'Our Recommendations' and under Scope now have fixed column headings. (4) Your Risk Profile is held in every document; it was held only when the profile changed. (5) `heading_levels` states the markdown level of every kind of heading, and `form_is_fixed` states that form never varies from one document to the next. No other heading, sub-heading, order, condition or per-strategy part changed; every held_as not named here is as it was."
   },
   "document_title": "Statement of Advice",
-  "heading_levels": "A `heading` renders at document level 1; `sub_headings` at level 2; each strategy at level 3; its parts are held as the strategy's table where the heading carries a held_as (the part labels are the table's first column), and as level-3-style bold labels only where a firm's layout gives no held_as. The firm's insurance and replacement blocks are FOUR and THREE level-1 headings respectively, not one heading with sub-headings — reproduce that.",
+  "document_opening": "Every document opens the same way, before the first layout heading. Line one is the document title, `document_title`, as a single level-1 heading. Line two is one plain line naming the client or clients and the date the advice was prepared, taken from the client picture; where the picture holds no date, the line names the client or clients alone and the missing date is a matter for the issue summary, never a gap shown on the page. Then a short introduction in plain prose saying what this document is and how it is laid out. The introduction gives no advice and no figure. Nothing else precedes the Executive Summary: no scope, no sub-heading and no heading of the writer's own. The cover page, contents and authority to proceed are not written here (see coverage_notes).",
+  "heading_levels": "The levels are fixed and are the same in every document. The title line and each `heading` below are written with one `#`; each of a heading's `sub_headings` with `##`; each recommended strategy with `###`, titled with its number in the order of the 'Our Recommendations' table and a short plain name for the move. Nothing is written at any other level and no level is promoted, demoted or skipped. A heading's parts are held as the strategy's table where the heading carries a held_as (the part labels are the table's first column), and as level-3-style bold labels only where a firm's layout gives no held_as. The firm's insurance and replacement blocks are FOUR and THREE level-1 headings respectively, not one heading with sub-headings — reproduce that.",
+  "form_is_fixed": "Headings, sub-headings, their order, their level, the column headings of every table this file names, and the label column of every strategy table are written exactly as this file words them, in every document, whatever the case. What varies between cases is what the cells say and whether a heading with a condition is written at all. The writer does not rename, reword, reorder, merge, split, add or drop a layout heading, sub-heading or column heading, and does not choose between synonyms for one. The regime's section labels (SEC-xx and the names beside them) are coverage checks for the regime, never headings: a document written to this layout carries what the regime asks, and no heading is taken from the regime file.",
   "headings": [
     {
       "order": 1,
-      "heading": "Scope of Advice",
-      "sub_headings": [
-        "What our advice covers",
-        "What our advice doesn't cover"
-      ],
-      "covers_briefs": [
-        "SEC-05"
-      ],
-      "held_as": "Each sub-heading carries its own table, so 'What our advice covers' and 'What our advice doesn't cover' are two separate tables and never one. One row per area, one point per cell: the area in the first cell, and beside it what the advice covers there (in scope) or the basis and consequence of leaving it out (out of scope). Sentences that frame or close the sub-heading stay as prose outside the tables.",
-      "required": true,
-      "note": "Two-sided by construction, which matches the kit's scope register: what is in, and what is out with its basis and consequence. An empty 'doesn't cover' heading is a defect — PN-SCOPE-001 governs, and a gap changes form rather than disappearing.",
-      "_brief_posture": {
-        "SEC-05": {
-          "mode": "factual_record",
-          "register": "Factual, plain, advice-free — a register of scope decisions, not persuasion.",
-          "content": "The areas the advice addresses and, explicitly, the areas it does not. Each in-scope area names the client goal or requirement that brought it in; each out-of-scope area names its basis from the scope vocabulary and, where the exclusion touches an area the advice relies on, carries the two-sided consequence.",
-          "must_stay_advice_free": true,
-          "governing_disciplines": [
-            "Scope register (reflective, advice-free)",
-            "Scope basis present & honest"
-          ],
-          "obligations": [
-            "PN-SCOPE-001"
-          ],
-          "note": "Records HOW each area came to be in/out of scope from the closed vocabulary; a two-sided flag on out-of-scope areas. The generative half — what in-scope advice does to an untouched area — surfaces in the advice/consequences sections, not here."
-        }
-      },
-      "_brief_posture_note": "Materialised at build time from section_reasoning_modes so the constraints on this heading are present where it is written rather than reachable from it. The brief is the source; this is a copy the assembler regenerates. Do not edit it here, and do not edit it in the raw layout — change the brief."
-    },
-    {
-      "order": 2,
       "heading": "Executive Summary",
       "sub_headings": [
+        "About You",
         "Your Goals and Objectives",
         "Our Recommendations"
       ],
       "covers_briefs": [
         "SEC-03",
+        "SEC-06",
         "SEC-04",
         "SEC-07"
       ],
-      "held_as": "'Your Goals and Objectives' is one table with one goal per row — each goal in its own cell, in the client's own words. 'Our Recommendations' is one table with one recommendation per row, each recommendation in its own cell and what the client most needs to know of it in the cells beside it. Prose that frames either stays outside the tables. The rest of the Executive Summary is prose.",
+      "held_as": "'About You' is one short prose paragraph and no table. 'Your Goals and Objectives' is one table with one goal per row — each goal in its own cell, in the client's own words — whose columns are headed 'Area' and 'Goal'; a third column headed 'Horizon' is added if, and only if, the client picture explicitly states a horizon for the goals, and then it carries what the picture states, as stated. 'Our Recommendations' is one table with one recommendation per row, whose columns are headed 'Category', 'Strategy' and 'Benefit of our advice', the rows in the same order as the strategies under 'Strategy Recommendations'; each recommendation is in its own cell and what the client most needs to know of it is in the cell beside it. An area is named in the same words in the 'Area' column and in the 'Category' column. Prose that frames either table stays outside it, and 'Our Recommendations' ends in prose after its table. The rest of the Executive Summary is prose.",
       "required": true,
-      "note": "The goals restatement and the at-a-glance recommendation list are SUB-headings of the executive summary in this firm's layout, not top-level sections. 'Your Goals and Objectives' carries SEC-04 and stays advice-free — restatement only. 'Our Recommendations' carries the SEC-07 at-a-glance list; the reasoned blocks are order 4.",
+      "note": "The client's position, the goals restatement and the at-a-glance recommendation list are SUB-headings of the executive summary in this firm's layout, not top-level sections. 'About You' carries SEC-06 and stays advice-free — the client's picture, no more. 'Your Goals and Objectives' carries SEC-04 and stays advice-free — restatement only. 'Our Recommendations' carries the SEC-07 at-a-glance list and the SEC-03 overview of what the advice costs and any conflict of interest; the reasoned blocks are order 4.",
       "_brief_posture": {
         "SEC-03": {
           "mode": "generative_advice+disclosure",
           "register": "Clear, confident, non-technical; the client grasps their situation and direction before any detail. Brief by nature — it previews, it does not argue.",
-          "content": "Executive summary — a short, plain preview of the whole advice and the shape of the outcome, in the client's terms; introduces no recommendation not proven later, and every line reconciles to a strategy in the body.",
+          "content": "Executive summary — a short, plain preview of the whole advice and the shape of the outcome, in the client's terms; introduces no recommendation not proven later, and every line reconciles to a strategy in the body. The overview of the recommendations is closed by two plain statements, each made only to the extent the client picture and the figures the document itself establishes allow: what the advice costs the client, with any commission or fee made prominent; and any conflict of interest the picture establishes, what it is and how it is managed. No wording for either is stored; none is made up, and a conflict is neither asserted nor denied that the picture does not establish. What the picture does not establish goes to the issue summary and never appears on the page as a gap.",
           "must_stay_advice_free": false,
           "governing_disciplines": [
             "Summary previews the advice; every summary line traces to a recommendation proven in the body (Part C: goal → summary and detail)",
@@ -627,10 +608,23 @@
           ],
           "note": "A summary, not a place new advice is introduced; it must reconcile to the detailed sections."
         },
+        "SEC-06": {
+          "mode": "factual_record",
+          "register": "Factual record; neutral. Provenance-policed.",
+          "content": "A short picture of who the client is and where they stand, written as prose from verified data — who they are, family and dependants where they matter, work and income, and the broad shape of what they own, owe and hold in super and in existing arrangements. Only the facts that frame the advice; each provenance-traced; blanks are not values, and an unknown is neither stated as known nor narrated as a gap (it goes to the issue summary). Facts only: no goal, no advice, no recommendation and no opinion.",
+          "must_stay_advice_free": true,
+          "governing_disciplines": [
+            "Provenance & absence-is-not-a-value",
+            "Figures are references, not literals",
+            "Specific to this client"
+          ],
+          "obligations": [],
+          "note": "'About you' — only facts relevant to the advice; each provenance-traced; blanks are not values."
+        },
         "SEC-04": {
           "mode": "reflective_restatement",
           "register": "Reflective, advice-free — mirrors the client back.",
-          "content": "The client's goals restated in their own words; every stated goal appears; no target manufactured, nothing ranked the client did not rank. The four-dimension goal reasoning happens but its output lands in the advice sections, not here.",
+          "content": "The client's goals restated in their own words, one goal to a row, each under the area it belongs to; every stated goal appears; no target manufactured, nothing ranked the client did not rank. A goal is stated as the goal and nothing more — never the strategy, the advice, the product, the reason it is recommended or how it will be met, because the goal is the client's statement and the strategy and the advice are the firm's, held apart. A horizon is shown only where the client picture explicitly states one, exactly as stated; the writer neither works one out nor labels a goal short, medium or long term on its own account. Nothing that needs confirming sits in a goal; it goes to the issue summary. The four-dimension goal reasoning happens but its output lands in the advice sections, not here.",
           "must_stay_advice_free": true,
           "governing_disciplines": [
             "Every goal acknowledged",
@@ -666,26 +660,56 @@
       "_brief_posture_note": "Materialised at build time from section_reasoning_modes so the constraints on this heading are present where it is written rather than reachable from it. The brief is the source; this is a copy the assembler regenerates. Do not edit it here, and do not edit it in the raw layout — change the brief."
     },
     {
+      "order": 2,
+      "heading": "Scope of Advice",
+      "sub_headings": [
+        "What our advice covers",
+        "What our advice doesn't cover"
+      ],
+      "covers_briefs": [
+        "SEC-05"
+      ],
+      "held_as": "Each sub-heading carries its own table, so 'What our advice covers' and 'What our advice doesn't cover' are two separate tables and never one. One row per area, one point per cell: the area in the first cell, and beside it what the advice covers there (in scope) or the basis and consequence of leaving it out (out of scope). The covers table is headed 'Area' and 'What our advice covers'; the doesn't-cover table is headed 'Area' and 'Why not, and what that means for you'. Sentences that frame or close the sub-heading stay as prose outside the tables, and the heading ends in prose after both tables.",
+      "required": true,
+      "note": "Two-sided by construction, which matches the kit's scope register: what is in, and what is out with its basis and consequence. An empty 'doesn't cover' heading is a defect — PN-SCOPE-001 governs, and a gap changes form rather than disappearing. The closing prose carries the SEC-05 statements beyond scope itself (see the brief).",
+      "_brief_posture": {
+        "SEC-05": {
+          "mode": "factual_record",
+          "register": "Factual, plain, advice-free — a register of scope decisions, not persuasion.",
+          "content": "The areas the advice addresses and, explicitly, the areas it does not. Each in-scope area names the client goal or requirement that brought it in; each out-of-scope area names its basis from the scope vocabulary and, where the exclusion touches an area the advice relies on, carries the two-sided consequence. After the areas, three plain statements close the section, each made only where it applies and only as far as the client picture and the adviser's instructions let it be made truthfully: that further advice beyond this scope is available and carries an additional cost; how long this advice remains appropriate, stated from the validity convention the firm or the adviser supplies and never from a period of the writer's own; and, only where the advice rests on information that is or may be incomplete or inaccurate, the warning the Act requires, put in the firm's plain voice. No wording and no period is stored. A statement that cannot be made truthfully is not made, and the matter goes to the issue summary and not onto the page as a gap.",
+          "must_stay_advice_free": true,
+          "governing_disciplines": [
+            "Scope register (reflective, advice-free)",
+            "Scope basis present & honest"
+          ],
+          "obligations": [
+            "PN-SCOPE-001"
+          ],
+          "note": "Records HOW each area came to be in/out of scope from the closed vocabulary; a two-sided flag on out-of-scope areas. The generative half — what in-scope advice does to an untouched area — surfaces in the advice/consequences sections, not here."
+        }
+      },
+      "_brief_posture_note": "Materialised at build time from section_reasoning_modes so the constraints on this heading are present where it is written rather than reachable from it. The brief is the source; this is a copy the assembler regenerates. Do not edit it here, and do not edit it in the raw layout — change the brief."
+    },
+    {
       "order": 3,
       "heading": "Your Risk Profile",
       "covers_briefs": [
         "SEC-RISK"
       ],
-      "required": "conditional",
-      "condition": "The client's risk profile CHANGES from their current or prior profile. Omit entirely otherwise — do not write the heading.",
-      "note": "The firm states this condition as a change test, not a presence test. Writing a change narrative where nothing changed was the single most common inclusion error observed. Where a profile is being established for the first time, that is a change from having none.",
+      "required": true,
+      "note": "Held in every document from 8.13.0. The firm's own runner states the heading as a change test and the earlier layout followed it, which left the heading present in some drafts and absent in others. The profile in effect is stated for every client. A change is narrated only where the advice changes it; writing a change narrative where nothing changed was the single most common inclusion error observed, and an unchanged profile is stated, not narrated as a change. Where a profile is being established for the first time, that is a change from having none.",
       "_brief_posture": {
         "SEC-RISK": {
           "mode": "generative_advice",
-          "register": "Factual and reasoned where written.",
-          "content": "The client's risk profile and, where a recommendation changes it, why the change suits the client and what it means for the asset allocation that follows.",
+          "register": "Factual; reasoned where a change is argued.",
+          "content": "The client's risk profile in effect, stated for every client and, where a recommendation changes it, why the change suits the client and what it means for the asset allocation that follows.",
           "must_stay_advice_free": false,
           "governing_disciplines": [
             "Trace everything to the client",
             "Set your own depth"
           ],
           "obligations": [],
-          "note": "Only the CHANGE is authored; an unchanged profile is not re-derived."
+          "note": "The profile is stated; only a CHANGE is argued. An unchanged profile is stated and not re-derived, and is never narrated as though it had changed."
         }
       },
       "_brief_posture_note": "Materialised at build time from section_reasoning_modes so the constraints on this heading are present where it is written rather than reachable from it. The brief is the source; this is a copy the assembler regenerates. Do not edit it here, and do not edit it in the raw layout — change the brief."
@@ -1135,9 +1159,11 @@
     }
   ],
   "coverage_notes": {
-    "SEC-06": "RESOLVED. This firm's layout carries NO standalone current-position section. The client's position is established inside the executive summary and inside each strategy's reasoning where it is load-bearing. This is a deliberate firm choice, not an omission — the v6.0 overlay left it open pending verification and this closes it.",
+    "SEC-06": "RESOLVED. This firm's layout carries NO standalone current-position section and no table of the client's position. Since 7.4 the client's position is the sub-heading 'About You' of the Executive Summary — one short prose paragraph of the facts that frame the advice — and is otherwise established inside each strategy's reasoning where it is load-bearing. This is a deliberate firm choice, not an omission. A fuller current-position section is not part of this layout; adding one is a change to this file, not something a writer does in a single document.",
+    "SEC-03": "The recommendations overview is the sub-heading 'Our Recommendations' of the Executive Summary. The prominent overview of what the advice costs, commissions and fees, and the statement of any conflict of interest, close that sub-heading in prose after its table; the detailed breakdown is the heading 'What Our Advice Costs'. The brief states what each must tell the client; no wording is stored here or in the brief.",
+    "SEC-05": "Scope itself is the two tables under 'Scope of Advice'. The statements the regime places beside scope — that further advice is available at additional cost, how long this advice remains appropriate, and, only where the advice rests on incomplete or inaccurate information, the warning the Corporations Act requires — close the heading in prose after the tables. The brief states what each must tell the client; no wording and no period is stored here or in the brief.",
     "SEC-10": "Lands inside the per-strategy 'Steps to implement' part at order 4. Not a top-level heading in this firm's layout.",
-    "SEC-01_SEC-02_SEC-12": "Front cover, contents, and authority to proceed are NOT in the model's output. Their briefs carry generation: template_filled — the document template renders them from firm and case data. The model neither composes nor reasons them and must not add advice to them.",
+    "SEC-01_SEC-02_SEC-12": "Front cover, contents, and authority to proceed are NOT in the model's output. Their briefs carry generation: template_filled — the document template renders them from firm and case data. The model neither composes nor reasons them and must not add advice to them. What the model does write at the front of the document is `document_title`, the subtitle line and the introduction, as `document_opening` states. No template for the cover page, contents or authority to proceed exists in the platform at 8.13.0; their absence from the model's output is not a gap the model fills.",
     "SEC-08": "Bound to heading 15 only, from v7.0. v6.0 bound it to heading 4 as well, which combined with a per-strategy objectives part specified goal traceability three times."
   },
   "how_to_add_a_firm": [

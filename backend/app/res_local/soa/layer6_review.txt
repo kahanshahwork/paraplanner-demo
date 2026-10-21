@@ -42,6 +42,12 @@ Each check is the review-side face of a writing discipline in `writing/writing_c
 - **Calc inputs complete** `[hard]` — no derived output stands while any of its inputs is unknown/conflicted; no blank defaulted/floored/substituted into a figure.
 - **Table integrity** `[judgment]` — a required table renders or is flagged; no unknown cell shown as 0/–/nil; a negative headline figure is shown, never suppressed. A table is written as a well-formed pipe table (header row, separator row, one row per item) because the platform draws only what is well-formed; one that is not arrives as rows of symbols. (Output spec: `_emission.visual_forms` table.)
 - **Held as the layout says** `[hard]` — every heading that carries a `held_as` in the active layout is held that way: the tables exist, one point sits in each cell, nothing the layout asked to be a row has been folded into a neighbour's cell, and a part the case answered with nothing has no empty row. Where the layout is silent, no form is required. (Layout: `held_as`; output spec: `_emission.visual_forms`.)
+- **The document opens as the layout says** `[hard]` — the first line is the title, then the one-line subtitle, then a short plain introduction, then the first layout heading. Nothing precedes the title, and the introduction gives no advice and no figure. A document that opens on a scope, a sub-heading or a heading of the writer's own fails. (Layout: `document_opening`.)
+- **Form is the layout's, every time** `[hard]` — every layout heading and sub-heading that applies is present, in the layout's order, worded exactly as the layout words it and written at the layout's level (the title and each heading `#`, each sub-heading `##`, each strategy `###`). No heading is added, renamed, reordered, merged, split or taken from the regime file; every table the layout names carries exactly its column headings; a heading with a condition is written when its condition holds and left out when it does not. Two documents from one layout differ in what their cells say and in nothing else. (Layout: `heading_levels`, `form_is_fixed`.)
+- **The goals table states goals only** `[hard]` — each row of 'Your Goals and Objectives' is one goal under an area named as the recommendation for that area names it. No row carries a strategy, advice, product, reason or how, and none carries a note to confirm. The 'Horizon' column exists only where the picture explicitly states a horizon, carries it as stated, and is otherwise absent; no horizon and no short, medium or long label was worked out by the writer. (Brief SEC-04; craft: `goal_treatment.yaml` *stated_as_a_goal_only*.)
+- **About You is facts only** `[hard]` — 'About You' is present as one short prose paragraph with no goal, advice, recommendation or opinion; every fact in it is in the picture and no unknown is stated as known. (Brief SEC-06.)
+- **The spine carries no open matter** `[hard]` — the introduction, 'About You', the goals table, the recommendations table and the scope tables contain no query, no 'to be confirmed', no caveat and no pointer to anything outside the document. Each such matter is in the issue summary. (Output spec: `_emission` *the_boundary_between_the_three*.)
+- **Required statements made or raised** `[hard]` — the recommendations overview carries the cost statement and any conflict of interest the picture establishes; the scope closes with the further-advice, validity and, only where the advice rests on incomplete or inaccurate information, the warning. A statement that could not be made truthfully is absent from the page and present in the issue summary; no wording and no period was invented to fill it. (Briefs SEC-03, SEC-05.)
 - **Visuals are well-formed and placed** `[hard]` — every chart and diagram follows the table or prose it illustrates inside its own recommendation or section; none sits inside a table, list item, the issue summary or the trace; each carries a title naming what it shows and which recommendation or section it belongs to; each parses as the form it claims to be; every value in it is a figure the document also states; none is referred to by a figure number. (Output spec: `_emission.visual_forms` placement and provenance.)
 - **Every recommended strategy carries a visual** `[hard]` — each strategy under the recommendations heading has at least one chart or diagram, placed after its own table and titled to name it. A strategy with none fails this check even if every other check passes; the fix is the strategy's own mechanism, sequence or structure drawn as a diagram, never a figure added to make a chart possible. Visuals elsewhere are not required and their absence is not a defect. (Output spec: `_emission.visual_forms` required; layout: the strategy block's `held_as`.)
 - **A visual earns its place** `[judgment]` — each visual makes something easier for this client to understand than the sentences beside it do, and none repeats them without gain or carries a figure the document does not reason. A required visual that merely restates the table's rows has met the letter of the previous check and failed this one. (Craft: *Show vs tell*.)
@@ -127,8 +133,10 @@ These five obligations were mandated and never checked. Each is now testable.
 Run in this sequence. Each tier is checked against what the tiers above it established, so a
 failure high up invalidates the checks below it — repair it and re-read before continuing.
 
-**1 — FOUNDATIONS.** The things everything else stands on: whether the goals are all present
-and served, whether scope is honest and two-sided, whether the client's position reconciles.
+**1 — FOUNDATIONS.** The things everything else stands on: whether the document opens and is
+formed as the layout says (title, order, levels, column headings), whether the goals are all
+present, stated as goals only, and served, whether scope is honest and two-sided, whether the
+client's position, 'About You', is facts only and reconciles.
 A defect here makes every later check meaningless, because a correct recommendation serving a
 goal nobody captured is still wrong.
 
@@ -152,7 +160,8 @@ order**: a summary is checked against the advice, so the advice must already be 
 first, it confirms the summary is faithful to advice nobody has validated — and it passes.
 
 **6 — THE ARTEFACTS.** The separators, the issue summary carrying every open matter, the
-trace recording what was written, no machinery on the client's page, and no visual in the issue summary or the trace.
+trace recording what was written, no machinery on the client's page, no open matter in the
+spine of the document, the required statements made or raised, and no visual in the issue summary or the trace.
 
 ## WHAT A CHECK LEAVES BEHIND
 
