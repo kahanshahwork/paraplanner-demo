@@ -45,12 +45,12 @@ A failed or stopped extraction replaces `extraction.json` (the earlier good run 
 
 ## 4. The kits
 
-Not part of the installer. The installed app fetches the kits from the Worker. Knowledge bases 8.13.1 and 8.14.0 (the About You redesign; see its own changelog in the knowledge base workspace) are copied into `backend/app/res_local/` (dev-only) and published with `kit-service/publish_kits.py` (`--dry-run`, then `--target demo`). The app change above is what an adviser sees when a model still slips; the kit change is what stops the slip.
+Not part of the installer. The installed app fetches the kits from the Worker. Knowledge bases 8.13.1, 8.14.0 (the About You redesign) and 8.15.0 (directions, strategy units, suggestions, finished visuals; each has its own changelog in the knowledge base workspace) are copied into `backend/app/res_local/` (dev-only) and published with `kit-service/publish_kits.py` (`--dry-run`, then `--target demo`). The app change above is what an adviser sees when a model still slips; the kit change is what stops the slip.
 
 ## 5. Not done, and not proven
 
 - Not run on Windows, not installed, and not yet seen in a rebuilt app by eye. To see it in the browser: `npm run build` in `frontend/`, hard-refresh.
-- No real model run has been made against knowledge bases 8.13.1 or 8.14.0.
+- No real model run has been made against knowledge bases 8.13.1, 8.14.0 or 8.15.0.
 - The adviser's message box is proven by tests and a successful build, not yet seen in a rebuilt app by eye.
 - Not promoted to live. The live knowledge base and live kits still need their own reconciliation.
 - Everything open after 0.7.19 in `ParaIQ-Global-Context.md` is unchanged.

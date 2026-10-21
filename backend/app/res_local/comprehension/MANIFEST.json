@@ -1,8 +1,8 @@
 {
  "shipment": "comprehension",
  "knowledge_base": "comprehension-kit",
- "kb_version": "8.14.0",
- "built_at": "2026-10-21T11:00:00+00:00",
+ "kb_version": "8.15.0",
+ "built_at": "2026-10-21T16:52:43+00:00",
  "built_by": "per HOW_TO_BUILD.md",
  "load_order": [
   "1_identity_and_craft.md",

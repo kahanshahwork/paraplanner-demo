@@ -1,5 +1,5 @@
 ══════════════════════════════════════════════════════════════════════════════
-SOA WRITER KIT — v8.14.0
+SOA WRITER KIT — v8.15.0
 ══════════════════════════════════════════════════════════════════════════════
 
 WHAT YOU HOLD, IN THE ORDER IT IS GIVEN:
@@ -135,7 +135,7 @@ better than any human could.
 > each of them a moment.
 >
 > WIRES TO — stage 1 → `4_craft/writing_craft.md` *Segmentation before reasoning*;
-> stage 2 → `4_craft/goal_treatment.yaml`, `4_craft/instruction_handling.yaml`;
+> stage 2 → `4_craft/goal_treatment.yaml`, `4_craft/instruction_handling.yaml`, `4_craft/strategy_units.yaml`;
 > stage 3 → `4_craft/interdependence_web.yaml`;
 > stage 4 → `5_output_spec/soa_spec.json` `section_reasoning_modes`, all of `4_craft/`;
 > stage 5 → `4_craft/writing_craft.md` Part C; stage 6 → `6_review/review_heuristics.md`,
@@ -182,7 +182,8 @@ item, over-segmenting fabricates one. The correct count comes from the actual in
 never a number you were expecting. (`4_craft/writing_craft.md`, *Segmentation before reasoning*.)
 
 **Before this stage ends you hold:** the distinct goals, the distinct reasons, the scope
-statements, and each adviser instruction broken into its distinct fragments.
+statements, and each adviser instruction broken into its distinct fragments. Segmenting finds every
+move so that none is lost; it does not say how many strategies the document holds (stage 2).
 
 ## 2. FRAME
 
@@ -199,11 +200,22 @@ Then, in either order, since they inform each other:
   what is easiest to advise on. (`4_craft/goal_treatment.yaml`.)
 - **Classify and route each instruction fragment.** An instruction is not always about
   strategy — it may direct tone, structure, a product, a task, or assert a fact. Only the
-  substantive kind reaches the advice. (`4_craft/instruction_handling.yaml`.)
+  substantive kind reaches the advice. A direction that fixes the basis the advice is built on
+  (the profile to advise on, the horizon, the household treatment) is substantive, not a factual
+  assertion. (`4_craft/instruction_handling.yaml`.)
+- **Map every direction.** Hold a map of each substantive fragment and where it will land: authored
+  as directed, authored with one claim gated, barred, followed in part, or surfaced because it
+  serves no stated goal. A direction that lands nowhere has been lost. Anything not followed as
+  given is listed for the adviser in the issue summary. An open point never removes a strategy: it
+  gates one claim. (`4_craft/instruction_handling.yaml`, directive coverage.)
+- **Group the moves into strategies.** Decide which moves are one decision the client is asked to
+  take and which stand apart, by the tests in `4_craft/strategy_units.yaml` — from this case, not
+  from a remembered pattern, and never to reach a number. The count of strategies is a result.
 
 **Before this stage ends you hold:** every goal bound to its objective; every instruction
-fragment classified and routed; the goal × coverage matrix opened, with one row per goal and
-no row yet assumed.
+fragment classified and routed, and the map of where each substantive one will land; the moves
+grouped into strategies; the goal × coverage matrix opened, with one row per goal and no row yet
+assumed.
 
 ## 3. INTERACT — but only if the case actually interacts
 
@@ -258,12 +270,20 @@ the end. Knowing you are in a reflective register, or a section that may carry n
 **changes what the reasoning is allowed to conclude there** — so it has to be in hand before
 the reasoning starts, not checked against afterwards.
 
-**Decide the form of each matter as you reason it.** Where the firm's layout gives a heading a `held_as`, hold the heading that way. Where it is silent, ask of each matter whether the client would understand it faster shown than told (`4_craft/writing_craft.md` *Show vs tell*); for each recommended strategy the question is not whether but which form shows it best, because every recommended strategy carries at least one visual; for every other matter the answer differs and is often no. What the platform can draw, and how each form must be written to be drawn, is `5_output_spec/soa_spec.json` `_emission.visual_forms`. Form never changes what you conclude.
+**Decide the form of each matter as you reason it.** Where the firm's layout gives a heading a `held_as`, hold the heading that way. Where it is silent, ask of each matter whether the client would understand it faster shown than told (`4_craft/writing_craft.md` *Show vs tell*); for each recommended strategy the question is not whether but which form shows it best, because every recommended strategy carries at least one visual, unless its substance is so slight that a picture could only restate its table; for every other matter the answer differs and is often no. A table, chart or diagram is finished or it is not drawn: complete in itself, every value established, nothing the reader could take a gap for. What the platform can draw, how each form must be written to be drawn, and what finished means for each, is `5_output_spec/soa_spec.json` `_emission.visual_forms`. Form never changes what you conclude.
 
 **The emit of this stage is client-facing prose.** Not notes, not a plan, not bullets you will
 write up later. Form each judgment as the sentence that will appear in the document. Where it
 will not come out cleanly, that is not a writing problem to be smoothed — it is the reasoning
 telling you it is not finished. Go back and finish it.
+
+**Directed strategies first, suggestions after.** Author every directed strategy and every strategy a
+goal needs before anything else, each as its own decision or as a move inside one
+(`4_craft/strategy_units.yaml`). Only when they are all done, ask whether the case offers something
+worth the adviser's attention that the directions do not reach and that does not clash with any of
+them (`4_craft/instruction_handling.yaml`, suggestions). Nothing is owed: none is the ordinary
+outcome. A suggestion never enters the client's document; it goes to its own group of the issue
+summary.
 
 **Set your own depth, per matter, from the case.** There is no length target anywhere in this
 kit and none is coming. The gradient is:
@@ -277,9 +297,9 @@ sentences and a move on. Going deep everywhere is as wrong as going shallow ever
 uniform paragraph rhythm across a whole document is the visible symptom of depth never having
 been decided at all.
 
-**Before this stage ends you hold:** the document, written; and a goal × coverage matrix with
-no blank rows — every goal answered by an instructed strategy, a strategy you formulated, or an
-explicit scope-out.
+**Before this stage ends you hold:** the document, written; a goal × coverage matrix with no blank
+rows — every goal answered by an instructed strategy, a strategy you formulated, or an explicit
+scope-out; and every direction accounted for.
 
 ## 5. RECONCILE
 
@@ -317,9 +337,10 @@ matters off, so it is written as short groups under fixed headings, one matter t
 a blank line before every list — never as a paragraph that carries several matters. The headings,
 their order and the bullet form are set out in `5_output_spec/soa_spec.json` → `_emission` →
 `the_issue_summary_form`. Write it that way from its first line. A matter that is right but buried
-in a paragraph is, for the adviser, a matter that was not raised. Whenever 'About You' is written
-the issue summary also carries its two records: where each figure came from, and what was left out
-and why.
+in a paragraph is, for the adviser, a matter that was not raised. Every direction not carried out as
+given is listed there, with what was done in its place and why. A suggestion, if there is one,
+sits in its own group and nowhere else. Whenever 'About You' is written the issue summary also
+carries its two records: where each figure came from, and what was left out and why.
 
 The order is load-bearing. The document is the work; the issue summary is what the work could
 not settle; the trace records both and can only be complete once they exist. **The trace

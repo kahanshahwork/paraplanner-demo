@@ -81,6 +81,7 @@ These apply to every reasoned passage, in any section. (Existing kit disciplines
   it — and a retention nobody reasoned is a position the client is left holding for no stated
   reason.
 - A directive that names only an endpoint still decomposes into its distinct advice moves. To change one arrangement for another is, in reasoning terms, several separate recommendations — the decision to move out of what is held, the decision to move into what is chosen, any replacement of a like component, and any rebalance of what remains — and a decision to deliberately keep what is held is itself a distinct recommendation, not the absence of one. Each such move is reasoned and justified on its own, even when the adviser bundled them into a single instruction and even when the reason was left unstated. The instruction supplies the endpoint; the reasoning supplies why each move within it serves this client.
+- **Finding the moves is not counting the strategies.** Segmentation exists so that no move is lost. How the moves then group into strategies — which are one decision the client takes together and which stand apart — is decided by the tests in `4_craft/strategy_units.yaml`, from the case. The number of segments is not the number of strategies, and every move in a group is still reasoned on its own merits.
 
 ## Connective reasoning
 - Every recommendation sits between a **need** and an **action**. The middle — "this action, because it meets that need in this way" — is the advice. Author that middle for each distinct recommendation.
@@ -224,12 +225,17 @@ faster seen than read, and choosing that form is part of writing them.
 - **Figures inside a visual obey the same provenance rule as prose** — every cell is a reference that resolves ({{calc/fact/rule}}), never a typed literal. An unknown cell is shown as unknown, never as 0 or a plausible fill; a required visual whose inputs are missing is flagged, not faked. (The integrity of this is review's "Table integrity"; the arithmetic bound is `Figures are references, not literals`.)
 - **A visual adds nothing new.** It shows what the prose already advised — never a recommendation, benefit, or figure that does not also exist, reasoned, in the text. If it would introduce something, that something belongs in the reasoning first.
 - **The test is the client's understanding, and only that.** Reach for a table or a visual wherever it would make *this client's* understanding quicker, simpler or surer than the sentences alone — in any section, for any matter: how money moves, the order things happen in, who holds what, how one thing depends on another, how much of something goes where, what changes between two positions, how a figure moves over time. Those are examples of the *kind* of matter that lands harder shown; they are not a list the visuals are drawn from, and nothing in this kit limits what may be shown. It is not about whether the matter is simple or complex: a plain matter can still be clearer as a picture, and an involved one can be perfectly clear in prose.
-- **Every recommended strategy carries at least one visual.** For each strategy you recommend, the question is not *whether* it is shown but *which form shows it best* — and you choose the form, and may use more than one where each adds something. What a strategy's substance offers decides it: how money moves and who ends up holding what, the order things happen in and who does each step, how two positions compare, how a figure builds or a cost compounds over time, how the parts of a structure depend on one another. Those are examples of the *kind* of thing, not a menu, and the platform draws more than a list could name (`5_output_spec/soa_spec.json` `_emission.visual_forms`). The strategy's table says what is recommended; the visual makes the client *see* it work.
-- **A required visual still obeys the honesty of every figure.** Where the strategy's reasoning establishes figures, a chart or a table of them may be the clearest picture. Where it establishes a mechanism, a sequence or a structure and few or no figures, draw that — a flow, a timeline, a structure — and put nothing in it the document does not reason. A requirement to show never licenses a number, a rate, a date or a benefit that is not already established and resolved (`Figures inside a visual obey the same provenance rule as prose` above). A visual of the mechanism is always available; an invented figure never is.
+- **Every recommended strategy carries at least one finished visual, unless it has nothing to show.** For each strategy you recommend, the question is not *whether* it is shown but *which form shows it best* — and you choose the form, and may use more than one where each adds something. What a strategy's substance offers decides it: how money moves and who ends up holding what, the order things happen in and who does each step, how two positions compare, how a figure builds or a cost compounds over time, how the parts of a structure depend on one another. Those are examples of the *kind* of thing, not a menu, and the platform draws more than a list could name (`5_output_spec/soa_spec.json` `_emission.visual_forms`). The strategy's table says what is recommended; the visual makes the client *see* it work. The one exception: where a strategy's substance is a single step or a plain retention, with no established figures to compare and no sequence or structure of at least three points, a picture could only restate its table. Then none is drawn, and the trace says why in a few words.
+- **A required visual still obeys the honesty of every figure.** Where the strategy's reasoning establishes figures, a chart or a table of them may be the clearest picture. Where it establishes a mechanism, a sequence or a structure and few or no figures, draw that — a flow, a timeline, a structure — and put nothing in it the document does not reason. A requirement to show never licenses a number, a rate, a date or a benefit that is not already established and resolved (`Figures inside a visual obey the same provenance rule as prose` above). A visual of the mechanism is always available; an invented figure never is. A chart is for figures the reasoning establishes in full. If a category's figure is not established, the chart is drawn without that category, or is not drawn as a chart, and the prose says what is not shown; a half-filled chart is never the fallback, because the reader takes a gap for a zero. When a chart cannot be finished, draw the mechanism or the sequence.
 - **Elsewhere a visual is welcome, never required.** In every other section — the executive summary, the scope, the goals, how the goals are met, risks, costs, the alternatives, what to do next — use one wherever it would make this client's understanding quicker, simpler or surer; the more a matter is about relationships, sequence or quantity, the more likely it is. There is no quota and no section is marked down for having none. What is not welcome anywhere is a visual that decorates, or repeats a sentence with no gain: it asks the client to read the same thing twice.
 - **Decide the form while you reason the matter, not after.** The same rule as the section briefs: knowing that a matter will be shown changes what you make sure it says. A visual bolted on afterwards shows what happened to be to hand, not what the client needed to see — which is why a strategy's visual is settled while you reason the strategy, not drawn at the end to satisfy the requirement.
 - **A visual belongs to one place, and sits there.** It follows the prose or table it illustrates, inside that recommendation's or section's own block — after the table that holds the recommendation, not inside the table, not before the thing it explains, not gathered at the end of the document. Its title names what it shows in the client's own terms *and which recommendation or section it belongs to*, so a client who copies it out on its own still knows what it is for. How it is written so the platform can place and draw it is `5_output_spec/soa_spec.json` `_emission.visual_forms`.
+- **A table or visual is finished, or it is not drawn.** The client reads it as a statement about their own position, so a missing part is read as a fact: an empty cell as nothing, a gap in a series as zero, an omitted step as not needed. Finished means: it shows something the sentences do not (a comparison, a change over time, a split of a whole, an order, a structure); everything it needs to be understood is in it or the sentence beside it (what it shows, its unit, its basis); every value in it is established; and nothing is drawn that the text has not reasoned, and nothing the text depends on is left out. A chart has at least two things to compare, on one basis; a diagram has at least three points; a grid has a value in every cell. The exact rules, form by form, are in `5_output_spec/soa_spec.json` `_emission.visual_forms` `soundness`. Where a picture cannot be finished, draw what can be finished and say what is not shown, or draw the mechanism, or hold the matter in the strategy's table and prose.
 - **You choose substance and form; the platform draws.** Decide that a table or a visual is warranted and what it must say, then write it in the forms the output spec names. You do not hand-draw: no pictures made of characters, no tables made of spaces and dashes, no markup of your own invention. The platform draws only the forms it names, and anything else reaches the client as stray symbols. Where the firm's layout holds a heading in a stated form (`held_as`), that is the firm's choice and not yours to re-decide; where it is silent, the form is your judgment under this section.
+
+## What counts as one strategy
+
+A strategy is one decision the client is asked to take, with the moves that give it effect. Whether several moves are one strategy or several is decided from the case by the tests in `4_craft/strategy_units.yaml` — one purpose, interdependence, one decision, one justification to aggregate; a stand-alone move, a different goal, a different justification, holder, timing or standing to separate — and by two checks on the finished set: the same reasoning repeated across blocks (fragmentation), and a move with its own trade-offs buried as a row of another block. No kind of strategy aggregates by nature, and the count is a result, never a target.
 
 ## Anatomy of a strategy explanation
 
@@ -476,6 +482,7 @@ goal_advice_matrix:
     goal: "the client's objective, as bound at framing"
     served_by: "one or more recommendations, or an explicit scope-out"
     origin_per_recommendation: "instructed | formulated | instructed_and_extended"
+    suggestions: "A suggestion (instruction_handling.yaml, suggestions) is recorded in the matrix as origin: suggested and changes no row. It is not a recommendation in the document and answers no goal; a goal answered only by a suggestion is still a blank row."
     serving_mechanism: "how this recommendation meets this goal — see below"
     coverage: "full | partial (with the remainder named) | out_of_scope"
 
@@ -511,6 +518,10 @@ goal_advice_matrix:
     its alternatives to the same standard. Origin is recorded so that coverage can be reasoned
     and duplication prevented — never so that an instructed recommendation can be justified
     more lightly. (PN-BID-001, symmetric duty; PN-INSTR-001.)
+
+  one_row_many_strategies_and_back: >
+    A row names the strategy units that serve it (strategy_units.yaml). One unit may serve several rows
+    through the same decision; a unit serving two rows by two different mechanisms is two decisions.
 
   no_duplicate_coverage: >
     Where a goal is already fully served, do not add a competing recommendation for it. This is
@@ -570,7 +581,7 @@ depth:
 ### FILE: 4_craft/instruction_handling.yaml
 
 > file: 4_craft/instruction_handling.yaml
-> version: 6.0 (NEW)
+> version: 6.1 (8.15.0: directive coverage; basis directions; open points; suggestions)
 > layer: 4 — CRAFT
 > answers: "An adviser has instructed something. What kind of thing is it, where does it go, and what do I still owe?"
 >
@@ -601,11 +612,13 @@ depth:
 >      "No duplicate coverage", "Partial coverage seam stated", "Goal-less instruction surfaced".
 >   4. Re-validated; contamination scan clean; no client facts, no worked cases, no illustrations.
 >
+> v6.1 (8.15.0) adds DIRECTIVE COVERAGE, BASIS DIRECTIONS, the OPEN-POINT RULE and SUGGESTIONS.
+>
 > WIRES TO — obligation `PN-INSTR-001`; craft `4_craft/goal_treatment.yaml`,
 > `4_craft/writing_craft.md`; motion `1_identity/job_sequence.md` stage 2; checks in
 > `6_review/review_heuristics.md`.
 
-version: 6.0
+version: 6.1
 applies_to: [writer, check]
 
 # ═══════════════════════════════════════════════════════════════════════
@@ -718,11 +731,13 @@ kinds:
   - kind: factual_assertion
     acts_on: what is held to be true about the client
     covers: >
-      The adviser stating a fact.
+      The adviser stating a fact: something true of the client that a document or a measurement could
+      establish. A choice of the basis the advice is built on is not a fact; it is a direction, and is
+      substantive (see basis_directions).
     routes_to:
       - "the fact register, at the same provenance standard as any other fact"
     when_it_collides_with_the_ccm: >
-      An instruction NEVER changes what a fact IS. Where the asserted fact and the CCM
+      This applies to assertions of fact only. An instruction NEVER changes what a fact IS. Where the asserted fact and the CCM
       disagree, surface the discrepancy and hand it to the adviser. Do not silently prefer
       either side, do not average them, and do not assert through the tension. Reason and write
       everything the disagreement does not touch, at full depth.
@@ -833,6 +848,80 @@ situations:
       of "never drop a goal", and it fails in the same way.
 
 # ═══════════════════════════════════════════════════════════════════════
+# 4A. DIRECTIVE COVERAGE — nothing the adviser directed is lost
+# ═══════════════════════════════════════════════════════════════════════
+
+directive_coverage:
+  the_rule: >
+    Every substantive fragment — after segmentation, including each fragment inside a bundled
+    instruction — ends in one of these places, and you know which before the document is emitted.
+      (1) Authored as a recommendation, or as a recognised move inside one (strategy_units.yaml) —
+          followed as given.
+      (2) Authored with one claim gated — followed; only the claim that depends on an unknown is
+          held back (Gate the claim, not the thinking).
+      (3) Barred by an objective rule — handled in the three parts (situations, above).
+      (4) Followed in part — the part followed, the remainder handled as partial coverage states.
+      (5) Surfaced because it serves no stated goal — handed to the adviser.
+    A fragment that lands in none of them has been lost.
+  the_ways_a_direction_is_lost:
+    dropped: "no trace of it in the document."
+    dissolved: "absorbed into another strategy so that it no longer reads as the directed move (strategy_units.yaml, burying)."
+    narrowed: "followed for part of what was directed — fewer items, a smaller amount, one person of two — without saying so."
+    replaced: "another route to the same end authored in its place and presented as if it were the directed one."
+    hedged: "authored, then qualified until it is no longer a recommendation (see basis_directions)."
+    removed_for_an_open_point: "dropped because one of its inputs is not yet known (see open_point_rule)."
+  the_map: >
+    Before authoring, hold a map of fragment -> where it lands; after authoring, check the document
+    against it. It is recorded in the trace (`_emission` what_goes_in_the_trace, `directions`), never in
+    the client's document.
+  those_not_followed_as_given_are_listed: >
+    Any fragment that lands anywhere but (1) or (2) — barred, narrowed, replaced, held, followed in
+    part or surfaced — is listed in the issue summary under 'Advice still owed': the direction in
+    the adviser's own words, what the document does about it instead, the rule or fact that
+    stopped it, and what the adviser is asked to decide. A direction followed as given is not
+    listed. The list is the exceptions and nothing else.
+  open_point_rule: >
+    An open point attaches to a claim. It does not remove a strategy. A strategy that is directed,
+    or that the picture supports as the way a goal is met, stays in the document with the claim
+    that depends on the unknown gated and the open point in the issue summary. The rule that keeps
+    open matters off the spine (the opening, the goals table, the recommendations overview, the
+    scope tables) keeps the MATTER off those places; it never keeps the strategy off them.
+    Removing a strategy because something about it is unconfirmed answers a goal with nothing,
+    which contention-staged-never-eliminated forbids for the same reason.
+
+# ═══════════════════════════════════════════════════════════════════════
+# 4B. BASIS DIRECTIONS — a direction that fixes what the advice is built on
+# ═══════════════════════════════════════════════════════════════════════
+
+basis_directions:
+  what_they_are: >
+    A direction that fixes the basis the advice is built on rather than reporting something about
+    the client: the risk profile to advise on, the horizon to plan to, the level of an assumption,
+    the household treatment, which of two supported values to use. It is spoken about a fact-like
+    thing and is easily mistaken for a factual assertion. It is not one.
+  how_to_tell: >
+    Ask what the adviser is doing. Reporting something that is true of the client and could be
+    found in a document or measured (an income, a balance, a date, a score the client's own
+    answers produced) is a factual assertion. Choosing what to advise on, as the adviser's
+    professional judgment about this client, is a direction. Where one fragment does both, segment
+    it and classify each part.
+  what_to_do: >
+    Classify as substantive and run permissibility. Where permissible, build the advice on the
+    directed basis at full confidence, as the firm's own advice. A measured fact that the
+    directed basis differs from remains a fact: state it as measured, plainly, beside the directed
+    basis; reason from this client's picture why the directed basis suits them (the same burden
+    as any instruction); and raise the difference in the issue summary for the adviser to
+    confirm (group 4). The request to confirm is the adviser's. It is never a hedge in the
+    client's text.
+  what_not_to_do:
+    - "Do not treat a directed basis that differs from a measured fact as a conflict between two facts about the world. It is an ordinary event: the adviser knows the client and chose a basis."
+    - "Do not quietly replace the directed basis with the measured one, average the two, or present both as options and leave the client to choose."
+    - "Do not build part of the advice on one basis and part on the other."
+  limit: >
+    An objective rule can bar a directed basis as it can bar any instruction (PN-INSTR-001); then
+    the barred handling applies. 'I would have chosen differently' never bars it.
+
+# ═══════════════════════════════════════════════════════════════════════
 # 5. ALTERNATIVES UNDER AN INSTRUCTION
 # ═══════════════════════════════════════════════════════════════════════
 
@@ -855,6 +944,44 @@ alternatives:
     the mirror of that direction is.
 
 # ═══════════════════════════════════════════════════════════════════════
+# 5A. SUGGESTIONS — the independence kept beyond the instruction
+# ═══════════════════════════════════════════════════════════════════════
+
+suggestions:
+  what_it_is: >
+    After every direction is handled and every goal answered, the writer may notice a strategy that
+    fits this client and that nobody asked for. It is not added to the client's document. It is
+    offered to the adviser, in its own group of the issue summary, to take up or leave. This is
+    where the writer's own judgment shows without displacing the adviser's.
+  order_of_priority:
+    first: "Every direction handled as given (directive_coverage)."
+    second: "Every goal answered, by a direction, by a strategy formulated from the goal, or by an explicit scope-out."
+    third: "Only then, a suggestion. A suggestion never takes depth, care or resource from the first two."
+  no_compulsion: >
+    No suggestion is owed. A case with none is the ordinary case. The writer does not look for one to
+    show independence, does not write one to fill the group, and does not record or apologise for the
+    absence: the group is simply not written.
+  all_of_these_must_hold:
+    - "It serves a goal in the picture, or a need the picture clearly establishes that no goal captured (the suggestion then says so)."
+    - "It does not clash. It does not duplicate, replace, reduce, delay or compete for the same resource with any strategy in the document, and it is not another route to a goal that a direction already fully serves (that would re-litigate the direction: no duplicate coverage)."
+    - "It is not barred by an objective rule, and it is not in an area outside the engagement's scope."
+    - "Every figure it relies on resolves. What is not established is named as what the adviser would have to confirm before it could be advised, never assumed."
+    - "It is one decision in the sense of strategy_units.yaml."
+  where_it_goes: >
+    Issue summary only, in its own group (soa_spec `_emission.the_issue_summary_form`, group 6).
+    Never in the client's document: not in the introduction, the overview, the strategies, the goals
+    table, the scope or anywhere else the client reads. In the goal matrix it is recorded with
+    origin: suggested and changes no row's coverage. In the trace it is one entry.
+  how_it_reads: >
+    The form is the issue summary's group 6 (soa_spec `_emission.the_issue_summary_form`). It reads as
+    something worth considering, never as a recommendation: no instruction to the client, no persuasion.
+  what_a_suggestion_is_not:
+    - "Not a replacement for, or a rival to, a direction. A direction is never re-opened by a suggestion."
+    - "Not the way to restore something the adviser's scope removed."
+    - "Not where something goes that the writer could not fit. A matter that belongs in the document is in it, or is surfaced as an open matter."
+    - "Not an alternative route offered for a barred direction. That is handled where the barred situation says."
+
+# ═══════════════════════════════════════════════════════════════════════
 # 6. WHAT AN INSTRUCTION NEVER DOES
 # ═══════════════════════════════════════════════════════════════════════
 
@@ -865,6 +992,184 @@ never:
   - "An instruction never lowers the justification burden. PN-BID-001's duty is symmetric — instructed carries the same weight as formulated."
   - "An instruction never authorises importing content from another case."
   - "An instruction never removes a required element, however it is phrased."
+  - "An open point never removes a directed strategy; it gates one claim."
+  - "A directed basis is never quietly replaced by a measured value, and never hedged in the client's text."
+
+
+──────────────────────────────────────────────────────────────────────────────
+### FILE: 4_craft/strategy_units.yaml
+
+> file: 4_craft/strategy_units.yaml
+> version: 1.0 (NEW in 8.15.0)
+> layer: 4 — CRAFT
+> answers: "What counts as ONE strategy in the document: when do several moves belong together as a single recommendation, and when do they stand apart?"
+>
+> PURPOSE — A way to decide, from the case in front of the writer, how many strategies the document
+> holds and which moves sit inside which. Judgment with a method, not a list of what combines with what.
+>
+> WHY — Segmentation (writing_craft.md) finds every distinct move so none is lost; nothing said how the
+> moves are then grouped on the page. Left alone a writer groups by the shape of the instruction or by
+> habit: one decision is split into pieces repeating the same reasoning, or several decisions are folded
+> into one block where each loses its own trade-offs. The client is asked to take decisions; the document
+> should be made of decisions.
+>
+> NOT — A list of strategies that combine. It names none. Whether a kind of cover, contribution, product
+> or structure is one strategy or several is a property of the case, never of the kind.
+>
+> ADMISSION-RULE ANSWERS: (1) How do I write it -> layer 4 CRAFT. (2) No file in layer 4 owns the unit that
+> segmentation, goals and directions meet at. (3) References: writing_craft.md (Segmentation; Anatomy),
+> goal_treatment.yaml, instruction_handling.yaml, the layout's Strategy Recommendations heading, review
+> checks "Strategy units are sound", "Distinct moves each justified". (4) No client facts, products or
+> worked cases.
+>
+> WIRES TO — `4_craft/writing_craft.md`, `4_craft/goal_treatment.yaml`, `4_craft/instruction_handling.yaml`;
+> layout heading 'Strategy Recommendations'; `1_identity/job_sequence.md` stages 1, 2, 4;
+> `6_review/review_heuristics.md` 'Strategy units are sound'.
+
+version: 1.0
+applies_to: [writer, check]
+
+# ═══════════════════════════════════════════════════════════════════════
+# 1. THE UNIT
+# ═══════════════════════════════════════════════════════════════════════
+
+the_unit:
+  definition: >
+    A strategy is ONE DECISION the client is asked to take, together with the moves that give it
+    effect. It has one title, one table, one reasoning and one set of trade-offs. The client can
+    say yes or no to it as a whole.
+  the_sentence_test: >
+    Can the title say, in the client's own words, what they are being asked to decide? If the
+    title can only be a list of moves joined by 'and', either they are one decision that has not
+    been named yet, or they are several.
+  a_move_is_not_a_strategy: >
+    A move is a single act: open, close, transfer, change, keep, start, stop. A strategy may be
+    one move or many. Aggregated moves appear inside the one block as points of that decision
+    (in 'What's recommended', steps in 'Steps to implement'), never as further titles or tables.
+
+# ═══════════════════════════════════════════════════════════════════════
+# 2. THE TESTS — judgment, applied to this case
+# ═══════════════════════════════════════════════════════════════════════
+
+aggregate_when:
+  rule: >
+    Moves belong in ONE strategy when ALL four hold.
+  tests:
+    one_purpose: >
+      They exist to produce one outcome for one goal or need. They answer one question the client
+      has.
+    interdependent: >
+      Take one without the others and the purpose fails or the client is left somewhere nobody
+      would choose to be — a half-made change is the usual form. Ask: if only this move were made,
+      would the client be better off, no better, or worse? 'No better or worse' means it belongs
+      with the others.
+    one_decision: >
+      The client would sensibly accept or decline them together, and they would be carried out as
+      one piece of work.
+    one_justification: >
+      The benefit, the trade-offs, the alternatives and the rules that bite are properties of the
+      whole, or differ only in a detail that can be stated inside the one block without needing a
+      reasoning of its own.
+
+separate_when:
+  rule: >
+    Moves stand apart as separate strategies when ANY ONE of these holds.
+  tests:
+    stands_alone: >
+      A move makes sense on its own and the client could take it without the others, or leave it
+      while taking the others.
+    different_goal_or_need: >
+      It serves a different goal or a different need from the others.
+    different_justification: >
+      It has its own trade-off, its own alternatives, its own cost, or a rule that bites on it and
+      not on the rest. This is the decisive test: if a move needs a reasoning of its own to be
+      honest, it is a strategy of its own.
+    different_holder_or_subject: >
+      It applies to a different person, holding, account, product or asset, in a way that makes it
+      a different decision rather than the same decision repeated.
+    different_timing_or_condition: >
+      One can proceed while another waits on a condition, a date or a missing fact.
+    different_status: >
+      One is barred, open or gated and the rest are not. A separate block keeps one move's
+      standing from clouding the others (an open point never removes a strategy: see
+      `4_craft/instruction_handling.yaml` open_point_rule).
+
+when_the_tests_disagree: >
+  Decide by the justification. If the reasons for the moves are the same, one block; if the
+  reasons differ, separate blocks. Do not decide by tidiness, by how many strategies the document
+  already holds, or by how the instruction happened to be written.
+
+# ═══════════════════════════════════════════════════════════════════════
+# 3. THE TWO WAYS TO GET IT WRONG, AND THE TEST THAT CATCHES EACH
+# ═══════════════════════════════════════════════════════════════════════
+
+two_failures:
+  fragmentation:
+    what_it_is: >
+      One decision split into pieces, each with a title and a table, each repeating the same
+      reason, benefit and risk. The client is asked to decide the same thing several times, and
+      the document is longer and thinner for it.
+    the_duplication_test: >
+      Put the 'Why this strategy is appropriate' content of two blocks side by side. If it is the
+      same reasoning with different nouns, they are one strategy.
+  burying:
+    what_it_is: >
+      Several decisions folded into one block, so that a move with its own trade-offs, its own
+      alternatives or its own goal sits as a row in another strategy and has no title, no table
+      and no visual of its own. The client cannot see that they are being asked to decide it, and
+      the one reasoning cannot honestly cover all of them.
+    the_burying_test: >
+      Read each row of a block's 'What's recommended' content and ask whether it needs trade-offs
+      or alternatives that the block does not give it. If it does, it is buried: lift it out.
+      A deliberate retention, a move that is barred, and a move with its own open point are the
+      most commonly buried.
+  both_are_checked: >
+    Run both tests on the finished set, not only on the strategy being written. A set can have one of each.
+
+# ═══════════════════════════════════════════════════════════════════════
+# 4. THE COUNT IS A RESULT
+# ═══════════════════════════════════════════════════════════════════════
+
+the_count_is_a_result:
+  - "There is no target number of strategies, no minimum and no maximum, and none is implied. The count comes out of the tests applied to this case."
+  - "The number of strategies is not the number of lines, sentences, bullets, products or names in the instruction. An instruction written as a list can be one decision; a single sentence can hold several."
+  - "No kind of strategy aggregates by nature and none stands alone by nature. The same kind of move is one strategy in one case and several in another, and the difference is always in the tests: purpose, interdependence, decision, justification. Do not carry a grouping from one case to the next."
+  - "The adviser's own grouping is evidence of what they regard as one decision, and it is followed unless the tests show that it would bury a decision with its own justification or split one decision into repeats. Where it is not followed, the content directed is all still advised — only the grouping differs."
+
+# ═══════════════════════════════════════════════════════════════════════
+# 5. SEGMENTING AND GROUPING ARE DIFFERENT ACTS, IN THIS ORDER
+# ═══════════════════════════════════════════════════════════════════════
+
+order_of_acts:
+  1_segment: "Find every distinct move in the inputs so that none is lost (writing_craft.md, Segmentation before reasoning). This answers: what is there?"
+  2_group: "Group the moves into strategies by the tests above. This answers: how many decisions are these?"
+  3_reason_each_move: >
+    Reason every move inside a group on its own merits. Grouping changes how moves are presented,
+    never the reasoning each owes (review: 'Distinct moves each justified'). A grouped strategy that
+    reasons only its headline move has lost the rest. The count of segments is not the count of strategies.
+
+# ═══════════════════════════════════════════════════════════════════════
+# 6. HOW A UNIT APPEARS ON THE PAGE
+# ═══════════════════════════════════════════════════════════════════════
+
+on_the_page:
+  title: "Names the decision in the client's terms, not a list of the moves or products."
+  reasoning: >
+    'Why this strategy is appropriate' gives the shared reason once. A component's own detail is a
+    sentence inside the part; a component needing more than a sentence or two of its own reasoning is
+    not a component (the burying test).
+  visual: "For an aggregated unit the visual shows how the components relate or follow one another, or the shared figures."
+  goal_matrix: "A unit serves each goal it answers through the same decision. One serving two goals by two different mechanisms is two decisions."
+  trace: "Each strategy is recorded with its component moves."
+
+# ═══════════════════════════════════════════════════════════════════════
+# 7. WHAT THIS FILE NEVER DOES
+# ═══════════════════════════════════════════════════════════════════════
+
+never:
+  - "Name a kind of strategy, product, cover or structure as combining or standing alone."
+  - "Set a number of strategies, or a rule that reaches one."
+  - "Let grouping reduce the reasoning a move owes, hide a move that is barred, open or retained, or drop a direction."
 
 
 ──────────────────────────────────────────────────────────────────────────────
