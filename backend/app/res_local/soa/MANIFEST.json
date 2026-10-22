@@ -1,8 +1,8 @@
 {
  "shipment": "soa",
  "knowledge_base": "soa-writer-kit",
- "kb_version": "8.15.0",
- "built_at": "2026-10-21T16:52:43+00:00",
+ "kb_version": "8.15.1",
+ "built_at": "2026-10-22T05:10:00+00:00",
  "built_by": "per HOW_TO_BUILD.md",
  "load_order": [
   "layer1_identity.txt",
@@ -39,27 +39,27 @@
    "sources": [
     "4_craft"
    ],
-   "chars": 125933
+   "chars": 127726
   },
   {
    "file": "layer5_output_spec.txt",
    "sources": [
     "5_output_spec"
    ],
-   "chars": 155641
+   "chars": 156842
   },
   {
    "file": "layer6_review.txt",
    "sources": [
     "6_review"
    ],
-   "chars": 44999
+   "chars": 45804
   }
  ],
  "transforms_applied": [
   "materialised brief posture into 5_output_spec/layouts/firm_default.json"
  ],
- "total_chars": 801883,
- "approx_tokens": 200470,
+ "total_chars": 805682,
+ "approx_tokens": 201420,
  "_note": "Built from the knowledge base. Never hand-edit a file here — an edit is lost on the next build. Change the knowledge base and rebuild."
 }
