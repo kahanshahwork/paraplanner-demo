@@ -20,7 +20,7 @@
 ; backend\app\legal_text.py (and the terms bundled in the app), so the setup
 ; screen, Add/Remove Programs and the app itself always say the same thing.
 #include "build\legal.iss"
-#define AppVersion     "0.7.20"
+#define AppVersion     "0.7.21"
 ; CHANGE THIS. It appears in Add/Remove Programs and on the SmartScreen
 ; warning the first person to run this will see, so a leftover demo name is the
 ; one place a wrong word looks careless. iss_test.py fails until it is changed.
@@ -104,16 +104,18 @@ RestartApplications=no
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
 
-; THE WARNING ON THE LICENCE PAGE'S OWN HEADING, not only in the terms text
-; a person could scroll past without reading. WizardLicense replaces the
-; page's bold title ("License Agreement" by default); LicenseLabel replaces
-; the line under it ("Please read the following important information
-; before continuing."). LicenseLabel3 — "I accept/do not accept" — is left
-; alone; it is the one piece of this page a silent install still depends on.
-; Checked for these exact words by installer\iss_test.py.
+; THE LICENCE PAGE'S HEADING says "Copyright Notice" and nothing else.
+; WizardLicense replaces the page's bold title ("License Agreement" by
+; default). LicenseLabel, the line under it ("Please read the following
+; important information before continuing."), is emptied so nothing sits there.
+; 0.7.19 to 0.7.20 put a long warning in both; from 0.7.21 the warning is only
+; in the licence text below the heading, which the person still has to accept.
+; LicenseLabel3 ("Please read the following License Agreement...") and the
+; accept / do not accept choice are left alone; a silent install depends on
+; them. Checked for exactly these words by installer\iss_test.py.
 [Messages]
-WizardLicense=COPYRIGHT WARNING: Tampering, Reproduction or Reverse Engineering Is Prohibited
-LicenseLabel=ParaIQ is proprietary software, copyrighted and licensed under Indian law. Tampering with, reproducing, copying, reverse engineering, decompiling, disassembling or otherwise extracting any part of this software is strictly prohibited under the Copyright Act, 1957 and your licence agreement. Any such breach will result in immediate revocation of your licence AND removal of this application from your computer. Read the full notice and terms below before continuing.
+WizardLicense=Copyright Notice
+LicenseLabel=
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"
@@ -182,6 +184,13 @@ Type: filesandordirs; Name: "{app}\python\Lib\site-packages\__pycache__"
 function GetDriveTypeW(Root: String): Cardinal;
   external 'GetDriveTypeW@kernel32.dll stdcall';
 
+var
+  // What setup did about an earlier copy, kept in memory while it runs and
+  // written to the data folder once the files are in place (that folder is
+  // certain to exist by then), and the old folders still to be cleared.
+  MigrationNotes: String;
+  PendingOld: TStringList;
+
 // WHERE ParaIQ may live. Any ordinary folder on this PC's own disk is fine, the
 // default or one the person picks. Four places are not: a network drive (the
 // server stops when the network does), a removable drive (it is unplugged), a
@@ -240,8 +249,20 @@ begin
 end;
 
 function InitializeSetup(): Boolean;
+var
+  PendingFile: String;
 begin
   Result := True;
+  // Old folders an earlier setup could not finish clearing. Only read here;
+  // nothing is removed until PrepareToInstall, after the person has committed.
+  PendingOld := TStringList.Create;
+  PendingFile := ExpandConstant('{#DataDir}') + '\old_install_pending.txt';
+  try
+    if FileExists(PendingFile) then
+      PendingOld.LoadFromFile(PendingFile);
+  except
+    PendingOld.Clear;
+  end;
 end;
 
 // Stop the copy of ParaIQ that lives in a given install folder, and nothing
@@ -300,7 +321,13 @@ function GetOldInstallLocation(): String;
 var
   Key: String;
 begin
-  Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#SetupSetting("AppId")}_is1';
+  // AppIdGuid comes from the generated channel.iss with ONE opening brace, the
+  // way Windows stores the key. It must not be taken from the preprocessor's
+  // copy of the AppId setting: that is the script's own spelling with the
+  // DOUBLED brace ({{GUID}), which matches nothing in the registry. That slip
+  // made this lookup find nothing in 0.7.19 and 0.7.20, so no older folder
+  // was ever cleaned up.
+  Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{#AppIdGuid}_is1';
   if not RegQueryStringValue(HKLM64, Key, 'InstallLocation', Result) then
     if not RegQueryStringValue(HKLM32, Key, 'InstallLocation', Result) then
       Result := '';
@@ -329,11 +356,199 @@ begin
   end;
 end;
 
-// Called once, from PrepareToInstall below — after the wizard pages (if any
+// CLEARING AN OLD INSTALL FOLDER (0.7.21).
+//
+// WHY THIS IS MORE THAN "RUN THE OLD UNINSTALLER". In 0.7.19 and 0.7.20 that
+// was the only step, and it quietly did nothing: the registry key was looked
+// up with the AppId's doubled opening brace, the way this script spells it,
+// while Windows stores it with one, so no older folder was ever found. A
+// single character, no log and no second chance left a whole old copy on the
+// disk with nobody told. Now:
+//   1. the key is spelled the way Windows stores it (AppIdGuid, generated);
+//   2. the old uninstaller is tried and what it did is written down;
+//   3. whatever is left of what WE shipped is then removed directly, by name,
+//      so an uninstaller that fails or does nothing cannot leave a copy behind;
+//   4. anything that could not be removed is remembered in the data folder and
+//      tried again the next time setup runs;
+//   5. everything done is written to install_migration_log.txt beside the data.
+//
+// WHAT IS TOUCHED. Only the folders and files this program ships, by name,
+// inside the old folder, and the old folder itself when that leaves it empty.
+// Never the data folder, never a drive root, never a folder that contains the
+// new install or the data, and only a folder that still looks like ParaIQ. A
+// folder shared with other things keeps those things.
+
+procedure NoteMigration(Line: String);
+begin
+  Log(Line);
+  MigrationNotes := MigrationNotes +
+                    GetDateTimeString('yyyy-mm-dd hh:nn:ss', '-', ':') +
+                    '  ' + Line + #13#10;
+end;
+
+// True when Child is Parent or lies inside it.
+function IsInsideFolder(Child, Parent: String): Boolean;
+begin
+  Result := Pos(Lowercase(AddBackslash(Parent)), Lowercase(AddBackslash(Child))) = 1;
+end;
+
+function LooksLikeParaIQ(Dir: String): Boolean;
+begin
+  Result := DirExists(Dir + '\python') or DirExists(Dir + '\backend') or
+            FileExists(Dir + '\launcher.pyw') or (FindOldUninstaller(Dir) <> '');
+end;
+
+function CleanupAllowed(OldDir: String): Boolean;
+var
+  AppDir, DataDir: String;
+begin
+  Result := False;
+  if (OldDir = '') or (not DirExists(OldDir)) then
+    Exit;
+  AppDir := ExpandConstant('{app}');
+  DataDir := ExpandConstant('{#DataDir}');
+  if Length(RemoveBackslashUnlessRoot(OldDir)) <= 3 then
+  begin
+    NoteMigration('the old location is a drive root; left alone');
+    Exit;
+  end;
+  if IsInsideFolder(AppDir, OldDir) or IsInsideFolder(DataDir, OldDir) or
+     IsInsideFolder(OldDir, DataDir) then
+  begin
+    NoteMigration('the old location holds the new install or the data folder; left alone');
+    Exit;
+  end;
+  if not LooksLikeParaIQ(OldDir) then
+  begin
+    NoteMigration('the old location no longer looks like ParaIQ; left alone');
+    Exit;
+  end;
+  Result := True;
+end;
+
+procedure RemoveOurFolder(OldDir, Name: String);
+var
+  Path: String;
+begin
+  Path := OldDir + '\' + Name;
+  if not DirExists(Path) then
+    Exit;
+  if DelTree(Path, True, True, True) then
+    NoteMigration('removed ' + Path)
+  else
+    NoteMigration('could not remove all of ' + Path);
+end;
+
+procedure RemoveOurFile(OldDir, Name: String);
+var
+  Path: String;
+begin
+  Path := OldDir + '\' + Name;
+  if not FileExists(Path) then
+    Exit;
+  if DeleteFile(Path) then
+    NoteMigration('removed ' + Path)
+  else
+    NoteMigration('could not remove ' + Path);
+end;
+
+// The old uninstaller's own files (unins000.exe, unins000.dat, ...).
+procedure RemoveOldUninstallerFiles(OldDir: String);
+var
+  FindRec: TFindRec;
+  Names: TStringList;
+  I: Integer;
+begin
+  Names := TStringList.Create;
+  try
+    if FindFirst(AddBackslash(OldDir) + 'unins*.*', FindRec) then
+    begin
+      try
+        repeat
+          if (FindRec.Attributes and FILE_ATTRIBUTE_DIRECTORY) = 0 then
+            Names.Add(FindRec.Name);
+        until not FindNext(FindRec);
+      finally
+        FindClose(FindRec);
+      end;
+    end;
+    for I := 0 to Names.Count - 1 do
+      RemoveOurFile(OldDir, Names.Strings[I]);
+  finally
+    Names.Free;
+  end;
+end;
+
+// Removes what ParaIQ shipped into the old folder. Returns True when nothing
+// of ParaIQ is left there afterwards. If a folder named backend holds a data
+// folder of its own it is kept, and counts as finished: it is not ours to delete.
+function CleanOldFolder(OldDir: String): Boolean;
+var
+  KeptBackend: Boolean;
+begin
+  RemoveOurFolder(OldDir, 'assets');
+  RemoveOurFolder(OldDir, 'frontend');
+  RemoveOurFolder(OldDir, 'python');
+  RemoveOurFolder(OldDir, 'updater');
+  KeptBackend := DirExists(OldDir + '\backend\data');
+  if KeptBackend then
+    NoteMigration('the old backend folder was kept because it holds a data folder')
+  else
+    RemoveOurFolder(OldDir, 'backend');
+  RemoveOurFile(OldDir, 'launcher.pyw');
+  RemoveOurFile(OldDir, 'install_manifest.json');
+  RemoveOldUninstallerFiles(OldDir);
+  if DirExists(OldDir) then
+    if RemoveDir(OldDir) then
+      NoteMigration('removed the old folder itself');
+  Result := KeptBackend or (not LooksLikeParaIQ(OldDir));
+end;
+
+// The uninstaller may hand its work to a copy of itself in the temp folder and
+// return at once, so after a clean exit wait (at most 30 seconds) for the old
+// files to go before clearing what is left.
+procedure WaitForOldUninstall(OldDir: String);
+var
+  I: Integer;
+begin
+  for I := 1 to 60 do
+  begin
+    if not DirExists(OldDir + '\python') then
+      Exit;
+    Sleep(500);
+  end;
+  NoteMigration('the old uninstaller had not finished after 30 seconds');
+end;
+
+// Folders an earlier setup could not finish clearing. A folder that is gone,
+// or is now the install itself, drops off the list.
+procedure RetryPendingOld();
+var
+  I: Integer;
+  Dir: String;
+begin
+  for I := PendingOld.Count - 1 downto 0 do
+  begin
+    Dir := Trim(PendingOld.Strings[I]);
+    if (Dir = '') or (not DirExists(Dir)) then
+      PendingOld.Delete(I)
+    else if CleanupAllowed(Dir) then
+    begin
+      NoteMigration('trying again to clear an earlier copy at ' + Dir);
+      StopRunningCopy(Dir);
+      if CleanOldFolder(Dir) then
+        PendingOld.Delete(I);
+    end
+    else
+      PendingOld.Delete(I);
+  end;
+end;
+
+// Called once, from PrepareToInstall below - after the wizard pages (if any
 // are shown) are already past and the person has committed to installing,
-// never earlier. Running this from InitializeSetup would uninstall the old
+// never earlier. Running this from InitializeSetup would remove the old
 // copy even if the person went on to cancel the new install, leaving them
-// with neither — PrepareToInstall is the point of no return, not sooner.
+// with neither - PrepareToInstall is the point of no return, not sooner.
 procedure MigrateOldInstall();
 var
   OldDir, OldUninst: String;
@@ -341,20 +556,73 @@ var
 begin
   OldDir := GetOldInstallLocation();
   if OldDir = '' then
-    Exit;                                       // first install: nothing to move
+  begin
+    NoteMigration('Windows has no earlier install of this product recorded');
+    Exit;
+  end;
   if Lowercase(OldDir) = Lowercase(RemoveBackslashUnlessRoot(ExpandConstant('{app}'))) then
-    Exit;                                       // already in the fixed folder
-  OldUninst := FindOldUninstaller(OldDir);
-  if OldUninst = '' then
-    Exit;                                       // nothing we can safely run
-  Log('migrating an older install out of: ' + OldDir);
+  begin
+    NoteMigration('the earlier install is already in the fixed folder');
+    Exit;
+  end;
+  NoteMigration('earlier install found at ' + OldDir);
+  if not CleanupAllowed(OldDir) then
+    Exit;
   StopRunningCopy(OldDir);
-  // /VERYSILENT suppresses the old uninstaller's own confirmation and its
-  // "your data has been kept" message box; both are redundant here and the
-  // person has already agreed to this new setup's own terms.
-  Exec(OldUninst, '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS',
-       '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
-  Log('old uninstaller finished (exit code ' + IntToStr(ResultCode) + ')');
+  OldUninst := FindOldUninstaller(OldDir);
+  if OldUninst <> '' then
+  begin
+    // /VERYSILENT suppresses the old uninstaller's own confirmation and its
+    // "your data has been kept" message box; both are redundant here and the
+    // person has already agreed to this new setup's own terms.
+    if Exec(OldUninst, '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOICONS',
+            '', SW_HIDE, ewWaitUntilTerminated, ResultCode) then
+    begin
+      NoteMigration('the old uninstaller finished with exit code ' + IntToStr(ResultCode));
+      if ResultCode = 0 then
+        WaitForOldUninstall(OldDir);
+    end
+    else
+      NoteMigration('the old uninstaller could not be started (error ' + IntToStr(ResultCode) + ')');
+  end
+  else
+    NoteMigration('no old uninstaller was found');
+  // Whatever the uninstaller did or did not do, remove what is left.
+  if not CleanOldFolder(OldDir) then
+  begin
+    NoteMigration('part of the old copy is still there; setup will try again next time it runs');
+    if PendingOld.IndexOf(OldDir) < 0 then
+      PendingOld.Add(OldDir);
+  end;
+end;
+
+// Writes the log and the list of folders still to clear, once the files are in
+// place and the data folder exists. Tells the person only when something could
+// not be removed, and never names a folder.
+procedure WriteMigrationFiles();
+var
+  DataDir, PendingFile: String;
+begin
+  DataDir := ExpandConstant('{#DataDir}');
+  if not DirExists(DataDir) then
+    Exit;
+  PendingFile := DataDir + '\old_install_pending.txt';
+  try
+    if MigrationNotes <> '' then
+      SaveStringToFile(DataDir + '\install_migration_log.txt', AnsiString(MigrationNotes), True);
+    if PendingOld.Count > 0 then
+      PendingOld.SaveToFile(PendingFile)
+    else if FileExists(PendingFile) then
+      DeleteFile(PendingFile);
+  except
+    Log('could not write the clean-up log');
+  end;
+  if (PendingOld.Count > 0) and (not WizardSilent) then
+    MsgBox('ParaIQ has been installed.' + #13#10 + #13#10 +
+           'An older copy of ParaIQ on this computer could not be removed completely. ' +
+           'Restart this computer and run this setup once more and it will finish the ' +
+           'removal. Your client data is not affected.',
+           mbInformation, MB_OK);
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -362,7 +630,13 @@ begin
   Result := FolderMessage(ExpandConstant('{app}'));
   if Result <> '' then
     Exit;
-  MigrateOldInstall();
+  // Clearing an earlier copy must never stop the new install from going ahead.
+  try
+    RetryPendingOld();
+    MigrateOldInstall();
+  except
+    NoteMigration('clearing an earlier copy failed: ' + GetExceptionMessage);
+  end;
   StopRunningCopy(ExpandConstant('{app}'));
 end;
 
@@ -380,6 +654,7 @@ var
 begin
   if CurStep <> ssPostInstall then
     Exit;
+  WriteMigrationFiles();
   AppDir := ExpandConstant('{app}');
   OutFile := ExpandConstant('{tmp}\install_check.txt');
   if not Exec(ExpandConstant('{cmd}'),

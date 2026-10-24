@@ -154,7 +154,9 @@ check("the install path is never typed as a literal fallback elsewhere",
 
 check("an older, self-chosen install folder can be found again",
       "function GetOldInstallLocation" in text and "InstallLocation" in text
-      and "Uninstall\\{#SetupSetting(\"AppId\")}_is1" in text)
+      and "Uninstall\\{#AppIdGuid}_is1" in text)
+check("the key is spelled the way Windows stores it (one brace), never from SetupSetting",
+      "SetupSetting(" not in text)
 check("its own uninstaller is found by pattern, not a hard-coded name",
       "function FindOldUninstaller" in text and "unins*.exe" in text)
 check("a differently-located old install is migrated out before the new one is copied",
@@ -162,30 +164,71 @@ check("a differently-located old install is migrated out before the new one is c
 check("migration is skipped once the app is already in the fixed folder",
       "Lowercase(OldDir) = Lowercase(RemoveBackslashUnlessRoot(ExpandConstant('{app}')))" in text)
 check("the running copy is stopped in BOTH the old folder and the new one, by path",
-      text.count("StopRunningCopy(") == 3)
+      text.count("StopRunningCopy(") == 4)
 check("the old uninstaller runs fully silently, no prompts of its own",
       "/VERYSILENT" in text and "/SUPPRESSMSGBOXES" in text)
 
 prep_body = text.split("function PrepareToInstall")[1].split("procedure CurStepChanged")[0]
 check("migration happens from PrepareToInstall, after wizard pages are already past",
       "MigrateOldInstall" in prep_body)
-m_init = re.search(r"function InitializeSetup\(\): Boolean;\s*begin(.*?)\bend;", text, re.S)
+m_init = re.search(r"function InitializeSetup\(\): Boolean;(.*?)\nend;", text, re.S)
 check("migration does NOT happen from InitializeSetup — cancelling must not remove the old app",
       bool(m_init) and "MigrateOldInstall" not in m_init.group(1))
 
-print("\n-- the copyright warning on the licence page's own heading (0.7.19) ----")
+print("\n-- the licence page's heading is just 'Copyright Notice' (0.7.21) ----")
 check("[Messages] overrides the licence page", "[Messages]" in text)
 check("legal.iss is still included before anything in [Messages] could need it",
       text.index('#include "build\\legal.iss"') < text.index("[Messages]"))
 msg_section = text.split("[Messages]")[1].split("[Tasks]")[0]
-check("the page's bold HEADING itself carries the warning (WizardLicense)",
-      "WizardLicense=" in msg_section)
-check("the subcaption spells the warning out (LicenseLabel), accept/decline untouched",
-      "LicenseLabel=" in msg_section and "LicenseLabel3=" not in msg_section)
-low_msg = msg_section.lower()
-for w in ["tamper", "reproduc", "reverse engineering", "copyright act, 1957", "licence",
-          "revoc", "removal of this application"]:
-    check(f"the heading warning says: {w}", w in low_msg)
+msg_lines = [l for l in msg_section.splitlines() if l.strip() and not l.lstrip().startswith(";")]
+check("the page's bold heading says exactly: Copyright Notice",
+      "WizardLicense=Copyright Notice" in msg_lines)
+check("the line under it is empty",
+      "LicenseLabel=" in msg_lines)
+check("nothing else in [Messages]: those two lines only", len(msg_lines) == 2)
+check("the accept / do not accept wording is untouched (no LicenseLabel3)",
+      "LicenseLabel3=" not in msg_section)
+check("the old long warning is gone from the heading",
+      "COPYRIGHT WARNING" not in msg_section and "Tampering" not in msg_section)
+
+print("\n-- clearing an old install folder cannot silently do nothing (0.7.21) ----")
+code = text.split("\n[Code]\n")[1]
+check("the old uninstaller is still tried first", "OldUninst := FindOldUninstaller(OldDir)" in code)
+check("whatever it leaves of ours is then removed directly, by name",
+      all(f"RemoveOurFolder(OldDir, '{n}')" in code for n in ("assets", "frontend", "python", "backend"))
+      and "RemoveOurFile(OldDir, 'launcher.pyw')" in code and "RemoveOldUninstallerFiles(OldDir)" in code)
+check("direct removal runs whether or not the uninstaller did anything",
+      code.index("Whatever the uninstaller did or did not do") > code.index("Exec(OldUninst"))
+check("the old folder itself goes only when that leaves it empty (RemoveDir, never a recursive delete of it)",
+      "RemoveDir(OldDir)" in code and "DelTree(OldDir" not in code)
+check("a recursive delete only ever targets a named sub-folder of the old folder",
+      code.count("DelTree(") == 1 and "DelTree(Path, True, True, True)" in code
+      and "Path := OldDir + '\\' + Name;" in code)
+check("the data folder is never a delete target",
+      "DelTree(DataDir" not in code and "DelTree(ExpandConstant('{#DataDir}')" not in code)
+check("a folder holding the new install or the data, or a drive root, is left alone",
+      "IsInsideFolder(AppDir, OldDir)" in code and "IsInsideFolder(DataDir, OldDir)" in code
+      and "IsInsideFolder(OldDir, DataDir)" in code and "<= 3" in code)
+check("only a folder that still looks like ParaIQ is touched", "function LooksLikeParaIQ" in code
+      and "not LooksLikeParaIQ(OldDir)" in code)
+check("a backend folder that holds a data folder is kept", "KeptBackend" in code and "\\backend\\data" in code)
+check("what could not be removed is remembered and tried again next time",
+      "PendingOld.Add(OldDir)" in code and "old_install_pending.txt" in code and "procedure RetryPendingOld" in code)
+check("the retry happens before the new migration, in PrepareToInstall",
+      code.index("RetryPendingOld();") < code.index("    MigrateOldInstall();") )
+check("the list is read in InitializeSetup but nothing is removed there",
+      "PendingOld := TStringList.Create" in code and "LoadFromFile" in code)
+check("everything done is written to a log beside the data", "install_migration_log.txt" in code
+      and "procedure NoteMigration" in code)
+check("the log and the list are written after the files are in place (ssPostInstall)",
+      "WriteMigrationFiles();" in code.split("procedure CurStepChanged")[1])
+check("a failure while clearing never stops the new install (try/except)",
+      "except" in code.split("function PrepareToInstall")[1].split("StopRunningCopy(ExpandConstant('{app}'))")[0]
+      and "GetExceptionMessage" in code)
+check("the person is told only when something is left, and no folder is named",
+      "(PendingOld.Count > 0) and (not WizardSilent)" in code)
+check("the uninstaller's exit code is written down", "exit code" in code)
+check("a hand-off uninstaller is waited for", "procedure WaitForOldUninstall" in code and "Sleep(500)" in code)
 
 print(f"\n{len(PASS)} passed, {len(FAIL)} failed")
 for f in FAIL:

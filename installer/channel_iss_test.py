@@ -46,6 +46,9 @@ print("\n-- the live installer is exactly what it always was ---------------")
 d = defs(live_inc)
 check("AppId line (Inno needs the doubled brace)", channel_iss.render_appid(live).splitlines()[-1],
       "AppId={{8A7C4E12-3B5D-4F91-9C2A-1D6E8F0B7A34}")
+check("AppId as Windows stores it in the uninstall key (ONE opening brace)", d["AppIdGuid"],
+      "{8A7C4E12-3B5D-4F91-9C2A-1D6E8F0B7A34}")
+check("…and it is not the doubled spelling the AppId line needs", d["AppIdGuid"].startswith("{{"), False)
 check("install folder", d["DefaultDir"], r"{autopf}\ParaIQ")
 check("data folder", d["DataDir"], r"{commonappdata}\Paraplanner\data")
 check("firewall rule", d["FirewallRule"], "ParaIQ")
@@ -53,11 +56,23 @@ check("port", d["AppPort"], "8000")
 check("installer file prefix", d["InstallerPrefix"], "ParaIQSetup")
 check("product name", d["AppName"], "ParaIQ")
 
+print("\n-- the registry key the installer looks for is the key Windows holds (0.7.21) ----")
+# Inno writes the uninstall key from the AppId line with each doubled opening
+# brace turned into one. The installer's own lookup (AppIdGuid) must be that
+# same text, or the old install is never found (the 0.7.19 / 0.7.20 slip).
+for name, ch in (("live", live), ("demo", demo)):
+    line = channel_iss.render_appid(ch).splitlines()[-1]
+    inno_key_guid = line[len("AppId="):].replace("{{", "{")
+    check(f"{name}: lookup GUID equals the one Windows stores", defs(channel_iss.render(ch))["AppIdGuid"], inno_key_guid)
+    check(f"{name}: a lookup built from the raw AppId line would NOT match (the bug)",
+          line[len("AppId="):] == inno_key_guid, False)
+
 print("\n-- the demo installer shares nothing with it ----------------------")
 e = defs(demo_inc)
 for key in ("DefaultDir", "DataDir", "FirewallRule", "AppPort", "InstallerPrefix", "AppName"):
     check(f"demo {key} differs from live", e[key] != d[key], True, f"both {d[key]!r}")
 check("demo data folder is under ProgramData\\ParaIQ-Demo", e["DataDir"], r"{commonappdata}\ParaIQ-Demo\data")
+check("demo AppIdGuid differs from live", e["AppIdGuid"] != d["AppIdGuid"], True)
 check("demo AppId differs from live", channel_iss.render_appid(demo) != channel_iss.render_appid(live), True)
 check("demo AppId keeps Inno's doubled opening brace", channel_iss.render_appid(demo).splitlines()[-1].startswith("AppId={{"), True)
 
