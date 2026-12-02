@@ -154,14 +154,20 @@ else:
 # =========================================================================== #
 print("\n-- 2. ids that would leave their folder ------------------------------------")
 # =========================================================================== #
-for bad in ("..", ".", "", "a/b", "a\\b", "C:", "x\x00y", " lead", "trail "):
+# Names Windows cannot hold (0.7.22 round 4): on Linux they were legal, so a route
+# given one answered 404 there and crashed (500) on the owner's PC.
+WINDOWS_BAD = ('"', "<", ">", "|", "?", "*", 'a"b', "a<b", "a>b", "a|b", "a?b", "a*b",
+               '" ; DROP TABLE users; --', "cli_1.", "con", "NUL", "nul.zip", "COM1",
+               "lpt9.json", "Aux.txt", "prn")
+for bad in ("..", ".", "", "a/b", "a\\b", "C:", "x\x00y", " lead", "trail ") + WINDOWS_BAD:
     try:
         security.safe_segment(bad)
         check(f"safe_segment refuses {bad!r}", False)
     except security.UnsafeName:
         check(f"safe_segment refuses {bad!r}", True)
 for good in ("cli_1a2b3c4d5e", "case_0f9e8d7c6b", "team_ab12cd34ef", "chat_0123456789",
-             "firm", "Default", "manual_backup_20260101-2", "rev_20261201120000_ab12"):
+             "firm", "Default", "manual_backup_20260101-2", "rev_20261201120000_ab12",
+             "console_1", "nullable", "com10", "a.b", "my case 2026"):
     check(f"safe_segment keeps a real id {good!r}", security.safe_segment(good) == good)
 try:
     paths.case_dir("firm", OWNER_TEAM, "..", "..")

@@ -102,6 +102,14 @@ It went through **two rounds**. Round 1 was a code review. Round 2 was automatic
 | 26 | Low | **A made-up team name was only refused in some places.** The rule "a team an owner names must exist" had been written in one copy of the team lookup, but five screens' worth of routes each had their own copy. The chat, extraction and readiness copies still let an unknown team name through to the disk: a stray folder named after it on Linux, a 500 on Windows (where a name like `a"b` cannot be a folder). | **Fixed**: one shared rule (`services/auth.team_for_request`) that all five now call, so the copies cannot drift apart again |
 | 27 | Low | **Saving a CCM, or adding a case, for a client or case that does not exist built folders for it.** The file writer creates any missing folder, so a signed-in user could create empty folder trees with names of their choosing (a 500 on Windows). No data was exposed or changed. | **Fixed**: both now answer "not found" first. The abuse test now also looks at the disk after the hostile requests and fails if any refused request left a folder or file behind |
 
+**Found on the second run on the Windows PC (round 4):**
+
+| # | Severity | Weakness | Status |
+|---|---|---|---|
+| 28 | Low | **A name Windows cannot hold reached the disk.** The shared name rule (`safe_segment`) refused `..`, slashes and `:` but allowed `" < > | ? *`. On Linux those are legal characters, so a route given one looked for a file, found nothing and answered 404. On Windows the same name makes the file call fail (WinError 123), and `DELETE /api/backups/{id}` answered 500. No data was exposed or changed. | **Fixed** in the rule itself, once: `safe_segment` now also refuses `" < > | ? *`, a trailing dot, and the Windows device names (CON, NUL, COM1...). Every route that turns an id into a path inherits it, so the id is refused (404) before it can reach the disk. Real ids (`cli_...`, `case_...`, `team_...`) are unaffected. |
+
+Why Linux never showed it, and the permanent answer: `backend/tests/_winnames.py` makes a Linux test run refuse those characters the way Windows does. `route_abuse_test.py` switches it on and now sends each such character, a trailing dot and the device names as ids (8,779 hostile requests a run, up from 5,485). With the fix removed the suite fails on Linux; with it, it passes. `security_test.py` pins the rule itself (153 checks).
+
 Also from that run, two test problems with no effect on the app: the file-read test built a web address out of a Windows path that no browser could send (it now skips such an address instead of crashing), and the telemetry test compared a total that also counts waiting records (it now counts exactly the chat messages sent and says what else went with them). A real double-send still fails it.
 
 **Checked and already sound, so left unchanged:**

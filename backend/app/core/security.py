@@ -47,7 +47,13 @@ class UnsafeName(ValueError):
 
 # Characters no id the app makes ever contains, and that change what a path means:
 # separators, a drive or alternate-data-stream colon, and control characters.
-_BAD_SEGMENT = re.compile(r"[/\\:\x00-\x1f\x7f]")
+# 0.7.22 (round 4): also the characters Windows will not allow in a file name at all
+# (" < > | ? *). On Linux those are legal, so a route given one looked for a file,
+# found nothing and answered 404; on Windows the same name makes the file call
+# itself fail (WinError 123), and a delete answered 500. The rule lives HERE, once,
+# so every route that turns an id into a path inherits it and the id is refused
+# before it can reach the disk, on either system.
+_BAD_SEGMENT = re.compile(r'[/\\:"<>|?*\x00-\x1f\x7f]')
 
 
 def safe_segment(value, what: str = "id") -> str:
@@ -61,7 +67,12 @@ def safe_segment(value, what: str = "id") -> str:
     """
     s = "" if value is None else str(value)
     if (not s or s in (".", "..") or len(s) > 200 or _BAD_SEGMENT.search(s)
-            or s != s.strip()):
+            or s != s.strip()
+            # Windows drops a trailing dot, so "cli_1." would silently name "cli_1".
+            or s.endswith(".")
+            # CON, NUL, COM1 ... are devices on Windows whatever the extension
+            # ("nul.zip" is still NUL), so they can never be a folder or file id.
+            or s.partition(".")[0].strip().lower() in _WIN_RESERVED):
         raise UnsafeName(f"not a valid {what}")
     return s
 

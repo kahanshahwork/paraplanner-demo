@@ -73,6 +73,8 @@ The Word export uses the same repair (rules). A figure that still cannot be draw
 - Two tests that sometimes failed for reasons unrelated to security were made reliable (telemetry and removal).
 - **Found on the first Windows run:** a made-up team name was refused in only two of five places (one shared rule now), and saving a CCM or adding a case for something that does not exist built folders for it (both now answer "not found"). The abuse test also checks the disk now. Two Windows-only test problems were fixed (security_test, telemetry_durability_test). Files: `services/auth.py`, `routers/api.py`, `backup.py`, `chat.py`, `extraction.py`, `readiness.py`.
 
+- **Second Windows run (round 4):** the only failing suite was `route_abuse_test`: `DELETE /api/backups/{id}` with an id containing `"` answered 500 on Windows (Windows cannot hold that character in a file name; Linux can, so it answered 404 there). Fixed at the source: `safe_segment` (`core/security.py`) now also refuses `" < > | ? *`, a trailing dot and Windows device names, so every route inherits it. New `backend/tests/_winnames.py` makes Linux test runs refuse such names the way Windows does; `route_abuse_test.py` uses it and sends each such name (8,779 requests); `security_test.py` pins the rule (153 checks). Mutation-checked: with the fix removed both fail on Linux.
+
 ### 2.8 The model's reasoning is no longer shown
 
 - **The server no longer sends reasoning text to the browser at all.** Not to the screen, and not over the network. The browser gets a text-free signal the moment reasoning starts, and at most once a second after.

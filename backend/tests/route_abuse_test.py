@@ -36,7 +36,12 @@ _TMP = tempfile.mkdtemp(prefix="pp-abuse-")
 os.environ["PP_DATA_ROOT"] = _TMP
 os.environ.setdefault("PP_DEFAULT_EXTRACTION_MODEL", "openrouter:test/default-model")
 import _paths  # noqa: F401,E402
+import _winnames                                         # noqa: E402
 import test_activation_support                           # noqa: E402
+# Windows refuses  " < > | ? *  in a file name; Linux does not. With this on, a route
+# that lets such a name reach the disk crashes HERE, on Linux, as it would on the
+# owner's PC (see _winnames.py). Does nothing when the suite runs on Windows itself.
+_winnames.install()
 for stray in ("PP_OPENROUTER_API_KEY", "PP_LICENCE_KEY", "PP_CONTROL_URL",
               "PP_FIRM_NAME", "PP_RES_URL", "PP_ALLOWED_HOSTS"):
     os.environ.pop(stray, None)
@@ -315,7 +320,13 @@ print("\n-- 3. hostile values in every id, query value and body field --------")
 HOSTILE = ["..", "../../etc", "%2e%2e", ".", "con", "NUL.txt", "x" * 3000,
            "<script>alert(1)</script>", "' OR '1'='1' --", "\" ; DROP TABLE users; --",
            "😀ओ丁", "-1", "0", "99999999999999999999999", "true", "null", "{}", "C:",
-           "\\\\host\\share\\x", "%00", "a" * 200 + ".pdf"]
+           "\\\\host\\share\\x", "%00", "a" * 200 + ".pdf",
+           # Names Windows cannot hold, one character at a time and inside a word, plus
+           # a trailing dot and the device names (0.7.22 round 4: the single `"` in the
+           # injection text above was the only one tried, and it was enough to crash
+           # a delete on Windows while Linux answered 404).
+           '"', "<", ">", "|", "?", "*", 'a"b', "a<b", "a>b", "a|b", "a?b", "a*b",
+           "name.", "COM1", "lpt9.json", "con.zip", "Nul", "trailing "]
 BODY_HOSTILE = ["", "x" * 200000, 10 ** 40, -1, None, True, [], {}, [1, 2, 3],
                 {"a": {"b": {"c": [None]}}}, "<script>alert(1)</script>", "../../../x",
                 "\u0000", "😀" * 500, 1.5e308]
