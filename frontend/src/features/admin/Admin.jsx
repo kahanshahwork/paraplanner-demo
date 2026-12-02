@@ -81,7 +81,10 @@ function PersonRow({ p, me, isOwner, onToggle, onPassword, onDelete }) {
 
       <span className="spacer" />
 
-      {!isSelf && (
+      {/* A team admin manages the members of their own team; only the owner
+          manages owners and team admins. The server enforces this too -- the
+          buttons are hidden so nobody is offered something that will be refused. */}
+      {!isSelf && (isOwner || p.role === "member") && (
         <div className="person-actions">
           <button className="ghost" onClick={() => onPassword(p)}
                   title="Set a temporary password if they have forgotten theirs">Reset password</button>
@@ -135,8 +138,8 @@ export default function Admin() {
   };
 
   const addUser = async (teamId) => {
-    if (!nu.username.trim() || nu.password.length < 8) {
-      setError("A username and a password of at least 8 characters are required.");
+    if (!nu.username.trim() || nu.password.length < 10) {
+      setError("A username and a password of at least 10 characters are required.");
       return;
     }
     setBusy(true);
@@ -167,7 +170,7 @@ export default function Admin() {
 
   const resetPassword = async (u) => {
     const pw = prompt(`Temporary password for ${u.display_name || u.username} (user ID: ${u.username}). ` +
-                      `At least 8 characters. They will be asked to choose their own when they sign in.`);
+                      `At least 10 characters. They will be asked to choose their own when they sign in.`);
     if (!pw) return;
     try {
       await api.setPassword(u.user_id, pw);
@@ -265,7 +268,7 @@ export default function Admin() {
                 <label htmlFor={"p-" + t.team_id}>Password</label>
                 <input id={"p-" + t.team_id} type="password" value={nu.password}
                        onChange={(e) => setNu({ ...nu, password: e.target.value })} />
-                <span className="hint">At least 8 characters.</span>
+                <span className="hint">At least 10 characters, and not a common password or your user ID.</span>
               </div>
               <div className="field">
                 <label htmlFor={"r-" + t.team_id}>Role</label>

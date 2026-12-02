@@ -228,7 +228,7 @@ async function convert(tokens, ctx) {
 
 async function figureParagraphs(kind, source, ctx) {
   const r = await renderFigure(kind, source);
-  if (!r.ok) { ctx.warnings.push(`A ${kind === "chart" ? "chart" : "diagram"}${""} could not be drawn and was left out (${r.error}).`); return []; }
+  if (!r.ok) { ctx.warnings.push(`A ${kind === "chart" ? "chart" : "diagram"} could not be drawn and was left out.`); return []; }
   let png;
   try { png = await svgToPng(r.svg, { scale: 2.5, maxWidth: 900 }); }
   catch (e) { ctx.warnings.push(`A figure could not be turned into a picture and was left out (${e.message}).`); return []; }

@@ -124,7 +124,7 @@ try:
           "; ".join(f"{k}: {v[0][2][:60]}" for k, v in list(found.items())[:5]))
     check("the launcher is stripped but still a script", (tmp / "launcher.pyw").is_file() and "#" not in (tmp / "launcher.pyw").read_text(encoding="utf-8"))
     env = dict(os.environ, PP_DATA_ROOT=str(tmp / "data"))
-    r = subprocess.run([sys.executable, "-I", "-c", "import sys; sys.path.insert(0, '.'); from app.main import app; print(len(app.routes))"],
+    r = subprocess.run([sys.executable, "-I", "-c", "import sys; sys.path.insert(0, '.'); from app.main import app; print(len(app.openapi()['paths']))"],
                        capture_output=True, encoding="utf-8", errors="replace", cwd=str(tmp / "backend"), env=env)
     check("the compiled application starts and has its routes", r.returncode == 0 and r.stdout.strip().isdigit() and int(r.stdout) > 50,
           (r.stdout + r.stderr)[-400:])

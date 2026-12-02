@@ -20,6 +20,9 @@ WHAT IT RUNS
   worker     kit-service/*_test.mjs + *_test.py   the control plane (the .mjs need Node)
   frontend   frontend/src/**/*.test.mjs   the screen's own logic (table repair, chart JSON); needs Node
   admin      <admin>/backend/admin_test.py  the admin panel (a separate folder)
+  audit      installer/dependency_audit.py  every shipped library checked for published
+                                            security advisories (pip-audit + npm audit;
+                                            needs `pip install pip-audit` and internet)
 
 WHY IT EXISTS. Thirty-odd test files across four folders, each run by hand, meant
 "are we fine?" had no answer unless someone remembered every one. A suite nobody
@@ -42,6 +45,7 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures as cf
+import importlib.util
 import os
 import re
 import shutil
@@ -122,6 +126,14 @@ def collect(admin_arg: str | None) -> tuple[list[Suite], list[str]]:
     elif node:
         for f in front_tests:
             suites.append(Suite("frontend", f.stem, [node, str(f)], REPO / "frontend", False))
+
+    audit = REPO / "installer" / "dependency_audit.py"
+    if audit.is_file():
+        if shutil.which("pip-audit") or importlib.util.find_spec("pip_audit"):
+            suites.append(Suite("audit", "dependency_audit", [py, str(audit)], REPO, True))
+        else:
+            skipped.append("audit: pip-audit is not installed, so the shipped libraries were "
+                           "not checked for published security fixes (pip install pip-audit)")
 
     admin = find_admin(admin_arg)
     if admin:
@@ -243,7 +255,7 @@ def report(done: list[Suite], skipped: list[str], verbose: bool, wall: float) ->
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Run every test suite; say whether it is safe to build.")
-    ap.add_argument("--only", choices=["backend", "installer", "worker", "frontend", "admin"])
+    ap.add_argument("--only", choices=["backend", "installer", "worker", "frontend", "admin", "audit"])
     ap.add_argument("-k", dest="match", help="only suites whose name contains this")
     ap.add_argument("--serial", action="store_true")
     ap.add_argument("-v", "--verbose", action="store_true")

@@ -11,8 +11,10 @@ from __future__ import annotations
 
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
+
+from app.core import security as _security
 
 from app.routers.auth import current_user
 from app.services import auth, legal, recovery
@@ -38,7 +40,16 @@ def _guard(fn, *a):
 
 
 @recovery_router.post("/auth/forgot/request")
-def forgot_request():
+def forgot_request(request: Request):
+    # Three requests an hour from any one OTHER PC, on top of the firm-wide five.
+    # Without it, one PC on the network could use up all five every hour and
+    # keep the real owner from ever asking. The host PC itself is not counted
+    # here, so the owner sitting at it is held only by the firm-wide limit.
+    ip = _security.client_ip(request)
+    wait = None if _security.is_loopback(ip) else _security.forgot_limiter.hit(ip)
+    if wait:
+        raise HTTPException(429, "too many reset requests from this computer - "
+                                 "please try again later", headers={"Retry-After": str(wait)})
     return _guard(recovery.request_reset)
 
 

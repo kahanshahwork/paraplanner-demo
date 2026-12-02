@@ -16,9 +16,10 @@ from __future__ import annotations
 import logging
 
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional
 
+from app.core import security as _security
 from app.services import auth
 from app.services import legal as _legal
 from app.storage import db
@@ -89,37 +90,43 @@ def require_team_admin(user: auth.User = Depends(current_user)) -> auth.User:
 # Bodies
 # --------------------------------------------------------------------------- #
 
+# Upper limits on every field a sign-in screen sends. Far above anything a person
+# types; they stop a megabyte-long "password" being hashed 600,000 times over.
+_NAME = 256
+_PW = 4096
+
+
 class SignupBody(BaseModel):
-    username: str
-    password: str
-    display_name: str = ""
-    firm_name: str = ""
+    username: str = Field(max_length=_NAME)
+    password: str = Field(max_length=_PW)
+    display_name: str = Field("", max_length=_NAME)
+    firm_name: str = Field("", max_length=_NAME)
 
 
 class LoginBody(BaseModel):
-    username: str
-    password: str
+    username: str = Field(max_length=_NAME)
+    password: str = Field(max_length=_PW)
 
 
 class NewUserBody(BaseModel):
-    username: str
-    password: str
-    display_name: str = ""
-    role: str = "member"
-    team_id: Optional[str] = None
+    username: str = Field(max_length=_NAME)
+    password: str = Field(max_length=_PW)
+    display_name: str = Field("", max_length=_NAME)
+    role: str = Field("member", max_length=20)
+    team_id: Optional[str] = Field(None, max_length=64)
 
 
 class NewTeamBody(BaseModel):
-    name: str
+    name: str = Field(max_length=_NAME)
 
 
 class PasswordBody(BaseModel):
-    password: str
+    password: str = Field(max_length=_PW)
 
 
 class OwnPasswordBody(BaseModel):
-    current_password: str
-    new_password: str
+    current_password: str = Field(max_length=_PW)
+    new_password: str = Field(max_length=_PW)
 
 
 # --------------------------------------------------------------------------- #
@@ -171,7 +178,7 @@ def state(pp_session: Optional[str] = Cookie(default=None, alias=COOKIE_NAME)):
 
 
 @auth_router.post("/signup")
-def signup(body: SignupBody, response: Response):
+def signup(body: SignupBody, response: Response, request: Request):
     """Create the first owner. Works once, on a blank install, then never again."""
     if db.has_any_user():
         raise HTTPException(409, "this installation is already set up — sign in instead")
@@ -239,18 +246,39 @@ def signup(body: SignupBody, response: Response):
         log.warning("could not create the owner's team: %s", exc)
 
     token = auth.login(body.username, body.password)
-    _set_cookie(response, token)
+    _set_cookie(response, token, request)
     return {"ok": True, "user_id": user.user_id, "role": user.role}
 
 
 @auth_router.post("/login")
-def login(body: LoginBody, response: Response, request: Request):
+def login(body: LoginBody, response: Response, request: Request,
+          pp_session: Optional[str] = Cookie(default=None, alias=COOKIE_NAME)):
+    # GUESSING IS SLOWED TO A CRAWL (core/security.py, LoginGuard): five wrong
+    # passwords for one user ID from one address pause that user ID from that
+    # address for 15 minutes. Checked BEFORE the password is, so a paused guesser
+    # costs no hashing at all. Never permanent, never firm-wide.
+    ip = _security.client_ip(request)
+    wait = _security.login_guard.retry_after(body.username, ip)
+    if wait:
+        minutes = max(1, round(wait / 60))
+        raise HTTPException(
+            429, f"Too many wrong passwords. Sign-in for this user ID is paused on this "
+                 f"computer for about {minutes} minute{'s' if minutes != 1 else ''}. "
+                 f"If you have forgotten your password, ask your firm owner to reset it.",
+            headers={"Retry-After": str(wait)})
     token = auth.login(body.username, body.password)
     if token is None:
+        _security.login_guard.failed(body.username, ip)
         # One message for a wrong name and a wrong password. Telling them apart
         # turns a password guess into a two-step problem.
         raise HTTPException(401, "incorrect username or password")
-    _set_cookie(response, token)
+    _security.login_guard.succeeded(body.username, ip)
+    # A NEW SESSION AT EVERY SIGN-IN, AND THE OLD ONE ENDS. A session token that
+    # was planted in this browser before sign-in (or left from someone else's)
+    # never becomes a signed-in session.
+    if pp_session:
+        auth.logout(pp_session)
+    _set_cookie(response, token, request)
     user = auth.user_for_token(token)
     return {"ok": True, "must_change_password": user.must_change,
             "user": {"username": user.username, "role": user.role,
@@ -283,6 +311,7 @@ def set_active_team(body: ActiveTeamBody, response: Response,
     """
     if not user.is_owner:
         raise HTTPException(403, "only the firm owner works across teams")
+    body.team_id = (body.team_id or "").strip() or None   # "" means "none chosen"
     if body.team_id and auth.get_team(body.team_id) is None:
         raise HTTPException(404, "no such team")
     auth.set_active_team(pp_session or "", body.team_id)
@@ -376,10 +405,15 @@ def get_teams(user: auth.User = Depends(current_user)):
 def post_team(body: NewTeamBody, user: auth.User = Depends(require_owner)):
     try:
         return auth.create_team(body.name)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
     except Exception as exc:                        # noqa: BLE001
         if "UNIQUE" in str(exc):
             raise HTTPException(409, f"a team called '{body.name}' already exists") from exc
-        raise HTTPException(400, str(exc)) from exc
+        # Anything else is a fault, not a reason to show the person a database
+        # message: logged here, and answered as a plain server error.
+        log.exception("could not create a team")
+        raise HTTPException(500, "the team could not be created") from exc
 
 
 # ---- users ----------------------------------------------------------------
@@ -410,16 +444,32 @@ def post_user(body: NewUserBody, user: auth.User = Depends(require_team_admin)):
             "role": created.role, "team_id": created.team_id}
 
 
+def _may_manage(user: auth.User, target: auth.User) -> None:
+    """Whether `user` may reset or disable `target`. Raises 403 if not.
+
+    A TEAM ADMIN MANAGES MEMBERS OF THEIR OWN TEAM, AND NOBODY ELSE. Before
+    0.7.22 a team admin could reset the password of -- or disable -- the firm
+    OWNER whenever the owner was in their team, and any other team admin: one
+    compromised team-admin account was the whole firm. Only an owner manages
+    owners and team admins.
+    """
+    if user.is_owner:
+        return
+    if target.team_id is None or target.team_id != user.team_id:
+        raise HTTPException(403, "that user is not in your team")
+    if target.role in ("owner", "team_admin"):
+        raise HTTPException(403, "only the firm owner can do this for an owner or a team admin")
+
+
 @auth_router.post("/users/{user_id}/status")
 def post_status(user_id: str, status: str,
                 user: auth.User = Depends(require_team_admin)):
     target = auth.get_user(user_id)
     if target is None:
         raise HTTPException(404, "no such user")
-    if not user.may_see_team(target.team_id) and not user.is_owner:
-        raise HTTPException(403, "that user is not in your team")
     if target.user_id == user.user_id:
         raise HTTPException(400, "you cannot disable your own account")
+    _may_manage(user, target)
     if status not in ("active", "disabled"):
         raise HTTPException(400, "status must be active or disabled")
     auth.set_user_status(user_id, status)
@@ -429,15 +479,22 @@ def post_status(user_id: str, status: str,
 @auth_router.post("/users/{user_id}/password")
 def post_password(user_id: str, body: PasswordBody,
                   user: auth.User = Depends(current_user)):
-    """Change a password. Yours always; someone else's only if you manage them."""
-    if user_id != user.user_id:
-        if not user.can_manage_team:
-            raise HTTPException(403, "you cannot change another user's password")
-        target = auth.get_user(user_id)
-        if target is None:
-            raise HTTPException(404, "no such user")
-        if not user.is_owner and target.team_id != user.team_id:
-            raise HTTPException(403, "that user is not in your team")
+    """Set someone else's password, as a temporary one. Only if you manage them.
+
+    YOUR OWN PASSWORD IS CHANGED AT /password/change, WHICH ASKS FOR THE CURRENT
+    ONE. This route used to change your own with no such question, so anyone who
+    got hold of an open session -- a PC left signed in -- could set a password of
+    their choosing and keep the account. No screen ever used it for that.
+    """
+    if user_id == user.user_id:
+        raise HTTPException(400, "to change your own password, use Change password "
+                                 "(it asks for the one you have now)")
+    if not user.can_manage_team:
+        raise HTTPException(403, "you cannot change another user's password")
+    target = auth.get_user(user_id)
+    if target is None:
+        raise HTTPException(404, "no such user")
+    _may_manage(user, target)
     # A password somebody ELSE chose is temporary: the person must replace it
     # with their own before the app opens. Your own is never temporary.
     other = user_id != user.user_id
@@ -462,15 +519,16 @@ def change_own_password(body: OwnPasswordBody,
     return {"ok": True}
 
 
-def _set_cookie(response: Response, token: str) -> None:
+def _set_cookie(response: Response, token: str, request: Optional[Request] = None) -> None:
     response.set_cookie(
         COOKIE_NAME, token,
         httponly=True,          # unreadable from JavaScript
         samesite="lax",
-        # NOT secure=True. This runs over plain HTTP on an office LAN, and a
-        # secure cookie would simply never be sent — locking every user out
-        # with no visible reason. Revisit if this ever gets a TLS front.
-        secure=False,
+        # Secure ONLY when the page itself came over HTTPS. This runs over plain
+        # HTTP on an office LAN, and a secure cookie would simply never be sent
+        # there -- locking every user out with no visible reason. Behind an HTTPS
+        # front it is set automatically.
+        secure=bool(request is not None and request.url.scheme == "https"),
         max_age=db.SESSION_DAYS * 24 * 3600,
         path="/",
     )

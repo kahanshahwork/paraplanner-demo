@@ -35,10 +35,18 @@ exactly one team.
 """
 from pathlib import Path
 from app.core.config import DATA_ROOT
+from app.core.security import safe_segment as _seg
+
+# EVERY ID THAT BECOMES A FOLDER OR FILE NAME IS CHECKED HERE, ONCE. Ids reach this
+# module from URLs, and an id of ".." or "a/b" would walk out of the folder it is
+# meant to name -- into another client, another team, or the data root itself.
+# _seg() passes every real id unchanged and raises UnsafeName (a ValueError) for
+# anything else; main.py turns that into a plain 404, the same answer an id that
+# does not exist gets.
 
 
 def firm_dir(firm: str) -> Path:
-    return DATA_ROOT / firm
+    return DATA_ROOT / _seg(firm, "firm")
 
 
 def team_dir(firm: str, team: str) -> Path:
@@ -48,7 +56,7 @@ def team_dir(firm: str, team: str) -> Path:
         # a bug in the caller, and letting it through would put one team's
         # client where every team can see it.
         raise ValueError("a team is required to build this path")
-    return firm_dir(firm) / "teams" / team
+    return firm_dir(firm) / "teams" / _seg(team, "team")
 
 
 def chats_dir(firm: str, team: str) -> Path:
@@ -56,7 +64,7 @@ def chats_dir(firm: str, team: str) -> Path:
 
 
 def chat_file(firm: str, team: str, chat_id: str) -> Path:
-    return chats_dir(firm, team) / f"{chat_id}.json"
+    return chats_dir(firm, team) / f"{_seg(chat_id, 'chat')}.json"
 
 
 def clients_dir(firm: str, team: str) -> Path:
@@ -64,7 +72,7 @@ def clients_dir(firm: str, team: str) -> Path:
 
 
 def client_dir(firm: str, team: str, client_id: str) -> Path:
-    return clients_dir(firm, team) / client_id
+    return clients_dir(firm, team) / _seg(client_id, "client")
 
 
 def client_meta(firm: str, team: str, client_id: str) -> Path:
@@ -76,7 +84,7 @@ def cases_dir(firm: str, team: str, client_id: str) -> Path:
 
 
 def case_dir(firm: str, team: str, client_id: str, case_id: str) -> Path:
-    return cases_dir(firm, team, client_id) / case_id
+    return cases_dir(firm, team, client_id) / _seg(case_id, "case")
 
 
 def case_meta(firm: str, team: str, client_id: str, case_id: str) -> Path:
@@ -112,7 +120,7 @@ def runs_dir(firm: str, team: str, client_id: str, case_id: str, kind: str) -> P
 
 
 def run_file(firm: str, team: str, client_id: str, case_id: str, kind: str, run_id: str) -> Path:
-    return runs_dir(firm, team, client_id, case_id, kind) / f"{run_id}.json"
+    return runs_dir(firm, team, client_id, case_id, kind) / f"{_seg(run_id, 'run')}.json"
 
 
 def ccm_dir(firm: str, team: str, client_id: str, case_id: str) -> Path:
@@ -128,7 +136,7 @@ def ccm_pointer(firm: str, team: str, client_id: str, case_id: str) -> Path:
 
 
 def ccm_snapshot(firm: str, team: str, client_id: str, case_id: str, soa_id: str) -> Path:
-    return ccm_dir(firm, team, client_id, case_id) / "snapshots" / f"{soa_id}.json"
+    return ccm_dir(firm, team, client_id, case_id) / "snapshots" / f"{_seg(soa_id, 'snapshot')}.json"
 
 
 # ------------------------------------------------------------------ backups ---
@@ -156,13 +164,13 @@ def backups_root(firm: str) -> Path:
 def team_backups_dir(firm: str, team: str) -> Path:
     if not team:
         raise ValueError("a team is required to build a backup path")
-    return backups_root(firm) / team
+    return backups_root(firm) / _seg(team, "team")
 
 
 def backup_archive(firm: str, team: str, backup_id: str) -> Path:
-    return team_backups_dir(firm, team) / f"{backup_id}.zip"
+    return team_backups_dir(firm, team) / f"{_seg(backup_id, 'backup')}.zip"
 
 
 def backup_manifest(firm: str, team: str, backup_id: str) -> Path:
     """Sidecar, so the list can be built without opening every archive."""
-    return team_backups_dir(firm, team) / f"{backup_id}.json"
+    return team_backups_dir(firm, team) / f"{_seg(backup_id, 'backup')}.json"

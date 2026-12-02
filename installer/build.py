@@ -717,7 +717,9 @@ def verify() -> None:
         [str(STAGE / "python" / "python.exe"), "-c",
          "import sys; sys.path.insert(0, '.'); "
          "from app.main import app; "
-         "print('routes:', len(app.routes))"],
+         # Counted from the API description, not app.routes: newer FastAPI keeps
+         # each included router as ONE entry there, so that number says little.
+         "print('routes:', len(app.openapi()['paths']))"],
         capture_output=True, encoding="utf-8", errors="replace", cwd=str(STAGE / "backend"), env=env)
     if out.returncode != 0:
         fail("the bundled interpreter cannot import the app:\n"

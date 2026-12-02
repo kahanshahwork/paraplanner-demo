@@ -448,6 +448,8 @@ def stream_extraction(rendered, model_id: str, max_tokens: int | None = None,
     trace = {}
     t_start = _time.time()
     ttft_ms = None
+    from app.services.reasoning_signal import ReasoningSignal
+    _thinking = ReasoningSignal()
     for ev in router.stream(model_id=model_id, reasoning_effort=reasoning_effort, messages=messages,
                             max_tokens=max_tokens, temperature=0.0, response_json=True):
         if ev["type"] in ("delta", "reasoning") and ttft_ms is None:
@@ -456,12 +458,14 @@ def stream_extraction(rendered, model_id: str, max_tokens: int | None = None,
             full_text += ev["text"]
             yield {"type": "delta", "text": ev["text"]}
         elif ev["type"] == "reasoning":
-            # FORWARDED, NOT DROPPED. This branch did not exist, so a reasoning
-            # model on a dozen documents thought for minutes with nothing on the
-            # wire and the panel sat empty — the state people refresh out of and
-            # lose the run. It is never mixed into full_text: the extraction
-            # output must parse as JSON and thinking is not part of it.
-            yield {"type": "reasoning", "text": ev["text"]}
+            # A SIGNAL, NOT THE TEXT (0.7.22, see services/reasoning_signal.py).
+            # The screen needs to know the model is thinking -- a dozen documents
+            # can mean minutes of it, and an empty panel is what people refresh
+            # out of -- but not what it is thinking: that shows how the app works
+            # underneath. At most one text-free signal a second. It is never
+            # mixed into full_text: the extraction output must parse as JSON.
+            if _thinking.due():
+                yield {"type": "reasoning"}
         elif ev["type"] == "error":
             yield {"type": "error", "error": ev["error"],
                    "tokens_in": tokens_in, "tokens_out": tokens_out,

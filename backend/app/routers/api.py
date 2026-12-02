@@ -13,10 +13,10 @@ anything that writes requires a real team, because data owned by nobody is data
 no session can reach.
 """
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 from typing import Optional
 
-from app.models.domain import ClientCreate, CaseCreate
+from app.models.domain import ClientCreate, CaseCreate, ClientStatus
 from app.routers.auth import current_user
 from app.services import auth as auth_svc
 from app.storage.repositories import ClientRepo, CaseRepo, CCMRepo
@@ -38,14 +38,8 @@ def _team_of(user, requested: Optional[str] = None) -> str:
     advisors kept working, because that endpoint handles owners separately. A
     confusing half-broken app rather than a clear refusal.
     """
-    from fastapi import HTTPException
     from app.services import auth as _auth
-    if not user.is_owner:
-        return user.team_id
-    team = requested or _auth.resolve_team(user)
-    if not team:
-        raise HTTPException(400, "no teams exist yet — create one first")
-    return team
+    return _auth.team_for_request(user, requested)    # the one shared copy of the rule
 
 
 def _clients(user, team=None) -> ClientRepo:
@@ -68,9 +62,9 @@ def _ccm(user, team=None) -> CCMRepo:
 # that constraint is what gives every client and case beneath them a team.
 
 class AdvisorBody(BaseModel):
-    name: str
-    email: str = ""
-    team_id: Optional[str] = None
+    name: str = Field(max_length=200)
+    email: str = Field("", max_length=254)
+    team_id: Optional[str] = Field(None, max_length=64)
 
 
 @api.get("/advisors", tags=["advisors"])
@@ -185,10 +179,19 @@ def get_client(client_id: str, team: Optional[str] = None, user=Depends(current_
 
 
 class ClientPatch(BaseModel):
-    display_name: Optional[str] = None
-    status: Optional[str] = None
-    mobile: Optional[str] = None
-    email: Optional[str] = None
+    # TYPED LIKE THE RECORD IT CHANGES. `status` was a plain string, so a PATCH
+    # with status "" (or anything but active/inactive) was WRITTEN to the client's
+    # file -- and from then on every screen that read that client failed, until
+    # somebody edited the file by hand. Found by tests/route_abuse_test.py.
+    display_name: Optional[str] = Field(None, max_length=200)
+    status: Optional[ClientStatus] = None
+    mobile: Optional[str] = Field(None, max_length=60)
+    email: Optional[str] = Field(None, max_length=254)
+
+    @field_validator("status", mode="before")
+    @classmethod
+    def _no_lead(cls, v):
+        return "active" if v == "lead" else v       # the retired status, as everywhere
 
 
 @api.patch("/clients/{client_id}", tags=["clients"])
@@ -222,6 +225,10 @@ def list_cases(client_id: str, team: Optional[str] = None, user=Depends(current_
 def create_case(client_id: str, body: CaseCreate, team: Optional[str] = None, user=Depends(current_user)):
     if body.client_id != client_id:
         raise HTTPException(400, "client_id mismatch")
+    # The client must exist. Writing a case for one that does not would build a
+    # folder tree named after whatever the caller sent (0.7.22).
+    if not _clients(user, team).get(client_id):
+        raise HTTPException(404, "client not found")
     return _cases(user, team).create(body)
 
 
@@ -260,6 +267,11 @@ def save_ccm(client_id: str, case_id: str, body: CCMSave, team: Optional[str] = 
     # replaced by the stored version (by id), and an id the app never stored is
     # dropped. Sending fewer tables is the person removing them, and is honoured.
     from app.routers.extraction import canonical_tables_for_save
+    # The case must exist. The file writer creates any missing folder, so a save to
+    # a client/case that was never made used to build a folder tree named after
+    # whatever the caller sent -- a stray folder on Linux, a 500 on Windows (0.7.22).
+    if not _cases(user, team).get(client_id, case_id):
+        raise HTTPException(404, "case not found")
     ccm = canonical_tables_for_save(_team_of(user, team), client_id, case_id, body.ccm)
     version = _ccm(user, team).save(client_id, case_id, ccm)
     return {"version": version}

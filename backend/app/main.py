@@ -20,6 +20,9 @@ _logsetup.install()
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from app.core import security as _security
 
 from app.core import settings as _settings
 from app.core.settings import BASE_DIR
@@ -66,9 +69,59 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Outermost of ours: it sees every request, records server faults, and notes
-# which screen build each browser is running. Plain ASGI so streaming is untouched.
+# It sees every request, records server faults, and notes which screen build
+# each browser is running. Plain ASGI so streaming is untouched.
 app.add_middleware(FleetMiddleware)
+
+# OUTERMOST: the security gate (core/security.py). Refuses a path that tries to
+# leave its folder, an address this PC is not called (DNS rebinding) and a
+# state-changing request from another website (CSRF), before anything else runs;
+# and puts the protective headers, including the page's Content-Security-Policy,
+# on every response. Plain ASGI as well, so streamed replies are untouched.
+app.add_middleware(_security.SecurityMiddleware,
+                   index_html=BASE_DIR.parent / "frontend" / "dist" / "index.html",
+                   dev_origins=_dev_origins)
+
+
+from fastapi.exceptions import RequestValidationError  # noqa: E402
+
+_FIELD_NAMES = {"username": "user ID", "password": "password", "new_password": "new password",
+                "current_password": "current password", "display_name": "name",
+                "licence_key": "licence key", "control_url": "activation address"}
+
+
+@app.exception_handler(RequestValidationError)
+async def _invalid_request(request: Request, exc: RequestValidationError):
+    """A request whose fields are the wrong shape gets ONE plain sentence.
+
+    FastAPI's own answer was a list of technical records, which the screen showed
+    as "422" -- and each record carried the offending value back, so a 20 MB
+    "password" was sent straight back to whoever sent it. Now: what was wrong, in
+    words, and never the value itself.
+    """
+    parts = []
+    for e in exc.errors()[:3]:
+        loc = [str(x) for x in e.get("loc", ()) if x not in ("body", "query", "path", "header")]
+        field = _FIELD_NAMES.get(loc[-1], loc[-1].replace("_", " ")) if loc else "the request"
+        kind = str(e.get("type", ""))
+        limit = (e.get("ctx") or {}).get("max_length")
+        if kind == "string_too_long" and limit:
+            parts.append(f"the {field} is too long (at most {limit:,} characters)")
+        elif kind in ("missing", "value_error.missing"):
+            parts.append(f"the {field} is missing")
+        elif kind.startswith("json") or field == "the request":
+            parts.append("the request could not be read")
+        else:
+            parts.append(f"the {field} is not in the expected form")
+    text = "; ".join(dict.fromkeys(parts)) or "the request could not be read"
+    return JSONResponse({"detail": text[0].upper() + text[1:] + "."}, status_code=422)
+
+
+@app.exception_handler(_security.UnsafeName)
+async def _unsafe_name(request: Request, exc: _security.UnsafeName):
+    """An id that would leave its folder ("..", "a/b") gets the same answer as an
+    id that does not exist. Saying more would only help someone probing."""
+    return JSONResponse({"detail": "not found"}, status_code=404)
 
 app.include_router(fleet_router)       # /api/build, /api/client-error
 app.include_router(recovery_router)    # forgotten password/user ID, terms, copyright notice
@@ -92,6 +145,11 @@ def _init_control_db():
     from app.services import auth
     db.init_db()
     db.ensure_columns()
+    # Session tokens are kept only as hashes from 0.7.22. Converts any older row
+    # in place, so everybody who is signed in stays signed in.
+    auth.migrate_sessions()
+    # This PC's own names, for the address check. Looked up off the request path.
+    _security.start_learning_names()
     # Expired rows are harmless but accumulate forever on a host that runs for
     # months; clearing them at boot keeps the sessions table honest.
     auth.purge_expired_sessions()
@@ -142,22 +200,56 @@ def _warn_if_data_left_behind():
             logging.getLogger("paraplanner").warning(line)
 
 
+def _signed_in(request: Request, owner: bool = False):
+    """The signed-in user for a diagnostic route, or None. No lease lock here: a
+    diagnostic must still answer on a locked install -- that is when it is needed."""
+    from app.routers.auth import COOKIE_NAME
+    from app.services import auth
+    user = auth.user_for_token(request.cookies.get(COOKIE_NAME) or "")
+    if user is None or (owner and not user.is_owner):
+        return None
+    return user
+
+
+def _diagnostics_allowed(request: Request, owner: bool = False) -> None:
+    """Diagnostics answer on this PC itself, or to someone signed in.
+
+    They used to answer anyone on the office network, and /config named the data
+    folder and the settings file -- the map for the file-read hole fixed in the
+    same release. A support call is still easy: open the address on the host PC,
+    or sign in first."""
+    if _security.is_loopback(_security.client_ip(request)):
+        return
+    if _signed_in(request, owner=owner) is None:
+        raise HTTPException(401, "sign in to see this")
+
+
 @app.get("/health")
-def health():
+def health(request: Request):
     # `version` lets the update service prove the NEW code is the code answering
     # (an old process that is still running would report the old version here).
+    # The update service runs ON this PC, so it still gets everything. Another PC
+    # on the network is told only that the app is up -- which version is running
+    # is a gift to somebody looking for a known weakness.
     from app.services import fleet
+    if not _security.is_loopback(_security.client_ip(request)) and \
+            _signed_in(request) is None:
+        return {"status": "ok"}
     return {"status": "ok", "version": APP_VERSION, "ui_build": fleet.ui_build(),
             "started_at": int(fleet.START_TIME)}
 
 
 @app.get("/config")
-def get_config():
+def get_config(request: Request):
     """What is configured, and where each value came from. Secrets are masked.
 
     `data_root` is here because the single most useful thing to know when an
     install misbehaves is which folder it is actually reading.
+
+    On this PC, or for the signed-in owner. Settings > This installation shows
+    the same folders to the owner.
     """
+    _diagnostics_allowed(request, owner=True)
     from app.core import settings as st
     return {
         "data_root": str(st.DATA_ROOT),
@@ -194,7 +286,7 @@ _atexit.register(_close_office)
 
 
 @app.get("/health/res")
-def health_res():
+def health_res(request: Request):
     """Is the kit service reachable and is this licence accepted?
 
     Per-kit rather than one boolean: a service that is up but missing the SoA
@@ -202,12 +294,13 @@ def health_res():
     phone calls. Returns versions too, which is what a support conversation
     actually needs to start from.
     """
+    _diagnostics_allowed(request)
     from app.services import res_client
     return res_client.service_health()
 
 
 @app.get("/health/conversion")
-def health_conversion():
+def health_conversion(request: Request):
     """Can this machine convert documents, and if not, why not?
 
     Its own endpoint because "conversion is broken" was previously only
@@ -215,6 +308,7 @@ def health_conversion():
     and PowerPoint are each probed by name, so a machine missing only
     PowerPoint says so instead of failing every document.
     """
+    _diagnostics_allowed(request)
     from app.services import office_bridge
     return office_bridge.available()
 
@@ -254,6 +348,14 @@ _FRONTEND = BASE_DIR.parent / "frontend" / "dist"
 #                                            changes whenever the content does,
 #                                            so it can never go stale
 _REVALIDATE = {"Cache-Control": "no-cache, must-revalidate"}
+
+# What a request for a built file may look like. Each folder or file name starts
+# with a letter, digit, dash or underscore (so never "." or ".."), and holds only
+# letters, digits, dot, dash and underscore -- no drive letter, no colon, no
+# backslash, no share. Every file Vite writes into dist/ fits.
+import re
+_SPA_PATH = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9._-]*(?:/[A-Za-z0-9_-][A-Za-z0-9._-]*)*")
+_ASSET_PATH = re.compile(r"[A-Za-z0-9_-][A-Za-z0-9._-]*(?:[/\\][A-Za-z0-9_-][A-Za-z0-9._-]*)*")
 _IMMUTABLE = {"Cache-Control": "public, max-age=31536000, immutable"}
 
 if _FRONTEND.is_dir():
@@ -274,6 +376,11 @@ if _FRONTEND.is_dir():
         """
 
         async def get_response(self, path, scope):
+            # Only plain file names under /assets: a built asset is always
+            # name-hash.ext. Anything else (a drive, a share, a climb out of the
+            # folder) is answered 404 before the file system is asked about it.
+            if not _ASSET_PATH.fullmatch(path or "") or ".." in re.split(r"[/\\]", path):
+                raise _StarletteHTTPException(404)
             try:
                 resp = await super().get_response(path, scope)
             except _StarletteHTTPException as exc:
@@ -296,6 +403,34 @@ location.replace('/?ui='+Date.now());}}catch(e){}
 
     app.mount("/assets", _Assets(directory=_FRONTEND / "assets"), name="assets")
 
+    _FRONTEND_ROOT = _FRONTEND.resolve()
+
+    def _frontend_file(full_path: str):
+        """The built file a URL names, or None.
+
+        THIS WAS THE WORST HOLE IN THE APP. It used to be `_FRONTEND / full_path`
+        and `is_file()`, with no other check: //etc/passwd, or ../../ climbs, or
+        on Windows a C:/ path or a //server/share path, all named a file
+        OUTSIDE the frontend folder, and it was sent -- settings.json with the
+        firm's keys, control.db with every account, any client document -- to
+        anybody on the network, with no sign-in. (A share path would also have
+        made Windows hand this PC's login hash to that server.)
+
+        Now: the path must look like a file the build makes (letters, digits,
+        dot, dash, underscore, in plain folders), and the resolved file must sit
+        inside the frontend folder. Checked BEFORE the disk is touched, so a
+        share path never causes a network connection at all.
+        """
+        if not full_path or len(full_path) > 1024 or not _SPA_PATH.fullmatch(full_path):
+            return None
+        try:
+            candidate = (_FRONTEND / full_path).resolve()
+            if _FRONTEND_ROOT not in candidate.parents:
+                return None
+            return candidate if candidate.is_file() else None
+        except OSError:                 # a name too long for the disk: no such file
+            return None
+
     @app.get("/{full_path:path}", include_in_schema=False)
     def spa(full_path: str):
         """Serve the app shell for any non-API path.
@@ -307,7 +442,7 @@ location.replace('/?ui='+Date.now());}}catch(e){}
         """
         if full_path.startswith(("api/", "health", "config")):
             raise HTTPException(404, "not found")
-        candidate = _FRONTEND / full_path
-        if full_path and candidate.is_file():
-            return FileResponse(candidate, headers=_REVALIDATE)
+        found = _frontend_file(full_path)
+        if found is not None:
+            return FileResponse(found, headers=_REVALIDATE)
         return FileResponse(_FRONTEND / "index.html", headers=_REVALIDATE)

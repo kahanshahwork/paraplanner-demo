@@ -94,6 +94,18 @@ const renderer = {
   link({ href, tokens }) {
     return `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${Parser.parseInline(tokens)}</a>`;
   },
+  // A PICTURE FROM ANOTHER WEBSITE IS NEVER LOADED. Loading one is a request to
+  // that site, and a reply steered by text hidden in a client document could put
+  // client details in the picture's address -- sent the moment the reply is drawn,
+  // with no click. So a markdown image becomes a plain link the person can choose
+  // to open. A picture held in the reply itself (data:image/...) is still shown.
+  image({ href, text }) {
+    const alt = esc(text || "");
+    if (isInlineImage(href)) return `<img src="${esc(href)}" alt="${alt}">`;
+    if (!/^https?:\/\//i.test(String(href || ""))) return alt;
+    return `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer" class="rt-image-link">` +
+      `Image${alt ? `: ${alt}` : ""}</a>`;
+  },
   table(tok) {
     const al = (i) => (tok.align[i] ? ` style="text-align:${tok.align[i]}"` : "");
     const head = headerIsEmpty(tok) ? "" :
@@ -106,15 +118,70 @@ const renderer = {
 };
 marked.use({ gfm: true, breaks: false, renderer });
 
+/* ── WHAT A MODEL REPLY MAY CONTAIN ONCE IT IS HTML ─────────────────────────────
+ * A reply is text from a model that has read client documents, and a document can
+ * carry instructions written to the model ("prompt injection"). The model may
+ * then write HTML of its own. DOMPurify already removes anything that runs code;
+ * these rules also remove what can SEND something somewhere or DRESS UP the page:
+ *
+ *   - no tag that loads from elsewhere or posts (style, svg, math, media, frames,
+ *     forms) -- an <img> from another site is turned into a plain link instead
+ *   - no attribute that loads or posts (srcset, poster, background, action, ping)
+ *   - an inline style only as the table alignment this file writes itself
+ *     (text-align), never position, background or anything that could fake a
+ *     button or cover the page
+ *
+ * The Content-Security-Policy the server sends is the second wall: even what got
+ * past this could not load from, or send to, another website. */
+const isInlineImage = (src) => /^data:image\/(png|jpe?g|gif|webp|bmp);/i.test(String(src || ""));
+const SAFE_STYLE = /^\s*text-align\s*:\s*(left|right|center|justify)\s*;?\s*$/i;
+const PURIFY = {
+  ADD_ATTR: ["target"],
+  FORBID_TAGS: ["style", "svg", "math", "video", "audio", "source", "picture", "track",
+                "iframe", "frame", "frameset", "object", "embed", "form", "link", "meta",
+                "base", "template", "dialog", "portal"],
+  FORBID_ATTR: ["srcset", "poster", "background", "action", "formaction", "ping",
+                "xlink:href", "lowsrc", "dynsrc", "longdesc"],
+};
+
 let hooked = false;
-function sanitize(html) {
-  if (!hooked) {
-    hooked = true;
-    DOMPurify.addHook("afterSanitizeAttributes", (n) => {
-      if (n.tagName === "A") { n.setAttribute("target", "_blank"); n.setAttribute("rel", "noopener noreferrer"); }
-    });
-  }
-  return DOMPurify.sanitize(html, { ADD_ATTR: ["target"] });
+function hook() {
+  if (hooked) return;
+  hooked = true;
+  DOMPurify.addHook("uponSanitizeAttribute", (node, data) => {
+    if (data.attrName === "style" && !SAFE_STYLE.test(String(data.attrValue || ""))) {
+      data.keepAttr = false;
+    }
+  });
+  DOMPurify.addHook("afterSanitizeAttributes", (n) => {
+    if (n.tagName === "A") { n.setAttribute("target", "_blank"); n.setAttribute("rel", "noopener noreferrer"); }
+    if (n.tagName === "INPUT" && String(n.getAttribute("type") || "").toLowerCase() !== "checkbox") {
+      n.remove();                                   // only the task-list tick box is ever written
+      return;
+    }
+    if (n.tagName === "IMG") {
+      const src = n.getAttribute("src") || "";
+      if (isInlineImage(src)) return;
+      const doc = n.ownerDocument;
+      const alt = n.getAttribute("alt") || "";
+      if (/^https?:\/\//i.test(src)) {
+        const a = doc.createElement("a");
+        a.setAttribute("href", src);
+        a.setAttribute("target", "_blank");
+        a.setAttribute("rel", "noopener noreferrer");
+        a.setAttribute("class", "rt-image-link");
+        a.textContent = alt ? `Image: ${alt}` : "Image";
+        n.replaceWith(a);
+      } else {
+        n.replaceWith(doc.createTextNode(alt));
+      }
+    }
+  });
+}
+
+export function sanitize(html) {
+  hook();
+  return DOMPurify.sanitize(html, PURIFY);
 }
 
 /** Top-level tokens of a reply. */

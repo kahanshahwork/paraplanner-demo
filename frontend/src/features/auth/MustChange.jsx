@@ -20,7 +20,7 @@ export default function MustChange({ onDone }) {
   const submit = async (e) => {
     e?.preventDefault();
     if (!cur) { setError("Enter the temporary password you were given."); return; }
-    if (pw.length < 8) { setError("Choose a password of at least 8 characters."); return; }
+    if (pw.length < 10) { setError("Choose a password of at least 10 characters."); return; }
     if (pw !== pw2) { setError("The two new passwords are not the same."); return; }
     setBusy(true); setError("");
     try {
@@ -44,7 +44,7 @@ export default function MustChange({ onDone }) {
         <label htmlFor="n1">New password</label>
         <input id="n1" type="password" autoComplete="new-password" value={pw}
                onChange={(e) => setPw(e.target.value)} />
-        <div className="auth-hint">At least 8 characters.</div>
+        <div className="auth-hint">At least 10 characters, and not a common password or your user ID.</div>
         <label htmlFor="n2">New password again</label>
         <input id="n2" type="password" autoComplete="new-password" value={pw2}
                onChange={(e) => setPw2(e.target.value)} />

@@ -27,6 +27,16 @@ export function setUnauthorizedHandler(fn) { onUnauthorized = fn; }
 let onLocked = null;
 export function setLockedHandler(fn) { onLocked = fn; }
 
+/** The sentence a failed response carries: its JSON `detail`, else its text. */
+async function errorText(res) {
+  const text = await res.text();
+  try {
+    const d = JSON.parse(text).detail;
+    if (typeof d === "string" && d) return d;
+  } catch { /* not JSON */ }
+  return text || `${res.status}`;
+}
+
 async function req(method, path, body) {
   const res = await fetch(`${BASE}${path}`, {
     method,
@@ -115,6 +125,9 @@ export const api = {
   // Pull the task models, provider pins and rates from the control plane now,
   // rather than waiting for the next heartbeat.
   refreshSettings: () => req("POST", "/api/settings/refresh"),
+  // Extra names this PC answers to (Settings > Network names). Owner only.
+  getNetworkNames: () => req("GET", "/api/settings/network"),
+  saveNetworkNames: (names) => req("POST", "/api/settings/network", { names }),
   installInfo: () => req("GET", "/api/settings/install"),
 
   // backups. Anyone may take one for their own team; only the owner may
@@ -229,6 +242,10 @@ export const api = {
   truncateChat: (chatId, keep) =>
     req("POST", `/api/chat/sessions/${chatId}/truncate`, { keep }),
   diagnoseChat: (chatId) => req("POST", `/api/chat/sessions/${chatId}/diagnose`),
+  // a diagram/chart the model wrote badly: one syntax-only repair from the chat's own model
+  // (a candidate only -- the screen checks it), and storing what the screen accepted
+  repairFigure: (chatId, d) => req("POST", `/api/chat/sessions/${chatId}/figure/repair`, d),
+  commitFigure: (chatId, d) => req("POST", `/api/chat/sessions/${chatId}/figure/commit`, d),
   // streaming send — returns the fetch Response; caller reads the SSE body
   sendChat: (chatId, message, modelId) =>
     fetch(`${BASE}/api/chat/sessions/${chatId}/send`, {
@@ -240,13 +257,15 @@ export const api = {
   // extraction
   listUploads: (clientId, caseId) =>
     req("GET", `/api/clients/${clientId}/cases/${caseId}/uploads`),
+  // An upload the server refuses (a program, a file over the size limit) says why
+  // in a sentence; show that sentence rather than the raw JSON around it.
   uploadFiles: async (clientId, caseId, fileList) => {
     const fd = new FormData();
     for (const f of fileList) fd.append("files", f);
     const res = await fetch(`${BASE}/api/clients/${clientId}/cases/${caseId}/upload`, {
       method: "POST", body: fd,
     });
-    if (!res.ok) throw new Error(await res.text());
+    if (!res.ok) throw new Error(await errorText(res));
     return res.json();
   },
   // One file per request, so a long upload can be stopped between files and the
@@ -257,7 +276,7 @@ export const api = {
     const res = await fetch(`${BASE}/api/clients/${clientId}/cases/${caseId}/upload`, {
       method: "POST", body: fd, credentials: "include", signal,
     });
-    if (!res.ok) throw new Error(await res.text());
+    if (!res.ok) throw new Error(await errorText(res));
     return res.json();
   },
   runExtraction: async (clientId, caseId, modelId) => {

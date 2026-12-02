@@ -26,9 +26,10 @@ TWO RULES THAT SHAPE EVERY ENDPOINT BELOW
 from __future__ import annotations
 
 import os
+import re
 
-from fastapi import APIRouter, Depends
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel, Field
 from typing import Optional
 
 from app.core import settings as st
@@ -309,3 +310,59 @@ def get_install(user=Depends(require_owner)):
         "integrity": fleet.integrity(),
         "ui_seen": fleet.ui_seen(),
     }
+
+
+# --------------------------------------------------------------------------- #
+# Network names -- the extra addresses this app answers to
+# --------------------------------------------------------------------------- #
+#
+# The app answers only to names this PC really has (core/security.py explains
+# why: it is what stops a website "rebinding" its own name onto this PC). Every
+# ordinary way in works without anything here -- localhost, any IP address, the
+# PC's name, its full network name, and private names such as .local or .lan. A
+# firm that gives the PC an internet-style name of its own (paraiq.firm.co.uk)
+# adds it here.
+
+_HOSTNAME = re.compile(r"^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+                       r"(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$")
+
+
+class NetworkNamesBody(BaseModel):
+    names: str = Field("", max_length=2000)
+
+
+def _network_state() -> dict:
+    from app.core import security as _security
+    raw = str(st.get("PP_ALLOWED_HOSTS", "") or "")
+    with _security._names_lock:
+        own = sorted(_security._own_names)
+    return {"names": [n for n in re.split(r"[,\s]+", raw) if n],
+            "this_pc": own}
+
+
+@settings_router.get("/network")
+def get_network(user=Depends(require_owner)):
+    return _network_state()
+
+
+@settings_router.post("/network")
+def save_network(body: NetworkNamesBody, user=Depends(require_owner)):
+    names = []
+    for n in re.split(r"[,\s]+", body.names.strip().lower()):
+        n = n.strip().rstrip(".")
+        if not n:
+            continue
+        if "://" in n or "/" in n or ":" in n:
+            raise HTTPException(400, f"“{n}” is not a name -- enter just the name, "
+                                     "without http:// or a port")
+        if not _HOSTNAME.match(n):
+            raise HTTPException(400, f"“{n}” is not a valid network name")
+        if n not in names:
+            names.append(n)
+    if len(names) > 20:
+        raise HTTPException(400, "at most 20 names")
+    if os_env_set("PP_ALLOWED_HOSTS"):
+        raise HTTPException(409, "these names come from the .env file on the server, "
+                                 "which takes priority -- change them there")
+    st.set_many({"PP_ALLOWED_HOSTS": ", ".join(names) if names else None})
+    return {"ok": True, **_network_state()}

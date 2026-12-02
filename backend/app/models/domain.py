@@ -64,10 +64,12 @@ class Client(BaseModel):
 
 
 class ClientCreate(BaseModel):
-    advisor_id: str
-    display_name: str
-    mobile: Optional[str] = None
-    email: Optional[str] = None
+    # Upper limits far above any real value: they stop a megabyte "name" being
+    # stored and then sent to every screen that lists clients.
+    advisor_id: str = Field(max_length=64)
+    display_name: str = Field(max_length=200)
+    mobile: Optional[str] = Field(None, max_length=60)
+    email: Optional[str] = Field(None, max_length=254)
     status: ClientStatus = "active"
 
     _no_lead = _lead_shim(_drop_lead)
@@ -88,6 +90,6 @@ class Case(BaseModel):
 
 
 class CaseCreate(BaseModel):
-    client_id: str
-    year: str
-    name: str
+    client_id: str = Field(max_length=64)
+    year: str = Field(max_length=20)
+    name: str = Field(max_length=200)

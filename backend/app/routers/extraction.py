@@ -27,6 +27,7 @@ from fastapi import Depends, APIRouter, UploadFile, File, HTTPException, Form, R
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from pathlib import Path
+import os
 import tempfile
 import shutil
 
@@ -45,14 +46,8 @@ def _team_of(user, requested: Optional[str] = None) -> str:
     advisors kept working, because that endpoint handles owners separately. A
     confusing half-broken app rather than a clear refusal.
     """
-    from fastapi import HTTPException
     from app.services import auth as _auth
-    if not user.is_owner:
-        return user.team_id
-    team = requested or _auth.resolve_team(user)
-    if not team:
-        raise HTTPException(400, "no teams exist yet — create one first")
-    return team
+    return _auth.team_for_request(user, requested)    # the one shared copy of the rule
 
 
 
@@ -248,13 +243,52 @@ async def upload_files(client_id: str, case_id: str, files: list[UploadFile] = F
     if not CaseRepo(team_id).get(client_id, case_id):
         raise HTTPException(404, "case not found")
     up = ExtractionRepo(team_id).uploads_dir(client_id, case_id)
-    saved, replaced = [], []
+
+    # CHECKED BEFORE ANYTHING IS WRITTEN. A program or script is never part of a
+    # client's file, and planting one on the host is the only thing it could be
+    # for; every document, image, mail, sheet and archive type is accepted as
+    # before. The browser's name is made safe for Windows (no folders, no device
+    # names, no ":" that would write a hidden stream) -- an ordinary name is kept
+    # exactly as it was.
+    from app.core import security as _sec
+    named = []
     for f in files:
-        dest = up / Path(f.filename).name
+        name = _sec.safe_filename(f.filename, fallback="upload")
+        if Path(name).suffix.lower() in _sec.BLOCKED_UPLOAD_EXTENSIONS:
+            raise HTTPException(400, f"“{name}” is a program or script, which a case never "
+                                     "needs, so it was not uploaded. Nothing in this batch was saved.")
+        named.append((f, name))
+
+    saved, replaced = [], []
+    for f, name in named:
+        dest = up / name
         if dest.exists():
             replaced.append(dest.name)          # same name: the new copy takes its place
-        with open(dest, "wb") as out:
-            shutil.copyfileobj(f.file, out)
+        # Copied in chunks with a running total, so a single file cannot fill the
+        # disk. The cap (500 MB) is far above any real client document. Same speed
+        # as before: one pass, 1 MB at a time.
+        tmp = dest.with_name(dest.name + ".part")
+        written = 0
+        try:
+            with open(tmp, "wb") as out:
+                while True:
+                    chunk = f.file.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    written += len(chunk)
+                    if written > _sec.MAX_UPLOAD_BYTES:
+                        raise HTTPException(
+                            413, f"“{name}” is larger than "
+                                 f"{_sec.MAX_UPLOAD_BYTES // (1024 * 1024)} MB, so it was not "
+                                 "uploaded. Files before it in this batch were saved.")
+                    out.write(chunk)
+            os.replace(tmp, dest)
+        finally:
+            if tmp.exists():
+                try:
+                    tmp.unlink()
+                except OSError:
+                    pass
         saved.append(dest.name)
     return {"uploaded": saved, "replaced": replaced}
 
@@ -286,8 +320,15 @@ def delete_upload(client_id: str, case_id: str, filename: str, user=Depends(curr
         raise HTTPException(404, "case not found")
     up = paths.case_uploads(DEFAULT_FIRM, team_id, client_id, case_id)
     # guard against path traversal — only operate on a bare filename in this dir
-    target = up / Path(filename).name
-    if not target.exists() or not target.is_file():
+    name = Path(filename).name
+    if not name or len(name.encode("utf-8")) > 255:
+        raise HTTPException(404, "file not found")      # no such name can exist on disk
+    target = up / name
+    try:
+        found = target.is_file()
+    except OSError:
+        found = False
+    if not found:
         raise HTTPException(404, "file not found")
     if (client_id, case_id) in _PREPARING:
         raise HTTPException(409, "This case is being prepared — wait for it to finish or cancel it first.")
@@ -675,16 +716,29 @@ def preview_prepared(client_id: str, case_id: str, id: str, user=Depends(current
     # still points here, so it is served as text rather than falling through
     # to a forced download. The guess_type fallback stays for anything else:
     # a manifest written before the PDF-only render layer.
+    # ONLY TYPES THAT CANNOT RUN CODE ARE SHOWN INLINE. A page, an SVG or a script
+    # opened from this app's own address would run with the app's rights, so
+    # anything that is not a PDF, the Markdown text or a plain picture is sent
+    # as a download instead. Every file prepared today is a PDF or Markdown, so
+    # nobody sees a difference; this closes the fallback for older manifests.
+    disposition = "inline"
     if target.suffix.lower() == ".pdf":
         media = "application/pdf"
     elif target.suffix.lower() == ".md":
         media = "text/markdown; charset=utf-8"
     else:
         media = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
+        if media not in ("image/png", "image/jpeg", "image/gif", "image/webp", "text/plain"):
+            media, disposition = "application/octet-stream", "attachment"
 
+    from app.core.security import safe_filename
+    # Plain ASCII in the header: a quote would end the value early, and a name in
+    # another script cannot be sent in a header at all (it used to fail the request).
+    shown = "".join(c if 32 <= ord(c) < 127 and c != '"' else "_"
+                    for c in safe_filename(target.name))
     return FileResponse(
         target, media_type=media,
-        headers={"Content-Disposition": f'inline; filename="{target.name}"'},
+        headers={"Content-Disposition": f'{disposition}; filename="{shown}"'},
     )
 
 

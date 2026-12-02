@@ -42,7 +42,8 @@ DB_PATH = DATA_ROOT / "control.db"
 
 # How long a login lasts. Long enough that a paraplanner is not logging in
 # twice a day, short enough that a removed user's open session does not
-# outlive their employment by a month.
+# outlive their employment by a month. (A session also ends after 12 hours with
+# no request at all -- see auth.SESSION_IDLE.)
 SESSION_DAYS = 14
 
 _local = threading.local()
@@ -98,7 +99,12 @@ CREATE TABLE IF NOT EXISTS sessions (
     -- person who owns the firm was locked out of their own data by adding a
     -- team. Held on the session rather than sent by the browser, so it cannot
     -- be used to reach a team the user is not entitled to.
-    active_team_id TEXT REFERENCES teams(team_id) ON DELETE SET NULL
+    active_team_id TEXT REFERENCES teams(team_id) ON DELETE SET NULL,
+    -- When this session last made a request, for the idle limit (auth.SESSION_IDLE).
+    -- Written at most every few minutes, not on every request. NO INDEX on it in
+    -- this script: an older database gets the column from ensure_columns(), which
+    -- runs AFTER this script -- see upgrade_test.py for why that order matters.
+    last_seen   TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id);
 
@@ -276,6 +282,9 @@ def ensure_columns() -> None:
     have = {r["name"] for r in c.execute("PRAGMA table_info(sessions)")}
     if "active_team_id" not in have:
         c.execute("ALTER TABLE sessions ADD COLUMN active_team_id TEXT")
+        c.commit()
+    if "last_seen" not in have:
+        c.execute("ALTER TABLE sessions ADD COLUMN last_seen TEXT")
         c.commit()
 
     have = {r["name"] for r in c.execute("PRAGMA table_info(users)")}

@@ -59,6 +59,60 @@ const SECTIONS = [
 /* What activation supplied, shown as plain confirmation and never as an input.
  * An owner needs to know the installation is set up; they do not need — and
  * must not be shown — the model key or which router is behind it. */
+/* The names this PC answers to, beyond the ones it always does. Most firms never
+ * need this: localhost, IP addresses, the PC's own name and private names such as
+ * .local all work already. It exists for a firm that reaches ParaIQ through an
+ * internet-style name of its own, which the app otherwise refuses (that refusal is
+ * what stops another website from talking to ParaIQ through a browser). */
+function NetworkNames() {
+  const [state, setState] = useState(null);
+  const [draft, setDraft] = useState(null);
+  const [msg, setMsg] = useState("");
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    api.getNetworkNames().then(setState).catch((e) => setErr(String(e.message || e)));
+  }, []);
+  const current = state ? state.names.join(", ") : "";
+  const save = async () => {
+    setBusy(true); setErr(""); setMsg("");
+    try {
+      const r = await api.saveNetworkNames(draft ?? current);
+      setState(r); setDraft(null);
+      setMsg(r.names.length ? "Saved." : "Saved. No extra names.");
+    } catch (e) { setErr(String(e.message || e)); }
+    setBusy(false);
+  };
+  return (
+    <section className="card set-card">
+      <div className="set-cardhead">
+        <h2>Network names</h2>
+        <p>
+          ParaIQ answers to this PC's own name, its IP address and localhost. If your
+          office opens it through a different name of its own (for example
+          paraiq.yourfirm.co.uk), add that name here. Separate names with commas.
+        </p>
+      </div>
+      {err && <div className="set-error">{err}</div>}
+      {msg && <div className="set-notice">{msg}</div>}
+      <div className="set-field">
+        <label className="label" htmlFor="pp-hosts">Extra names</label>
+        {state?.this_pc?.length > 0 && (
+          <p className="set-help">Already recognised as this PC: {state.this_pc.join(", ")}</p>
+        )}
+        <div className="set-row">
+          <input id="pp-hosts" className="input" type="text" autoComplete="off"
+                 placeholder="None" value={draft ?? current} disabled={!state}
+                 onChange={(e) => setDraft(e.target.value)} />
+          <button className="btn btn-sm" onClick={save} disabled={busy || !state || draft === null}>
+            {busy ? "Saving…" : "Save names"}
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}
+
 function ManagedBlock({ managed, activation }) {
   if (!managed) return null;
   const firm = activation?.firm;
@@ -415,6 +469,7 @@ export default function Settings() {
           </p>
         </section>
       )}
+      {config && <NetworkNames />}
       <section className="card set-card">
         <div className="set-cardhead">
           <h2>Pets <span className="set-pill">New in 0.7.17</span></h2>

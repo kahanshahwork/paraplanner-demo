@@ -1,4 +1,5 @@
 import Working from "../../../components/Working";
+import ReasoningPulse from "../../../components/ReasoningPulse";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { api } from "../../../api/client";
@@ -23,7 +24,7 @@ export default function Review() {
   const [running, setRunning] = useState(false);
   const [error, setError] = useState("");
   const [models, setModels] = useState([]);
-  const [live, setLive] = useState(null);   // {stage, message, think, out, tokens_in, ...}
+  const [live, setLive] = useState(null);   // {stage, message, thinkSince, out, tokens_in, ...}
   const [showDismissed, setShowDismissed] = useState(false);
   // every review of this case, newest first; the answers file being previewed
   const [runs, setRuns] = useState([]);
@@ -78,7 +79,7 @@ export default function Review() {
 
   const run = () => {
     setRunning(true); setError("");
-    setLive({ stage: "starting", message: "Opening the stream…", think: "", out: "",
+    setLive({ stage: "starting", message: "Opening the stream…", thinkSince: null, out: "",
               tokens_in: 0, tokens_out: 0, reasoning_tokens: 0 });
 
     // EventSource, not fetch: this pass sends ~76k tokens of kit and can think
@@ -124,7 +125,9 @@ export default function Review() {
       } else if (ev.type === "status") {
         setLive((l) => ({ ...l, stage: ev.stage, message: ev.message, sizing: ev.sizing }));
       } else if (ev.type === "reasoning") {
-        setLive((l) => ({ ...l, stage: "thinking", think: (l?.think || "") + ev.text }));
+        // A SIGNAL, NO TEXT (0.7.22): THAT the model is reasoning, never what.
+        const t = Date.now();
+        setLive((l) => ({ ...l, stage: "thinking", thinkSince: l?.thinkSince || t, thinkAt: t }));
       } else if (ev.type === "delta") {
         setLive((l) => ({ ...l, stage: "writing", out: (l?.out || "") + ev.text }));
       } else if (ev.type === "error") {
@@ -294,11 +297,9 @@ export default function Review() {
               not the review; the first OUTPUT token ends the wait. */}
           {running && !live.out && <Working task="review" />}
 
-          {live.think && (
-            <details className="rs-reasoning">
-              <summary>Reasoning<small>{(live.reasoning_tokens || 0).toLocaleString()} tokens</small></summary>
-              <pre className="rs-think">{live.think.slice(-3000)}</pre>
-            </details>
+          {/* The model's reasoning is never shown — only that it is happening. */}
+          {running && live.thinkSince && !live.out && (
+            <ReasoningPulse since={live.thinkSince} lastAt={live.thinkAt} />
           )}
 
           {live.out && (
@@ -308,8 +309,10 @@ export default function Review() {
           )}
 
           <div className="rs-foot muted">
-            <span>in {(live.tokens_in || live.sizing?.prompt_tokens_est || 0).toLocaleString()}
-              {live.tokens_in ? "" : " est"}</span>
+            {/* ACTUAL USAGE ONLY. Before the provider reports a count there is nothing true to
+                show, so it shows a dash; the size of the instructions the app worked out for itself
+                was an estimate and is not displayed. */}
+            <span>in {live.tokens_in ? live.tokens_in.toLocaleString() : "—"}</span>
             <span>reasoning {(live.reasoning_tokens || 0).toLocaleString()}</span>
             <span>out {(live.tokens_out || 0).toLocaleString()}</span>
           </div>

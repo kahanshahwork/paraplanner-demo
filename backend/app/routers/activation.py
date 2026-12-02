@@ -22,10 +22,11 @@ gets a firm name and no configuration.
 """
 from __future__ import annotations
 
-from fastapi import APIRouter, Cookie, HTTPException
-from pydantic import BaseModel
+from fastapi import APIRouter, Cookie, HTTPException, Request
+from pydantic import BaseModel, Field
 from typing import Optional
 
+from app.core import security as _security
 from app.services import activation, auth
 from app.routers.auth import COOKIE_NAME
 
@@ -33,13 +34,13 @@ activation_router = APIRouter(prefix="/api/activation", tags=["activation"])
 
 
 class ActivateBody(BaseModel):
-    licence_key: str
+    licence_key: str = Field(max_length=4096)
     # The manual escape hatch, and the reason it exists: if a control plane
     # moves and an install misses the heartbeat that would have moved it, its
     # key still carries the OLD address and it has no way back. An owner can
     # then be told an address over the phone. Blank means "read it from the
     # key", which is the normal case and what the screen submits.
-    control_url: Optional[str] = None
+    control_url: Optional[str] = Field(None, max_length=500)
 
 
 @activation_router.get("/state")
@@ -53,13 +54,22 @@ def get_state():
 
 
 @activation_router.post("")
-def activate(body: ActivateBody, pp_session: Optional[str] = Cookie(default=None, alias=COOKIE_NAME)):
+def activate(body: ActivateBody, request: Request,
+             pp_session: Optional[str] = Cookie(default=None, alias=COOKIE_NAME)):
     """Exchange a licence key for this firm's configuration.
 
     Never raises for a rejected licence: a wrong key comes back as ok=false
     with a sentence explaining it. A 4xx here would be shown to the person as a
     browser error, and this screen has no other content to fall back on.
     """
+    # Twenty tries an hour from one address: far more than a person mistyping a
+    # key ever needs, and it stops a script from hammering the licence service
+    # through this PC.
+    wait = _security.activation_limiter.hit(_security.client_ip(request))
+    if wait:
+        raise HTTPException(429, "too many activation attempts from this computer - "
+                                 "please wait a while and try again",
+                            headers={"Retry-After": str(wait)})
     if activation.is_activated():
         # Already licensed, so this is a change rather than a first setup, and
         # the ordinary rule applies again: owner only.

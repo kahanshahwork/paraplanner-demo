@@ -10,7 +10,7 @@ from __future__ import annotations
 import time
 from collections import deque
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
@@ -39,7 +39,12 @@ _times: deque = deque(maxlen=30)
 
 
 @fleet_router.post("/client-error")
-def client_error(body: ClientError):
+def client_error(body: ClientError, request: Request):
+    # Ten a minute from any one address, inside the thirty a minute for everyone:
+    # a single PC (or a script on one) can no longer fill the log on its own.
+    from app.core import security as _security
+    if _security.client_error_limiter.hit(_security.client_ip(request)):
+        return JSONResponse({"ok": False, "dropped": True}, status_code=429)
     now = time.time()
     if len(_times) >= 30 and now - _times[0] < 60:
         return JSONResponse({"ok": False, "dropped": True}, status_code=429)

@@ -52,12 +52,7 @@ def _team_of(user, requested: Optional[str] = None) -> str:
     day they drift is the day one endpoint enforces isolation and another does
     not.
     """
-    if not user.is_owner:
-        return user.team_id
-    team = requested or auth_service.resolve_team(user)
-    if not team:
-        raise HTTPException(400, "no teams exist yet — create one first")
-    return team
+    return auth_service.team_for_request(user, requested)    # the one shared copy of the rule
 
 
 # --------------------------------------------------------------------------- #

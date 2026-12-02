@@ -407,10 +407,14 @@ def _stream_review_inner(client_id: str, case_id: str, model_id: str,
                "run_meta": {"front": "app", "cat": "sizing"}}
         return
 
+    # NO NUMBERS IN THIS LINE. It used to say "(N tokens est of instructions) ...
+    # (N tokens est)": the app's own size guess, shown as if it were a count. The
+    # only token numbers on screen are the ones the provider reports after the
+    # run. (The guess is still made -- _fit_check needs it to refuse a review
+    # that cannot fit -- it is just not shown.)
     yield {"type": "status", "stage": "preparing", "sizing": ship,
-           "message": (f"Preparing the review ({ship['res_tokens']:,} tokens est of instructions) "
-                       f"with the {'draft' if source == 'draft' else f'CCM v{version}'} "
-                       f"({ship['ccm_tokens']:,} tokens est)…")}
+           "message": (f"Preparing the review with the "
+                       f"{'draft' if source == 'draft' else f'CCM v{version}'}…")}
 
     messages = [
         {"role": "system", "content": readiness_system_prompt()},
@@ -432,12 +436,17 @@ def _stream_review_inner(client_id: str, case_id: str, model_id: str,
         base.update(extra or {})
         return {k: v for k, v in base.items() if v is not None}
 
+    # The screen is told THAT the model is reasoning, never what (see
+    # services/reasoning_signal.py): at most one text-free signal a second.
+    from app.services.reasoning_signal import ReasoningSignal
+    _thinking = ReasoningSignal()
     for ev in router.stream(model_id=model_id, messages=messages,
                             max_tokens=REVIEW_MAX_OUTPUT, temperature=0.0,
                             reasoning_effort=reasoning_effort):
         kind = ev.get("type")
         if kind == "reasoning":
-            yield {"type": "reasoning", "text": ev.get("text", "")}
+            if _thinking.due():
+                yield {"type": "reasoning"}
         elif kind == "delta":
             yield {"type": "delta", "text": ev.get("text", "")}
         elif kind == "error":

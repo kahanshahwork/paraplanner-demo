@@ -3,6 +3,7 @@ import { useParams, useNavigate, Link } from "react-router-dom";
 import { api } from "../../api/client";
 import Modal from "../../components/Modal";
 import Working from "../../components/Working";
+import ReasoningPulse from "../../components/ReasoningPulse";
 import RunHistory from "./RunHistory";
 import RunMessage from "./RunMessage";
 import MergeReport from "./MergeReport";
@@ -306,7 +307,7 @@ export default function Extraction() {
   const run = () => {
     setConfirming(false);
     setRunning(true); setError("");
-    setStream({ stage: "starting", message: "Starting…", text: "", think: "" });
+    setStream({ stage: "starting", message: "Starting…", text: "", thinkSince: null });
 
     // Named before it starts, so Stop has something to point at.
     const rid = api.newRunId();
@@ -335,10 +336,11 @@ export default function Extraction() {
       } else if (ev.type === "delta") {
         setStream((s) => ({ ...s, stage: "reading", text: (s?.text || "") + ev.text }));
       } else if (ev.type === "reasoning") {
-        // NEW CHANNEL. The backend never sent this and the browser had no
-        // branch for it, so a reasoning model on a dozen documents thought in
-        // total silence. Kept out of `text`, which has to parse as JSON.
-        setStream((s) => ({ ...s, think: (s?.think || "") + ev.text }));
+        // A SIGNAL, NO TEXT (0.7.22). The server says THAT the model is reasoning,
+        // never what; the screen shows "Orin is reasoning" from the first signal,
+        // which is the proof the request reached the model and it is working.
+        const t = Date.now();
+        setStream((s) => ({ ...s, thinkSince: s?.thinkSince || t, thinkAt: t }));
       } else if (ev.type === "error") {
         setError(ev.error);
         setStream((s) => ({ ...s, stage: "error", message: ev.error, done: true }));
@@ -965,11 +967,9 @@ export default function Extraction() {
               the first real output token. */}
           {running && !stream.text && <Working task="extraction" />}
 
-          {stream.think && (
-            <details className="stream-reasoning">
-              <summary>Reasoning</summary>
-              <pre className="stream-think">{stream.think.slice(-3000)}</pre>
-            </details>
+          {/* The model's reasoning is never shown — only that it is happening. */}
+          {running && stream.thinkSince && !stream.text && (
+            <ReasoningPulse since={stream.thinkSince} lastAt={stream.thinkAt} />
           )}
 
           {stream.text && (

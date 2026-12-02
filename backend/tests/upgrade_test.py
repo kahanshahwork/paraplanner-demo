@@ -137,6 +137,28 @@ except Exception as exc:                                         # noqa: BLE001
 
 check("ensure_columns adds the column", migrated, m_error)
 
+# 0.7.22: session tokens are stored hashed. A session row written by an older
+# version holds the raw token; start-up converts it in place and the browser
+# holding that token must STILL be signed in afterwards.
+from app.services import auth as _auth                           # noqa: E402
+_raw = sqlite3.connect(db.DB_PATH)
+_raw.execute("INSERT INTO users (user_id, username, display_name, password_hash, team_id,"
+             " role, status, created_at) VALUES ('u_old','olduser','Old','x',NULL,'owner',"
+             "'active','2026-01-01T00:00:00+00:00')")
+_raw.execute("INSERT INTO sessions (token, user_id, expires_at) VALUES (?,?,?)",
+             ("old-raw-token-abc", "u_old", "2099-01-01T00:00:00+00:00"))
+_raw.commit()
+_raw.close()
+try:
+    _n = _auth.migrate_sessions()
+    _u = _auth.user_for_token("old-raw-token-abc")
+    _stored = db.conn().execute("SELECT token FROM sessions WHERE user_id='u_old'").fetchone()[0]
+    check("an old session is converted to a hash at start-up",
+          _n == 1 and _stored.startswith("h1$") and "old-raw-token-abc" not in _stored, _stored)
+    check("…and the browser holding it is still signed in", _u is not None and _u.username == "olduser")
+except Exception as exc:                                         # noqa: BLE001
+    check("an old session table survives the 0.7.22 session change", False, str(exc))
+
 c = db.conn()
 cols = {r["name"] for r in c.execute("PRAGMA table_info(usage_events)")}
 check("sent_at is present afterwards", "sent_at" in cols, str(sorted(cols)))

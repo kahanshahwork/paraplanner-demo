@@ -5,10 +5,17 @@
  *   svgToPng(svg, opts)         → { blob, width, height }
  *
  * The screen, "Copy as image", "Download PNG" and the Word export all go through
- * these two, so a figure looks the same everywhere and a figure that cannot be
- * drawn fails the same way everywhere (it is shown as the text the model wrote).
+ * these two, so a figure looks the same everywhere.
+ *
+ * A figure the parser rejects is first put right by rules (figureRepair.js), which
+ * change syntax only and are held to "says exactly what the model said". The result
+ * then carries `repaired`, so a caller can store the corrected text. A figure the
+ * rules cannot fix comes back as { ok:false, repairable:true, detail } and the screen
+ * decides what to do next (ask for a repair, or draw nothing). It is never shown as
+ * an error with the model's code under it.
  */
 import { parseChart, chartSvg } from "./chart";
+import { ruleRepair, verifyCandidate, parseChartStrict } from "./figureRepair";
 
 const cache = new Map();
 
@@ -40,16 +47,38 @@ function loadMermaid() {
   return mermaidP;
 }
 let nextId = 0;
-function renderMermaid(code) {
-  const run = async () => {
-    const mm = await loadMermaid();
-    await mm.parse(code);                        // throws on bad syntax
-    const { svg } = await mm.render(`ppmm${++nextId}`, code);
-    return svg;
-  };
-  const p = queue.then(run, run);                // one at a time: render is not re-entrant
+/** Run `fn` after everything already queued: Mermaid's render is not re-entrant. */
+function serial(fn) {
+  const p = queue.then(fn, fn);
   queue = p.catch(() => {});
   return p;
+}
+const parseMm = (mm) => async (src) => { await mm.parse(splitFrontMatter(src).code); };   // throws on bad syntax
+
+/** Draw `source`; when Mermaid rejects it, try the rules. Resolves { svg, source, rules } or throws. */
+function renderMermaid(source) {
+  return serial(async () => {
+    const mm = await loadMermaid();
+    let use = source, rules = [];
+    try { await parseMm(mm)(use); }
+    catch (first) {
+      const r = await ruleRepair("mermaid", source, parseMm(mm));
+      if (!r.ok) { const e = new Error(String(first?.message || first)); e.repairable = true; throw e; }
+      use = r.source; rules = r.rules;
+    }
+    const { svg } = await mm.render(`ppmm${++nextId}`, splitFrontMatter(use).code);
+    return { svg, source: use, rules };
+  });
+}
+
+/**
+ * Would a repair a model proposed be accepted? Same two tests the rules answer to:
+ * the real parser takes it, and it says exactly what the original said.
+ */
+export async function verifyModelRepair(kind, original, candidate) {
+  if (kind === "chart") return verifyCandidate("chart", original, candidate, parseChartStrict);
+  const mm = await loadMermaid();
+  return serial(() => verifyCandidate("mermaid", original, candidate, parseMm(mm)));
 }
 
 /** `title:` and `caption:` from leading front matter; the rest is left alone. */
@@ -87,28 +116,35 @@ export function normalizeSvg(svg) {
   return { svg: out, width: w, height: h };
 }
 
+const firstLines = (e) => String(e?.message || e).split("\n").slice(0, 3).join("\n").slice(0, 400);
+
 export async function renderFigure(kind, source) {
   const key = `${kind}\u0000${source}`;
   if (cache.has(key)) return cache.get(key);
   let res;
   try {
     if (kind === "chart") {
-      const p = parseChart(source);
-      if (!p.ok) res = { ok: false, error: p.error };
+      let p = parseChart(source), use = source, rules = [];
+      if (!p.ok) {
+        const r = await ruleRepair("chart", source, parseChartStrict);
+        if (r.ok) { use = r.source; rules = r.rules; p = parseChart(use); }
+      }
+      if (!p.ok) res = { ok: false, error: p.error, detail: p.error, repairable: true };
       else {
         const n = normalizeSvg(chartSvg(p.spec));
-        res = { ok: true, ...n, title: p.spec.title, caption: p.spec.caption };
+        res = { ok: true, ...n, title: p.spec.title, caption: p.spec.caption, ...(rules.length ? { repaired: { source: use, rules } } : {}) };
       }
     } else {
       const fm = splitFrontMatter(source);
-      if (!fm.code) res = { ok: false, error: "the diagram is empty" };
+      if (!fm.code) res = { ok: false, error: "the diagram is empty", detail: "", repairable: false };
       else {
-        const svg = await renderMermaid(fm.code);
-        res = { ok: true, ...normalizeSvg(svg), title: fm.title, caption: fm.caption };
+        const m = await renderMermaid(source);
+        const fm2 = splitFrontMatter(m.source);
+        res = { ok: true, ...normalizeSvg(m.svg), title: fm2.title, caption: fm2.caption, ...(m.rules.length ? { repaired: { source: m.source, rules: m.rules } } : {}) };
       }
     }
   } catch (e) {
-    res = { ok: false, error: String(e?.message || e).split("\n")[0].slice(0, 200) };
+    res = { ok: false, error: String(e?.message || e).split("\n")[0].slice(0, 200), detail: firstLines(e), repairable: e?.repairable !== false };
   }
   cache.set(key, res);
   return res;

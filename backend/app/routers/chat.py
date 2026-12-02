@@ -27,7 +27,7 @@ Streaming is SSE: data: {"delta": "..."} chunks, then data: {"done": {...}}.
 """
 from fastapi import Depends, APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional
 import json as _json
 import time as _time
@@ -52,14 +52,8 @@ def _team_of(user, requested: Optional[str] = None) -> str:
     advisors kept working, because that endpoint handles owners separately. A
     confusing half-broken app rather than a clear refusal.
     """
-    from fastapi import HTTPException
     from app.services import auth as _auth
-    if not user.is_owner:
-        return user.team_id
-    team = requested or _auth.resolve_team(user)
-    if not team:
-        raise HTTPException(400, "no teams exist yet — create one first")
-    return team
+    return _auth.team_for_request(user, requested)    # the one shared copy of the rule
 
 
 
@@ -217,10 +211,10 @@ def get_session(chat_id: str, user=Depends(current_user), team: Optional[str] = 
 
 
 class SessionPatch(BaseModel):
-    title: Optional[str] = None
-    model_id: Optional[str] = None
-    case_id: Optional[str] = None       # send "" to unbind
-    reasoning_effort: Optional[str] = None
+    title: Optional[str] = Field(None, max_length=200)
+    model_id: Optional[str] = Field(None, max_length=200)
+    case_id: Optional[str] = Field(None, max_length=64)       # send "" to unbind
+    reasoning_effort: Optional[str] = Field(None, max_length=20)
 
 
 @chat_router.patch("/sessions/{chat_id}")
@@ -265,6 +259,123 @@ def truncate(chat_id: str, body: TruncateBody, user=Depends(current_user), team:
     if not chat:
         raise HTTPException(404, "chat not found")
     return chat
+
+
+# ---------------------------------------------------------------- figures -----
+# A diagram or chart the model wrote with a slip of syntax is put right by the SCREEN
+# first (rules, judged by the real parser). What the rules cannot fix can be sent here
+# once or twice. See services/figure_repair.py for what this does and does not do.
+_FIG_TRIES: dict = {}          # (team, chat, figure id) -> attempts this run of the app
+_FIG_MAX_TRIES = 3
+
+
+class FigureRepairBody(BaseModel):
+    kind: str                  # "mermaid" | "chart"
+    source: str                # the figure exactly as stored
+    error: str = ""            # what the parser said about it
+    previous: str = ""         # a first repair that also failed, on the second try
+    previous_error: str = ""
+
+
+class FigureCommitBody(BaseModel):
+    kind: str
+    original: str
+    repaired: Optional[str] = None
+    how: str                   # "rules" | "model" | "dropped"
+
+
+@chat_router.post("/sessions/{chat_id}/figure/repair")
+def figure_repair(chat_id: str, body: FigureRepairBody, user=Depends(current_user),
+                  team: Optional[str] = None):
+    """One syntax-only repair of one figure, from the chat's own model.
+
+    Returns {"candidate": text | None, "reason": ...}. It NEVER returns an error status
+    for a repair that could not be made: "no candidate" is a normal answer and the screen
+    then draws nothing for that figure. The answer is only a candidate -- the screen
+    accepts it after the real parser has taken it and it says exactly what the original
+    said, and only then asks for it to be stored (figure/commit).
+
+    Only a figure that is really in this chat is repaired, so this cannot be used as a
+    general way to call the model. No new control-panel task: the chat's own model runs
+    it (the SoA model for a case-bound chat, the chat model otherwise), at minimal
+    reasoning, with a prompt that holds the one figure and the parser's complaint and
+    nothing about the client, the case or the conversation.
+    """
+    from app.services import figure_repair as fr, task_models as _tm
+    team_id = _team_of(user, team)
+    repo = ChatRepo(team_id)
+    chat = repo.get(chat_id)
+    if not chat:
+        raise HTTPException(404, "chat not found")
+    kind = body.kind.lower()
+    if kind not in fr.FIGURES or not body.source.strip() or len(body.source) > fr.MAX_SOURCE:
+        return {"candidate": None, "reason": "not_repairable"}
+    if not any(fr.contains(m.get(f), kind, body.source)
+               for m in chat.get("messages", []) if m.get("role") == "assistant"
+               for f in ("content", "raw", "issues")):
+        return {"candidate": None, "reason": "not_in_chat"}
+    if repo.figure_given_up(chat_id, kind, body.source):
+        return {"candidate": None, "reason": "already_tried"}
+    key = (team_id, chat_id, fr.digest(kind, body.source))
+    if _FIG_TRIES.get(key, 0) >= _FIG_MAX_TRIES:
+        return {"candidate": None, "reason": "too_many"}
+    _FIG_TRIES[key] = _FIG_TRIES.get(key, 0) + 1
+
+    t0 = _time.monotonic()
+    candidate, res = "", None
+    try:
+        model_id = _model_or_503(chat, chat.get("model_id"), user, team_id)
+        res = model_router.complete(
+            model_id=model_id,
+            messages=fr.build_messages(kind, body.source, body.error, body.previous, body.previous_error),
+            max_tokens=None, temperature=0.0, reasoning_effort="minimal", timeout=90)
+        if not getattr(res, "error", None):
+            candidate = fr.extract_block(res.text, kind)
+            if len(candidate) > fr.MAX_SOURCE * 2:
+                candidate = ""
+    except Exception:                                            # noqa: BLE001 -- no repair is not a failure
+        candidate = ""
+    try:
+        telemetry.record(
+            "figure.repair", team_id=team_id, user_id=getattr(user, "user_id", None),
+            role=getattr(user, "role", None), ok=bool(candidate),
+            tokens_in=getattr(res, "tokens_in", 0) or 0, tokens_out=getattr(res, "tokens_out", 0) or 0,
+            reasoning_tokens=getattr(res, "reasoning_tokens", 0) or 0,
+            cached_tokens=getattr(res, "cached_tokens", 0) or 0,
+            ms=int((_time.monotonic() - t0) * 1000),
+            meta={"front": "AI", "cat": "figure", "where": kind, "effort": "minimal"})
+    except Exception:                                            # noqa: BLE001
+        pass
+    return {"candidate": candidate or None, "reason": None if candidate else "empty"}
+
+
+@chat_router.post("/sessions/{chat_id}/figure/commit")
+def figure_commit(chat_id: str, body: FigureCommitBody, user=Depends(current_user),
+                  team: Optional[str] = None):
+    """Store a repair the screen has already checked, or note that a figure was given up on.
+
+    "rules" / "model": replace that figure's inside, and only that, in the stored message
+    (and in `raw`, which is what the model reads back as its own earlier turn, so it stops
+    copying its own mistake). "dropped": remember it so a reload does not ask again.
+    Nothing is changed when the exact figure is not in the chat. Counts only are kept."""
+    from app.services import figure_repair as fr
+    team_id = _team_of(user, team)
+    repo = ChatRepo(team_id)
+    kind = body.kind.lower()
+    if kind not in fr.FIGURES or body.how not in fr.OUTCOMES:
+        raise HTTPException(400, "unknown figure kind or outcome")
+    if body.how == "dropped":
+        got = repo.figure_given_up(chat_id, kind, body.original, record=True)
+        if got is None:
+            raise HTTPException(404, "chat not found")
+        return {"changed": 0, "recorded": bool(got)}
+    repaired = (body.repaired or "").strip()
+    if not repaired or repaired == body.original.strip() or len(repaired) > fr.MAX_SOURCE * 2:
+        raise HTTPException(400, "nothing to store")
+    res = repo.patch_figure(chat_id, kind, body.original, repaired, body.how)
+    if res is None:
+        raise HTTPException(404, "chat not found")
+    return res
 
 
 @chat_router.get("/cases")
@@ -508,6 +619,8 @@ def _run(chat_id: str, chat: dict, model_id: str, messages: list[dict],
         pet = activity.start(user.user_id, "Chat reply", team_id=team_id,
                              case_id=chat.get("case_id"), local=local)
         reached_done = False
+        from app.services.reasoning_signal import ReasoningSignal
+        _thinking = ReasoningSignal()
         try:
             for ev in model_router.stream(model_id=model_id, messages=messages,
                                           max_tokens=max_tokens, temperature=0.0,
@@ -525,16 +638,15 @@ def _run(chat_id: str, chat: dict, model_id: str, messages: list[dict],
                     yield f"data: {_json.dumps({'cancelled': True})}\n\n"
                     break
                 if ev["type"] == "reasoning":
-                    # Forwarded, not dropped. A reasoning model can think for
-                    # a minute before its first visible token; with nothing on
-                    # the wire the chat looks dead. The UI shows this in a
-                    # collapsed panel and never mixes it into the answer.
-                    # Forwarded and released, not accumulated. The whole
-                    # stream used to be buffered for the trace: on a long
-                    # reasoning run that is megabytes of the model's thinking
-                    # held in memory for the length of the turn, for something
-                    # nothing ever read.
-                    yield f"data: {_json.dumps({'reasoning': ev['text']})}\n\n"
+                    # A SIGNAL, NOT THE TEXT (0.7.22, services/reasoning_signal.py).
+                    # A reasoning model can think for a minute before its first
+                    # visible token, and with nothing on the wire the chat looks
+                    # dead -- so the screen is told the moment reasoning starts,
+                    # and about once a second after. It is never told WHAT the
+                    # model is thinking: that shows how the app works underneath
+                    # and helps no adviser. Nothing is accumulated either.
+                    if _thinking.due():
+                        yield f"data: {_json.dumps({'reasoning': True})}\n\n"
                     continue
                 if ev["type"] == "delta":
                     full.append(ev["text"])

@@ -264,10 +264,16 @@ check("the temporary password is dead",
 check("her own works",
       TestClient(app).post("/api/auth/login", json={"username": "maya", "password": "maya-own-pw-77"}).status_code == 200)
 r = m.post(f"/api/auth/users/{maya_id}/password", json={"password": "maya-again-pw-1"})
-check("changing your OWN password through the older route is not temporary", r.status_code == 200 and r.json()["temporary"] is False)
-check("…and does not hold you", m.get("/api/auth/state").json()["must_change_password"] is False if m.get("/api/auth/me").status_code == 200 else True)
-m = TestClient(app)    # that older route ends the person's own sessions too; sign in again
-m.post("/api/auth/login", json={"username": "maya", "password": "maya-again-pw-1"})
+# 0.7.22: the older route no longer changes your OWN password. It asked for no
+# current password, so a PC left signed in was enough to take the account over.
+# Change password (which asks for the current one) is the only way, and the only
+# way any screen ever used.
+check("your OWN password cannot be changed through the older route (no current password)",
+      r.status_code == 400, r.text)
+check("…and the password you had still works",
+      TestClient(app).post("/api/auth/login", json={"username": "maya", "password": "maya-own-pw-77"}).status_code == 200)
+m = TestClient(app)
+m.post("/api/auth/login", json={"username": "maya", "password": "maya-own-pw-77"})
 r = m.post("/api/auth/users/" + me["user_id"] + "/password", json={"password": "hijack-the-owner"})
 check("a member cannot reset the owner", r.status_code == 403)
 check("a signed-out visitor cannot change a password", anon.post("/api/auth/password/change",

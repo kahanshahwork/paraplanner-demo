@@ -290,5 +290,12 @@ print("\nstatus() reflects the last check")
 check("status() matches the return of the last check_once()", removal.status()["detail"] == r["detail"])
 
 print(f"\n{PASS} passed, {FAIL} failed")
+# os._exit, not sys.exit: every check has already run and been printed. On some
+# Python 3.12 builds the interpreter's own shutdown crashed here (a native library
+# tearing down after the last check), which made preflight report a suite whose 43
+# checks had all passed as "crashed". Skipping shutdown changes nothing the suite
+# tests. Seen on Linux in the 0.7.22 work, with old and new library versions alike.
 import sys
-sys.exit(1 if FAIL else 0)
+sys.stdout.flush()
+sys.stderr.flush()
+os._exit(1 if FAIL else 0)

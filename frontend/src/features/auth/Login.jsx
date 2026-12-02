@@ -30,8 +30,8 @@ export default function Login({ needsSetup, firm, onSignedIn }) {
       setError("Enter a username and password.");
       return;
     }
-    if (needsSetup && password.length < 8) {
-      setError("Choose a password of at least 8 characters.");
+    if (needsSetup && password.length < 10) {
+      setError("Choose a password of at least 10 characters.");
       return;
     }
     setBusy(true); setError("");
@@ -95,7 +95,7 @@ export default function Login({ needsSetup, firm, onSignedIn }) {
         <label>Password</label>
         <input type="password" value={password} onChange={(e) => setPassword(e.target.value)}
                autoComplete={needsSetup ? "new-password" : "current-password"} />
-        {needsSetup && <div className="auth-hint">At least 8 characters.</div>}
+        {needsSetup && <div className="auth-hint">At least 10 characters, and not a common password or your user ID.</div>}
 
         {error && <div className="auth-error">{error}</div>}
 

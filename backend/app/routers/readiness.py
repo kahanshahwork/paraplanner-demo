@@ -28,14 +28,8 @@ def _team_of(user, requested: Optional[str] = None) -> str:
     advisors kept working, because that endpoint handles owners separately. A
     confusing half-broken app rather than a clear refusal.
     """
-    from fastapi import HTTPException
     from app.services import auth as _auth
-    if not user.is_owner:
-        return user.team_id
-    team = requested or _auth.resolve_team(user)
-    if not team:
-        raise HTTPException(400, "no teams exist yet — create one first")
-    return team
+    return _auth.team_for_request(user, requested)    # the one shared copy of the rule
 
 
 

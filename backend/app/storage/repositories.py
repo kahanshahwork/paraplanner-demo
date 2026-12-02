@@ -60,8 +60,11 @@ class ClientRepo:
             return None
         meta.update({k: v for k, v in patch.items() if v is not None})
         meta["updated_at"] = _now()
+        # CHECKED BEFORE IT IS WRITTEN. A record that cannot be read back breaks
+        # every screen that shows this client; refusing the change is far better.
+        client = Client(**meta)
         disk.write_json(paths.client_meta(self.firm, self.team, client_id), meta)
-        return Client(**meta)
+        return client
 
     def delete(self, client_id: str) -> bool:
         d = paths.client_dir(self.firm, self.team, client_id)
@@ -115,8 +118,9 @@ class CaseRepo:
             return None
         meta.update({k: v for k, v in patch.items() if v is not None})
         meta["updated_at"] = _now()
+        case = Case(**meta)              # checked before it is written, as for clients
         disk.write_json(paths.case_meta(self.firm, self.team, client_id, case_id), meta)
-        return Case(**meta)
+        return case
 
     def delete(self, client_id: str, case_id: str) -> bool:
         d = paths.case_dir(self.firm, self.team, client_id, case_id)

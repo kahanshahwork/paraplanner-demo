@@ -13,8 +13,10 @@ shape it hid every model, and the sweep-test blocked for minutes. Both are gone.
 Test results live HERE, in the backend, not in React state — so switching tabs
 or reloading keeps them instead of resetting everything to "untested".
 """
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
+
+from app.routers.auth import current_user
 from datetime import datetime, timezone
 import time
 
@@ -48,7 +50,7 @@ def _entry(model_id: str, cfg: dict) -> dict:
 
 @models_router.get("")
 def list_models(vision_only: bool = False, include_unavailable: bool = False,
-                refresh: bool = False):
+                refresh: bool = False, user=Depends(current_user)):
     """Every model the app can actually call, right now.
 
     This reads the CATALOG, not just the registry. Registry-only listing was
@@ -62,6 +64,14 @@ def list_models(vision_only: bool = False, include_unavailable: bool = False,
     it accepts rather than what someone typed months ago.
     """
     from app.services.model_catalog import list_models as catalog_models
+
+    # SIGNED IN, AND A FORCED REFRESH AT MOST SIX TIMES A MINUTE PER PERSON. The
+    # list used to answer anyone on the network, and every ?refresh=true made a
+    # call to the model provider with the firm's key. Every screen that fills a
+    # dropdown is already signed in; an extra refresh simply reads the cache.
+    from app.core import security as _security
+    if refresh and _security.model_refresh_limiter.hit(user.user_id):
+        refresh = False
 
     try:
         out = catalog_models(vision_only=vision_only,

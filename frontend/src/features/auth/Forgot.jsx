@@ -91,7 +91,7 @@ export default function Forgot({ onBack, onDone }) {
 
   const choose = async (e) => {
     e?.preventDefault();
-    if (pw.length < 8) { setError("Choose a password of at least 8 characters."); return; }
+    if (pw.length < 10) { setError("Choose a password of at least 10 characters."); return; }
     if (pw !== pw2) { setError("The two passwords are not the same."); return; }
     setBusy(true); setError("");
     try {
@@ -190,7 +190,7 @@ export default function Forgot({ onBack, onDone }) {
             <label htmlFor="np">New password</label>
             <input id="np" type="password" autoFocus autoComplete="new-password" value={pw}
                    onChange={(e) => setPw(e.target.value)} />
-            <div className="auth-hint">At least 8 characters.</div>
+            <div className="auth-hint">At least 10 characters, and not a common password or your user ID.</div>
             <label htmlFor="np2">New password again</label>
             <input id="np2" type="password" autoComplete="new-password" value={pw2}
                    onChange={(e) => setPw2(e.target.value)} />

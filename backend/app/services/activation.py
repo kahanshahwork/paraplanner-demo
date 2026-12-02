@@ -50,6 +50,7 @@ from app.services import net
 import base64
 import logging
 import platform
+import re
 import socket
 from typing import Optional
 
@@ -107,6 +108,15 @@ def control_url_from_key(key: str) -> Optional[str]:
         return url
     except Exception:                               # noqa: BLE001
         return None
+
+
+def _secure_address(url: str) -> bool:
+    """https:// anywhere, or http:// to this PC only (a developer's own service)."""
+    u = str(url or "").strip().lower()
+    if u.startswith("https://"):
+        return True
+    m = re.match(r"^http://(\[[^\]]+\]|[^/:?#]+)", u)
+    return bool(m) and m.group(1).strip("[]") in ("localhost", "127.0.0.1", "::1")
 
 
 def resolve_control_url(key: str) -> Optional[str]:
@@ -177,6 +187,14 @@ def activate(licence_key: str, control_url: Optional[str] = None) -> dict:
                 "detail": "This licence key does not say where to activate, and "
                           "this installation has not been told. Ask your "
                           "supplier for the activation address."}
+    # THE LICENCE KEY IS A CREDENTIAL, SO IT GOES OVER HTTPS ONLY. An http://
+    # address would send it, and receive the firm's configuration, in the clear
+    # across every network in between. Plain http is allowed only to this PC
+    # itself, which is what a developer's local control plane is.
+    if not _secure_address(url):
+        return {"ok": False,
+                "detail": "The activation address must start with https://. "
+                          "Check the address your supplier gave you."}
 
     from app.services import fingerprint as _fp
     from app.services import telemetry as _tel

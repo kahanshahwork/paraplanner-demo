@@ -60,6 +60,7 @@ written into the manifest, so "did that convert properly" is a question the
 screen answers rather than one the paraplanner has to guess at.
 """
 import hashlib
+import logging
 import os
 from datetime import datetime, timezone
 import re
@@ -69,6 +70,7 @@ import struct
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Optional
 
 from app.services import office_bridge
 from app.services.office_bridge import (
@@ -191,21 +193,89 @@ def _ext(path) -> str:
     return "\\\\?\\" + q
 
 
-def _unzip_recursive(src: Path, dest: Path) -> None:
-    """Extract src into dest, recursing into any nested zips, dropping junk."""
+log = logging.getLogger("paraplanner.render")
+
+# ---------------------------------------------------------------- unzipping ---
+#
+# A ZIP IS SOMEBODY ELSE'S FILE, AND ITS NAMES ARE NOT TRUSTED. Every name inside
+# one is a path the zip's author chose. "../../x" or "C:/x" or "/x" used to be
+# written exactly where it pointed ("Zip Slip"): a client pack -- or anything an
+# adviser was sent and uploaded -- could put a file anywhere this app may write,
+# including over its own code. Now every name is reduced to plain folder and file
+# names inside the case's own work folder, and anything that would still land
+# outside it is skipped.
+#
+# A zip can also be built to expand forever (a "zip bomb": a few kilobytes that
+# unpack to terabytes, or zips nested inside zips). The limits below are far
+# beyond any real client pack -- tens of thousands of files, many gigabytes -- and
+# are counted on what is ACTUALLY written, not on what the zip claims.
+
+UNZIP_MAX_FILES = 50_000
+UNZIP_MAX_BYTES = 20 * 1024 ** 3          # 20 GB unpacked, across every nested zip
+UNZIP_MAX_DEPTH = 8                       # zips inside zips inside zips ...
+
+
+class ArchiveTooLarge(ValueError):
+    """A zip that unpacks past the limits above. Its message is shown to the adviser."""
+
+
+def _safe_member_parts(member: str) -> Optional[list]:
+    """The folder and file names of a zip member, made safe; None to skip it."""
+    from app.core.security import safe_filename
+    raw = member.replace("\\", "/")
+    parts = [p for p in raw.split("/") if p not in ("", ".")]
+    if not parts or any(p == ".." for p in parts):
+        return None                            # a climb out of the folder: never written
+    if ":" in parts[0] or raw.startswith("/"):
+        return None                            # a drive letter or an absolute path
+    return [safe_filename(p, fallback="_") for p in parts]
+
+
+def _unzip_recursive(src: Path, dest: Path, _budget: Optional[dict] = None,
+                     _depth: int = 0) -> None:
+    """Extract src into dest, recursing into any nested zips, dropping junk.
+
+    Names are made safe and kept inside `dest` (see above); totals across the
+    whole pack are capped. An ordinary pack unpacks exactly as it always did."""
+    budget = _budget if _budget is not None else {"files": 0, "bytes": 0}
+    if _depth > UNZIP_MAX_DEPTH:
+        raise ArchiveTooLarge(f"“{src.name}” holds zips nested more than "
+                              f"{UNZIP_MAX_DEPTH} deep, so it was not unpacked.")
+    root = os.path.abspath(str(dest))
     with zipfile.ZipFile(_ext(src)) as z:
         for member in z.namelist():
-            if _is_junk(member) or member.endswith("/"):
+            if _is_junk(member) or member.endswith("/") or member.endswith("\\"):
                 continue
-            target = dest / member
+            parts = _safe_member_parts(member)
+            if parts is None:
+                log.warning("skipped a zip entry whose name points outside its folder")
+                continue
+            target = dest.joinpath(*parts)
+            full = os.path.abspath(str(target))
+            if not full.startswith(root + os.sep):
+                log.warning("skipped a zip entry whose name points outside its folder")
+                continue
+            budget["files"] += 1
+            if budget["files"] > UNZIP_MAX_FILES:
+                raise ArchiveTooLarge(f"“{src.name}” holds more than {UNZIP_MAX_FILES:,} "
+                                      "files, so it was not unpacked. Split it into smaller zips.")
             os.makedirs(_ext(target.parent), exist_ok=True)
             with z.open(member) as f, open(_ext(target), "wb") as out:
-                shutil.copyfileobj(f, out)
+                while True:
+                    chunk = f.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    budget["bytes"] += len(chunk)
+                    if budget["bytes"] > UNZIP_MAX_BYTES:
+                        raise ArchiveTooLarge(
+                            f"“{src.name}” unpacks to more than "
+                            f"{UNZIP_MAX_BYTES // 1024 ** 3} GB, so it was not unpacked.")
+                    out.write(chunk)
     # recurse into nested zips
     for nested in list(dest.rglob("*.zip")):
         inner = nested.with_suffix("")
         inner.mkdir(exist_ok=True)
-        _unzip_recursive(nested, inner)
+        _unzip_recursive(nested, inner, budget, _depth + 1)
         os.remove(_ext(nested))
 
 

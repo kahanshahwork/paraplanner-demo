@@ -153,6 +153,66 @@ class ChatRepo:
         disk.write_json(self._file(chat_id), chat)
         return chat
 
+    # ------------------------------------------------------------ figures ----
+    # A figure the model wrote badly is put right by the screen (see
+    # services/figure_repair.py and the frontend's figureRepair.js). These two
+    # methods are how the corrected text, or the fact that a figure was given up
+    # on, reaches the stored message. They touch nothing outside a ```mermaid /
+    # ```chart fence, leave `updated_at` alone (a repair is not activity and must
+    # not reorder the sidebar), and keep counts and opaque ids only.
+
+    _TEXT_FIELDS = ("content", "raw", "issues")      # `raw` is what the model reads back as its own history
+
+    def patch_figure(self, chat_id: str, kind: str, original: str, repaired: str,
+                     how: str = "model") -> Optional[dict]:
+        """Replace the figure whose source is `original` with `repaired`, in every stored
+        field that holds it. Returns {"changed": messages_changed} or None for no such chat.
+        Changes nothing (changed == 0) when the exact figure is not there."""
+        from app.services import figure_repair as fr
+        chat = self.get(chat_id)
+        if not chat:
+            return None
+        changed = 0
+        for m in chat.get("messages", []):
+            if m.get("role") != "assistant":
+                continue
+            hit = False
+            for f in self._TEXT_FIELDS:
+                new = fr.replace_figure(m.get(f), kind, original, repaired)
+                if new is not None:
+                    m[f] = new
+                    hit = True
+            if hit:
+                m["render_issues"] = fr.bump(m.get("render_issues"), how)
+                changed += 1
+        if changed:
+            disk.write_json(self._file(chat_id), chat)
+        return {"changed": changed}
+
+    def figure_given_up(self, chat_id: str, kind: str, source: str, record: bool = False) -> Optional[bool]:
+        """Was this figure already given up on? With record=True, note that it now is.
+        None for no such chat."""
+        from app.services import figure_repair as fr
+        chat = self.get(chat_id)
+        if not chat:
+            return None
+        d = fr.digest(kind, source)
+        found, dirty = False, False
+        for m in chat.get("messages", []):
+            if m.get("role") != "assistant":
+                continue
+            if not any(fr.contains(m.get(f), kind, source) for f in self._TEXT_FIELDS):
+                continue
+            if d in (m.get("fig_dropped") or []):
+                found = True
+            elif record:
+                m["fig_dropped"] = [*(m.get("fig_dropped") or []), d]
+                m["render_issues"] = fr.bump(m.get("render_issues"), "dropped")
+                found, dirty = True, True
+        if dirty:
+            disk.write_json(self._file(chat_id), chat)
+        return found
+
     def delete(self, chat_id: str) -> bool:
         f = self._file(chat_id)
         if f.exists():

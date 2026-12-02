@@ -1,7 +1,9 @@
 """Does a model reply contain a table or figure the screen will have to repair?
 
-The chat screen repairs malformed tables and figures before drawing them (and shows
-the original text with a notice if one still cannot be drawn). This module looks at
+The chat screen repairs malformed tables and figures before drawing them (a figure
+it cannot put right is not drawn at all; see figureRepair.js and figure_repair.py,
+which add figure_rule_repaired / figure_model_repaired / figure_dropped counts to the
+same record). This module looks at
 the same text on the server, when the reply is stored, and counts what it finds. The
 count is saved on the message as `render_issues`, so a firm that sees a reply with a
 broken table can tell WHICH kind of fault it was, and so a model that starts

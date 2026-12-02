@@ -184,7 +184,8 @@ for i in range(120):
 check("120 events accumulate with no cap", unsent() == 120,
       f"{unsent()} — the old queue dropped its overflow past 2000")
 
-orig = post_returning(200)
+sent_payloads: list = []
+orig = post_returning(200, sent_payloads)
 total, drains = 0, 0
 while True:
     n = telemetry._drain_once()
@@ -193,7 +194,18 @@ while True:
     total += n
     drains += 1
 restore(orig)
-check("every one is delivered", total == 120, f"{total}")
+# What the supplier is sent besides the 120 chat messages -- a pending record
+# (terms accepted, password reset) or a note about an earlier failed send -- is
+# counted in `total` too, so `total == 120` failed on a PC where one was waiting.
+# What this check is FOR is "every chat message goes out exactly once": none lost,
+# none sent twice. Count those, and say what else went with them.
+delivered = [e for p in sent_payloads for e in (p or {}).get("events", [])]
+chat_sent = [e for e in delivered if e.get("event") == "chat.message"]
+others = sorted({e.get("event") for e in delivered if e.get("event") != "chat.message"})
+check("every one is delivered", len(chat_sent) == 120 and unsent() == 0,
+      f"{len(chat_sent)} chat messages sent, {unsent()} still waiting "
+      f"(drains returned {total}; other items sent: {others or 'none'}; "
+      f"records: {[len(p.get('ops', [])) for p in sent_payloads if p]})")
 check("in batches, not one request per event", drains == 3, f"{drains} drains")
 
 # --------------------------------------------------------------------------- #

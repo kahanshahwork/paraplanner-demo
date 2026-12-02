@@ -232,9 +232,22 @@ def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+_drain_lock = threading.Lock()
+
+
 def _drain_once() -> int:
     """Send one batch of unsent events, the pending records and (when it changed)
-    the PC's snapshot, in ONE request. Marks them only after the supplier accepted."""
+    the PC's snapshot, in ONE request. Marks them only after the supplier accepted.
+
+    ONE DRAIN AT A TIME (0.7.22). The background sender and flush() -- which runs at
+    exit -- could both read the same unsent rows and post them twice, and the
+    supplier's dashboard then counted that usage twice. Found because a test that
+    expects exactly 120 deliveries occasionally saw 121."""
+    with _drain_lock:
+        return _drain_locked()
+
+
+def _drain_locked() -> int:
     if not enabled():
         return 0
     from app.storage import db

@@ -1,11 +1,13 @@
 import Working from "../../components/Working";
-import { Fragment, useEffect, useRef, useState, useCallback } from "react";
+import ReasoningPulse from "../../components/ReasoningPulse";
+import { Fragment, useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { useSearchParams, Link } from "react-router-dom";
 import { api, API_BASE } from "../../api/client";
 import "./chat.css";
 import Orin, { OrinGreeting } from "../../components/Orin";
 import RichMessage from "../rich/RichMessage";
 import { splitArtefacts } from "../rich/richText";
+import { replaceFigure } from "../rich/figureRepair";
 import { copyRich, copyText, messageHtml } from "../rich/clipboard";
 import { exportToWord, safeFilename } from "../rich/exportWord";
 import { groupByDay, timeOf, dayKey, dayLabel, stamp } from "../../lib/datetime";
@@ -15,7 +17,6 @@ import { groupByDay, timeOf, dayKey, dayLabel, stamp } from "../../lib/datetime"
    are separated here the same way so no existing chat shows the trace. */
 const artefactsOf = (m) => (m.issues ? { document: m.content, issues: m.issues } : splitArtefacts(m.content));
 
-const titleCase = (v) => String(v || "").replace(/\b\w/g, (c) => c.toUpperCase());
 
 /* The SAME model is served by more than one provider — z-ai/glm-5.2 exists on
    both NVIDIA Build and OpenRouter — and they bill separately, so which one is
@@ -147,7 +148,7 @@ export default function Chat() {
   };
   useEffect(() => {
     if (atBottom.current) bottomRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [chat?.messages?.length, live?.content, live?.reasoning]);
+  }, [chat?.messages?.length, live?.content, live?.thinkSince]);
 
   useEffect(() => {
     const el = threadRef.current;
@@ -231,7 +232,7 @@ export default function Chat() {
   const runStream = async (target, url, body, optimisticUser) => {
     const chatId = target.chat_id;
     setError("");
-    setLive({ chatId, content: "", reasoning: "", startedAt: Date.now(),
+    setLive({ chatId, content: "", thinkSince: null, startedAt: Date.now(),
               lastAt: Date.now() });
     if (optimisticUser != null) {
       setChat((c) => (c && c.chat_id === chatId
@@ -242,7 +243,7 @@ export default function Chat() {
     abortRef.current = controller;
     const rid = api.newRunId();
     runIdRef.current = rid;
-    let acc = "", reasoning = "", usage = null, failed = null;
+    let acc = "", usage = null, failed = null;
     try {
       const res = await fetch(url, {
         method: "POST",
@@ -273,7 +274,6 @@ export default function Chat() {
           try {
             const o = JSON.parse(data);
             if (o.delta) acc += o.delta;
-            if (o.reasoning) reasoning += o.reasoning;
             if (o.done) usage = o.done;
             if (o.error) failed = o.error;
             if (o.phase === "notes") {
@@ -285,12 +285,16 @@ export default function Chat() {
                 ? { ...l, phase: "notes", notesAt: l.notesAt || Date.now(), lastAt: Date.now() } : l));
             }
             if (o.delta || o.reasoning) {
-              // lastAt IS THE POINT. Reasoning tokens are proof the run is
-              // alive, so they reset the silence clock exactly as answer
+              // lastAt IS THE POINT. A reasoning signal is proof the run is
+              // alive, so it resets the silence clock exactly as answer
               // tokens do — see the escalation below for what went wrong
-              // when only the start time was tracked.
+              // when only the start time was tracked. The signal carries no
+              // text (0.7.22): the screen is told THAT the model is
+              // reasoning, never what.
+              const t = Date.now();
               setLive((l) => (l && l.chatId === chatId
-                ? { ...l, content: acc, reasoning, lastAt: Date.now() } : l));
+                ? { ...l, content: acc, lastAt: t,
+                    thinkSince: o.reasoning ? (l.thinkSince || t) : l.thinkSince } : l));
             }
           } catch { /* partial frame */ }
         }
@@ -305,7 +309,7 @@ export default function Chat() {
         // document exactly as stored, and the adviser's notes kept apart from it.
         const { document: doc, issues, ...counts } = usage || {};
         const msg = { role: "assistant", content: doc ?? acc, issues: issues || undefined,
-                      reasoning, model: target.model_id, effort, ts: new Date().toISOString(), ...counts };
+                      model: target.model_id, effort, ts: new Date().toISOString(), ...counts };
         setChat((c) => {
           if (!c || c.chat_id !== chatId) return c;
           const messages = [...(c.messages || []), msg];
@@ -380,6 +384,27 @@ export default function Chat() {
     setCopied(ok ? i : null);
     setTimeout(() => setCopied(null), 1500);
   };
+  // A diagram or chart was put right (rules or the model, checked on this screen) and stored by
+  // the server; swap the corrected text into the messages held here so it is drawn in place.
+  const figureChatId = chat?.chat_id;
+  const figureFix = useMemo(() => !figureChatId ? null : {
+    chatId: figureChatId,
+    onFixed: (kind, original, repaired) => setChat((c) => {
+      if (!c || c.chat_id !== figureChatId) return c;
+      let touched = false;
+      const messages = c.messages.map((m) => {
+        if (m.role !== "assistant") return m;
+        const next = { ...m };
+        for (const f of ["content", "raw", "issues"]) {
+          const t = m[f] ? replaceFigure(m[f], kind, original, repaired) : null;
+          if (t !== null) { next[f] = t; touched = true; }
+        }
+        return next;
+      });
+      return touched ? { ...c, messages } : c;
+    }),
+  }, [figureChatId]);
+
   const exportWord = async (i, markdown, kind) => {
     setExporting(i); setNotice(""); setError("");
     try {
@@ -409,7 +434,7 @@ export default function Chat() {
   // SoA draft. A long reasoning pass is normal; silence is not, and only
   // silence is worth escalating over.
   const idle = live ? Date.now() - (live.lastAt || live.startedAt) : 0;
-  const streamingReasoning = Boolean(live && live.reasoning && idle < 45000);
+  const streamingReasoning = Boolean(live && live.thinkSince && idle < 45000);
   // After the document the notes are written out of sight. Said plainly, so a
   // finished-looking reply with no movement is not mistaken for a stuck run; the
   // silence warnings below still apply (the heartbeat keeps `idle` honest).
@@ -513,16 +538,6 @@ export default function Chat() {
               in {chat.totals.tokens_in.toLocaleString()} · out {chat.totals.tokens_out.toLocaleString()}
             </span>
           )}
-          {/* Prompt size, as information. It is NOT compared to a window and it
-              never blocks a send — the provider is the authority on what it will
-              accept, and a chars/4 estimate measured against a guessed limit is
-              what refused a 199k prompt to a 1M-context model. */}
-          {ctx?.case_bound && ctx.prompt_tokens > 0 && (
-            <span className="badge badge-blue"
-              title={`instructions ${(ctx.res_tokens || 0).toLocaleString()} · CCM ${(ctx.ccm_tokens || 0).toLocaleString()} · history ${(ctx.history_tokens || 0).toLocaleString()}`}>
-              ~{Math.round(ctx.prompt_tokens / 1000)}k prompt
-            </span>
-          )}
         </header>
 
         {/* ROOM LEFT, AND ONLY WHEN IT MATTERS. The prompt grows every turn
@@ -532,11 +547,7 @@ export default function Chat() {
             one that says it is full, because the forgetting is invisible. */}
         {ctx?.warn && (
           <div className={ctx.full ? "chat-room chat-room-full" : "chat-room"}>
-            <strong>
-              {ctx.full
-                ? "This chat is full."
-                : `About ${(ctx.room_left || 0).toLocaleString()} tokens of room left.`}
-            </strong>{" "}
+            <strong>{ctx.full ? "This chat is full." : "This chat is getting full."}</strong>{" "}
             Ask for a summary of this chat, then start a new chat on this case
             and paste it in. Nothing here is lost.
           </div>
@@ -619,21 +630,14 @@ export default function Chat() {
                     <strong>Orin</strong>
                   </div>
 
-                  {m.reasoning && (
-                    <details className="reasoning">
-                      <summary>Reasoning{m.effort ? ` · ${titleCase(m.effort)}` : ""}</summary>
-                      <div className="reasoning-text">{m.reasoning}</div>
-                    </details>
-                  )}
-
                   <div className="markdown">
-                    <RichMessage text={artefactsOf(m).document} />
+                    <RichMessage text={artefactsOf(m).document} figureFix={figureFix} />
                   </div>
 
                   {artefactsOf(m).issues && (
                     <details className="adv-notes">
                       <summary>Adviser notes <small>for you — not part of the client's document</small></summary>
-                      <div className="adv-body markdown"><RichMessage text={artefactsOf(m).issues} /></div>
+                      <div className="adv-body markdown"><RichMessage text={artefactsOf(m).issues} figureFix={figureFix} /></div>
                       <div className="adv-actions">
                         <button onClick={() => exportWord(`n${i}`, artefactsOf(m).issues, "notes")}
                           disabled={exporting === `n${i}`}>
@@ -725,14 +729,10 @@ export default function Chat() {
                     <small>{fmtElapsed(Date.now() - live.startedAt)}</small>
                   </div>
                 )}
-                {live.reasoning && (
-                  <details className="reasoning live" open>
-                    <summary>
-                      Reasoning{effort && effort !== "auto" ? ` · ${titleCase(effort)}` : ""}
-                      <small>{fmtElapsed(Date.now() - live.startedAt)}</small>
-                    </summary>
-                    <div className="reasoning-text">{live.reasoning}</div>
-                  </details>
+                {/* The model's reasoning is never shown — only that it is
+                    happening, from the first signal until the answer starts. */}
+                {live.thinkSince && !live.content && (
+                  <ReasoningPulse since={live.thinkSince} lastAt={live.lastAt} />
                 )}
                 {live.content && (
                   <div className="markdown">
