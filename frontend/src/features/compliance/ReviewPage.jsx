@@ -12,6 +12,7 @@ import { useAuth } from "../auth/AuthContext";
 import { count } from "../clients/status";
 import { exportToWord, safeFilename } from "../rich/exportWord";
 import ReportOnDocument from "./ReportOnDocument";
+import { complianceItems } from "./onDocument";
 import { NOTE, OUTCOME, UNMATCHED, cite, headline, isOpen, reportToMarkdown, settled, sortLedger, statusOf, steps, suppliedText, tests } from "./compliance";
 import "./compliance.css";
 
@@ -179,9 +180,8 @@ function Report({ rec, setAcks }) {
   const [ackFor, setAckFor] = useState(null);
   const sorted = useMemo(() => sortLedger(result.ledger, acknowledgements, rec.review_id), [result, acknowledgements, rec.review_id]);
   const c = result.coverage;
-  const open = sorted.fixCount + sorted.confirm.length + sorted.unchecked.length;
   const views = [
-    ["document", "On the document", open + result.good_to_have.length + result.best_practice.length],
+    ["document", "On the document", complianceItems(result, documents, acknowledgements, rec.review_id).filter((i) => !i.done).length],
     ["mandatory", "Mandatory", sorted.fixCount + sorted.confirm.length + sorted.unchecked.length + sorted.acknowledged.length],
     ["figures", "Figures", result.source_trace.length], ["good", "Good to have", result.good_to_have.length],
     ["best", "Best practice", result.best_practice.length], ["all", "Everything else", sorted.met.length + sorted.notApplicable.length],

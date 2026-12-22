@@ -70,6 +70,8 @@
 .st-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
 .st-fields label { display: flex; flex-direction: column; gap: 2px; font-size: .76rem; color: var(--text-dim, #676e71); }
 .st-fields .st-full { grid-column: 1 / -1; }
+.dr .st-fields input, .st-fields input { color: var(--text, #1c2123); font-size: .9rem; }
+.st-fields input::placeholder { color: var(--text-dim, #8b9193); opacity: .6; }
 .st-arrow { display: flex; gap: 8px; align-items: center; padding: 4px 0 4px 24px; color: var(--accent, #0b6670); font-size: .8rem; }
 .st-running { display: flex; gap: 12px; align-items: center; margin-top: 10px; }
 .st-options h4 { margin: 14px 0 4px; font-size: .85rem; }

@@ -7,7 +7,7 @@ import { tell } from "../../lib/ask";
 import { complianceItems, matterFor } from "./onDocument";
 import { steps } from "./compliance";
 
-const NAMES = { must: "Mandatory", good: "Good to have", best: "Best practice" };
+const NAMES = { must: "Mandatory", figure: "Figures and sums", good: "Good to have", best: "Best practice" };
 
 function Body({ item, inDraft, pick, onPick, onAck, onWithdraw }) {
   const e = item.entry;

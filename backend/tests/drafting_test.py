@@ -21,7 +21,7 @@ if str(_boot.DATA_ROOT) != _TMP:
 
 from fastapi.testclient import TestClient                # noqa: E402
 from app.main import app                                 # noqa: E402
-from app.services import drafting, run_gateway           # noqa: E402
+from app.services import drafting, readiness, run_gateway           # noqa: E402
 from app.services.model_router import router             # noqa: E402
 from app.storage.chat_store import ChatRepo              # noqa: E402
 from app.storage.repositories import CCMRepo             # noqa: E402
@@ -188,11 +188,46 @@ with TestClient(app) as c:
     check("the review knows its draft and shows the words checked",
           rev["draft_id"] == did and words["markdown"] and "Added by hand." in words["text"], str(words)[:200])
 
+    print("\n-- a record of advice goes the same way --")
+    check("without the earlier advice it is refused in words",
+          c.post(f"{D}/drafts", json={"case_id": k, "kind": "roa"}).status_code == 409)
+    c.post(f"/api/roa/cases/{k}/documents", files={"document": ("earlier.txt", b"EARLIER-ADVICE-BODY")},
+           data={"kind": "soa", "dated": "2025-03-01"})
+    c.put(f"/api/roa/cases/{k}/check", json={"status": "unchanged", "checked_on": "2026-01-05", "how": "a meeting", "changes": ""})
+    readiness.save_review(cid, k, {"findings": [{"finding_id": "f1", "title": "Retirement age", "query": "When do they retire?",
+                                                  "status": "answered", "resolution": "At 67, confirmed by phone."}],
+                                   "confirmations": []}, team=team)
+    c.post(f"{D}/cases/{k}/strategy", json={"chat_ids": [], "kind": "roa"})
+    wait(c, f"{D}/cases/{k}/strategy", lambda x: x["state"] == "running")
+    check("the assessment uses the record of advice method with the earlier advice",
+          sent[-1][0]["content"].startswith("KIT roa") and "EARLIER-ADVICE-BODY" in str(sent[-1]), str(sent[-1][0])[:200])
+    made = c.post(f"{D}/drafts", json={"case_id": k, "kind": "roa", "chat_ids": []})
+    rdid = made.json()["draft_id"]
+    rec = wait(c, f"{D}/drafts/{rdid}", lambda x: x["state"] == "running")
+    said = str(sent[-1])
+    check("it is written with the flow, the earlier advice and the review answer",
+          all(t in said for t in ("Downsizer contribution", "EARLIER-ADVICE-BODY", "At 67, confirmed by phone.")), said[:300])
+    check("its notes become separate comments too", [i["title"] for i in rec["issues"]][0] == "Balance date", str(rec)[:300])
+    rid2 = c.post(f"{D}/drafts/{rdid}/compliance").json()["review_id"]
+    for _ in range(300):
+        if c.get(f"/api/compliance/reviews/{rid2}").json()["state"] != "preparing":
+            break
+        time.sleep(0.02)
+    before = len(sent)
+    ran = c.post(f"/api/compliance/reviews/{rid2}/run")
+    for _ in range(300):
+        if len(sent) > before:
+            break
+        time.sleep(0.02)
+    check("compliance is told the review answer, as the adviser's statement",
+          len(sent) > before and "At 67, confirmed by phone." in str(sent[-1]) and "not client documents" in str(sent[-1]), ran.text[:300])
+    wait(c, f"/api/compliance/reviews/{rid2}", lambda x: x["state"] == "running")
+
     print("\n-- walls --")
     check("an unknown draft is not found", c.get(f"{D}/drafts/drf_20260101000000_abcdef").status_code == 404)
     check("a path in place of a draft id is not found", c.get(f"{D}/drafts/not-a-draft").status_code == 404)
     c.delete(f"{D}/drafts/{did}")
-    check("a deleted draft is gone", c.get(f"{D}/drafts").json()["drafts"] == [])
+    check("a deleted draft is gone", did not in [d["draft_id"] for d in c.get(f"{D}/drafts").json()["drafts"]])
     c.cookies.clear()
     check("nobody signed out can read drafts", c.get(f"{D}/drafts").status_code == 401)
 

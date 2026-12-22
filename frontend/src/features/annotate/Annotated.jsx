@@ -17,6 +17,7 @@ export const LEVELS = [
   { id: "good", label: "Good to have" },
   { id: "best", label: "Best practice" },
   { id: "idea", label: "Suggestion" },
+  { id: "figure", label: "Figures and sums" },
 ];
 const NAME = Object.fromEntries(LEVELS.map((l) => [l.id, l.label]));
 
@@ -62,9 +63,9 @@ export default function Annotated({ items, children, extra = null, version = "",
       const card = (margin.current?.getBoundingClientRect().left || 0) - base.left;
       for (const id of Object.keys(tops)) {
         const last = marks[id][marks[id].length - 1];
-        const y1 = last.top + last.height / 2, x1 = Math.min(last.left + last.width + 2, edge);
+        const y1 = last.top + last.height - 1, under = y1 + 5, x1 = Math.min(last.left + last.width, edge);
         const y2 = tops[id] + 18;
-        lines[id] = `M ${x1} ${y1} L ${edge + 4} ${y1} C ${edge + 22} ${y1}, ${card - 22} ${y2}, ${card - 3} ${y2}`;
+        lines[id] = `M ${x1} ${y1} Q ${x1 + 1} ${under} ${x1 + 6} ${under} L ${edge + 4} ${under} C ${edge + 22} ${under}, ${card - 22} ${y2}, ${card - 3} ${y2}`;
       }
     }
     setLayout({ marks, tops, height, lines, placed });

@@ -117,6 +117,7 @@ def save_plan(case_id: str, body: Plan, user=Depends(current_user)):
 
 # ------------------------------------------------------------ strategy options ---
 class AssessBody(BaseModel):
+    kind: str = Field("soa", max_length=10)
     chat_ids: list[str] = Field(default_factory=list, max_length=50)
 
 
@@ -129,8 +130,11 @@ def get_strategy(case_id: str, user=Depends(current_user)):
 @drafting_router.post("/cases/{case_id}/strategy")
 def run_strategy(case_id: str, body: AssessBody, request: Request, user=Depends(current_user)):
     team_id, client_id = _case(user, case_id)
-    system, block = _case_context(case_id, team_id, "soa")
-    model, effort, event = _model("soa")
+    if body.kind not in drafting.KINDS:
+        raise HTTPException(400, "Choose a Statement of Advice or a record of advice.")
+    # A record of advice is assessed with its own method and with the earlier advice in view.
+    system, block = _case_context(case_id, team_id, body.kind)
+    model, effort, event = _model(body.kind)
     review = readiness.get_review(client_id, case_id, team=team_id)
     instruction = drafting.strategy_instruction(drafting.get_plan(team_id, client_id, case_id),
                                                 drafting.review_answers(review),

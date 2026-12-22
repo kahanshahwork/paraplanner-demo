@@ -41,7 +41,7 @@ export function complianceItems(result, documents, acknowledgements = [], review
   const joinOrAdd = (value, note, make) => {
     const host = items.find((i) => i.source === "requirement" && i.quote && squash(value).length > 2 && squash(i.quote).includes(squash(value)));
     if (host) host.figures.push(note);
-    else items.push({ level: "must", quote: value, figures: [note], ...make });
+    else items.push({ level: "figure", quote: value, figures: [note], ...make });
   };
   for (const t of result.source_trace.filter((x) => !settled(x))) {
     const note = { what: t.item, value: t.document_value, needed: t.source_needed || "" };

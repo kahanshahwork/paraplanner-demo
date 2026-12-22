@@ -97,7 +97,7 @@ export default function NewDraft() {
           <section className="dr-card">
             <h2><b>3</b> Strategy <span className="dr-optional">optional</span></h2>
             <p className="dr-dim">Set out the adviser's strategies and their order, and ask Orin to assess them and others. The choice stays the adviser's. Skip this and Orin works from the case.</p>
-            <StrategyPlan caseId={caseId} initial={info.plan} chatIds={[...picked]}
+            <StrategyPlan caseId={caseId} kind={kind} initial={info.plan} chatIds={[...picked]}
                           onSaved={(plan) => setInfo((i) => ({ ...i, plan }))} />
             {planned ? <label className="dr-inline"><input type="checkbox" checked={usePlan} onChange={(e) => setUsePlan(e.target.checked)} />Write the draft to this plan</label> : null}
           </section>

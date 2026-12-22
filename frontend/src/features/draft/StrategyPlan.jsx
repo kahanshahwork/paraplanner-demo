@@ -8,7 +8,7 @@ import StrategyOptions from "./StrategyOptions";
 
 /** The adviser's scope, their own strategies, an ordered flow, and Orin's assessment.
     Everything here is optional, and the adviser's own set is never replaced. */
-export default function StrategyPlan({ caseId, initial, chatIds, onSaved }) {
+export default function StrategyPlan({ caseId, kind, initial, chatIds, onSaved }) {
   const [plan, setPlan] = useState(initial);
   const [dirty, setDirty] = useState(false);
   const [idea, setIdea] = useState("");
@@ -37,7 +37,7 @@ export default function StrategyPlan({ caseId, initial, chatIds, onSaved }) {
   };
   const assess = async () => {
     if (!(await save())) return;
-    try { await api.runStrategy(caseId, chatIds); await load(); } catch (e) { setError(String(e.message || e)); }
+    try { await api.runStrategy(caseId, chatIds, kind); await load(); } catch (e) { setError(String(e.message || e)); }
   };
 
   return (

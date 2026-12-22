@@ -262,7 +262,8 @@ def _source_parts(rec: dict, folder: Path) -> list[dict]:
     return [p for d in rec["documents"][1:] for p in _doc_parts(folder, d, "FILE DOCUMENT")]
 
 
-def user_message(rec: dict, folder: Path, ccm: Optional[dict], acks: list[dict], as_at: str) -> list[dict]:
+def user_message(rec: dict, folder: Path, ccm: Optional[dict], acks: list[dict], as_at: str,
+                 answers: str = "") -> list[dict]:
     header = "\n".join([
         "===== RUN HEADER =====",
         f"As-at date of this review: {as_at}",
@@ -282,6 +283,12 @@ def user_message(rec: dict, folder: Path, ccm: Optional[dict], acks: list[dict],
         parts += _source_parts(rec, folder)
     if ccm:
         parts.append({"type": "text", "text": render_ccm_for_prompt(extension.strip_internal(ccm))})
+    if answers:
+        # What the adviser answered at the initial review is part of the file, so the same
+        # matter is not raised as if nobody had been asked. It is their statement, not a document.
+        parts.append({"type": "text", "text": "===== ANSWERS RECORDED TO THE INITIAL REVIEW =====\n"
+                      "Recorded by the practice as the adviser's own statements. They are not client documents.\n"
+                      + answers.replace("=====", "==") + "\n===== END ANSWERS ====="})
     if acks:
         keep = ("obligation_id", "title", "finding", "status", "severity", "evidence", "rules_used", "by", "at", "reason")
         parts.append({"type": "text", "text": "===== ACKNOWLEDGED FINDINGS =====\n"
@@ -469,7 +476,9 @@ def _ask(team, rec, model_id, effort, token, seen) -> dict:
     rec["picture_version"] = ccm.get("_version") if ccm else None
     rec["as_at"] = date.today().isoformat()
     folder = _dir(team, client_id, case_id, rid) / "files"
-    content = user_message(rec, folder, ccm, acknowledgements(team, client_id, case_id), rec["as_at"])
+    from app.services import drafting, readiness       # here: drafting is not needed to load this module
+    answers = drafting.review_answers(readiness.get_review(client_id, case_id, team=team))
+    content = user_message(rec, folder, ccm, acknowledgements(team, client_id, case_id), rec["as_at"], answers)
 
     # Refused before it is sent if it cannot fit: a file trimmed at either end gives a
     # review that looks normal and is quietly wrong.

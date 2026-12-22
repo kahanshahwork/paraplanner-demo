@@ -8,6 +8,7 @@
 .an-good { --c: var(--an-good); --s: var(--an-good-soft); }
 .an-best { --c: var(--an-best); --s: var(--an-best-soft); }
 .an-idea { --c: var(--an-idea); --s: var(--an-idea-soft); }
+.an-figure { --c: #9b2f6b; --s: #f8e7f0; }
 
 .an-bar { position: sticky; top: 0; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
   padding: 10px 0; background: var(--bg, #f7f7f5); border-bottom: 1px solid var(--border, #e7e7e3); }
