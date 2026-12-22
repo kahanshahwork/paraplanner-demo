@@ -533,13 +533,16 @@ export default function Chat() {
             <option value="">No case — general chat</option>
             {cases.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
           </select>
-          {/* Documents are written in the SoA and RoA section. A chat that was already
-              writing a record of advice keeps its choice. */}
-          {chat?.case_id && roa && (
-            <select className="chatbar-select" aria-label="What this chat writes" value={roa ? "roa" : "soa"}
+          {/* Documents are written in the SoA and RoA section. A chat answers about the
+              case or about compliance; one already writing a record of advice keeps it. */}
+          {chat && (
+            <select className="chatbar-select" aria-label="Kind of chat"
+              value={chat.mode === "compliance" ? "compliance" : roa ? "roa" : chat.case_id ? "soa" : "general"}
               onChange={(e) => patchChat({ mode: e.target.value })} disabled={streaming}>
-              <option value="soa">Statement of Advice</option>
-              <option value="roa">Record of Advice</option>
+              {chat.case_id ? <option value="soa">About the case</option>
+                : <option value="general">General questions</option>}
+              {roa && <option value="roa">Record of Advice</option>}
+              <option value="compliance">Compliance questions</option>
             </select>
           )}
 
@@ -744,7 +747,7 @@ export default function Chat() {
                     {/* A case-bound turn is an SoA draft and takes minutes,
                         so it gets the longer lines and the slower rotation.
                         The chat lines are written for a few seconds. */}
-                    <Working task={chat?.case_id ? (roa ? "roa" : "soa") : "chat"}
+                    <Working task={chat?.mode === "compliance" ? "compliance" : chat?.case_id ? (roa ? "roa" : "soa") : "chat"}
                              label={idle >= 45000 ? waitLabel : undefined} />
                     <small>{fmtElapsed(Date.now() - live.startedAt)}</small>
                   </div>
