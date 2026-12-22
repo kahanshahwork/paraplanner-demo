@@ -193,12 +193,21 @@ def local_digests() -> dict:
             for name in SPECS}
 
 
+def kit_version(name: str) -> str:
+    """The set version the kit's manifest carries ('' if it has none)."""
+    try:
+        return str(json.loads((KITS_DIR / name / "MANIFEST.json").read_text(encoding="utf-8-sig"))
+                   .get("kb_version") or "")
+    except (OSError, ValueError):
+        return ""
+
+
 def publish_one(name: str, url: str, secret: str) -> dict:
     """Assemble one kit and upload it; return the server's confirmed metadata."""
     text, files = assemble(name)
     digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
-    meta = {"version": f"{stamp}-{digest[:8]}", "sha256": digest, "files": files,
+    meta = {"version": f"{kit_version(name)}-{stamp}-{digest[:8]}", "kit_version": kit_version(name), "sha256": digest, "files": files,
             "bytes": len(text.encode("utf-8")),
             "published_at": datetime.now(timezone.utc).isoformat()}
     result = upload(name, text, meta, url, secret)
@@ -242,7 +251,7 @@ def main() -> None:
         text, files = assemble(name)
         digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
         meta = {
-            "version": f"{stamp}-{digest[:8]}",
+            "version": f"{kit_version(name)}-{stamp}-{digest[:8]}", "kit_version": kit_version(name),
             "sha256": digest,
             "files": files,
             "bytes": len(text.encode("utf-8")),

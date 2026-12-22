@@ -1,9 +1,9 @@
 {
  "shipment": "comprehension",
  "knowledge_base": "comprehension-kit",
- "kb_version": "8.15.1",
- "built_at": "2026-10-22T05:10:00+00:00",
- "built_by": "per HOW_TO_BUILD.md",
+ "kb_version": "9.0.0",
+ "built_at": "2026-12-22T09:50:00+00:00",
+ "built_by": "version restamp only; no rebuild",
  "load_order": [
   "1_identity_and_craft.md",
   "2_guards.md",
@@ -16,7 +16,7 @@
     "1_identity",
     "2_craft"
    ],
-   "chars": 49493
+   "chars": 49492
   },
   {
    "file": "2_guards.md",
@@ -37,7 +37,7 @@
  "transforms_applied": [
   "none"
  ],
- "total_chars": 80035,
+ "total_chars": 80034,
  "approx_tokens": 20008,
  "_note": "Built from the knowledge base. Never hand-edit a file here — an edit is lost on the next build. Change the knowledge base and rebuild."
 }

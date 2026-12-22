@@ -4,6 +4,17 @@ One file, newest first. Each section is the former `docs/ParaIQ-Changelog-v<vers
 
 ---
 
+# ParaIQ 9.0.0, 2026-12-22
+
+One version number for the app, knowledge base and shipment kits. No rule, kit wording or app behaviour changed, apart from the number shown.
+
+- `backend/app/version.py`, `installer/paraplanner.iss`: 0.7.22 to 9.0.0.
+- `backend/app/res_local/`: the knowledge base's 9.0.0 kits (title lines and manifests only).
+- `version_check.py` and `installer/version_sync_test.py`: new drift check.
+- `kit-service/publish_kits.py`: each published kit now carries the set version.
+
+---
+
 <!-- ParaIQ-Changelog-v0.7.22.md -->
 
 # ParaIQ — Changelog, build 0.7.22
