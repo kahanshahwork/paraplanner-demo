@@ -1,9 +1,9 @@
 {
  "shipment": "soa",
  "knowledge_base": "soa-writer-kit",
- "kb_version": "8.15.1",
- "built_at": "2026-10-22T05:10:00+00:00",
- "built_by": "per HOW_TO_BUILD.md",
+ "kb_version": "9.0.0",
+ "built_at": "2026-12-22T09:50:00+00:00",
+ "built_by": "version restamp only; no rebuild",
  "load_order": [
   "layer1_identity.txt",
   "layer2_knowledge.txt",
@@ -18,7 +18,7 @@
    "sources": [
     "1_identity"
    ],
-   "chars": 27058
+   "chars": 27057
   },
   {
    "file": "layer2_knowledge.txt",
@@ -59,7 +59,7 @@
  "transforms_applied": [
   "materialised brief posture into 5_output_spec/layouts/firm_default.json"
  ],
- "total_chars": 805682,
+ "total_chars": 805681,
  "approx_tokens": 201420,
  "_note": "Built from the knowledge base. Never hand-edit a file here — an edit is lost on the next build. Change the knowledge base and rebuild."
 }
