@@ -859,7 +859,7 @@ def extract(client_id: str, case_id: str, model_id: str = Form(None),
         # form fields are still accepted so an older cached page does not 422,
         # but their values go nowhere.
         try:
-            model_id = _tm.require_model(_tm.EXTRACTION, DEFAULT_EXTRACTION_MODEL)
+            model_id, reasoning_effort, usage_event = _tm.comprehension_for(case.purpose, DEFAULT_EXTRACTION_MODEL)
         except _tm.NotAssigned as exc:
             raise HTTPException(503, str(exc))
         reasoning_effort = _tm.effort_for(_tm.EXTRACTION)
@@ -1026,7 +1026,7 @@ def extract_stream(client_id: str, case_id: str, request: Request, model_id: str
             # ASSIGNED HERE TOO. The streaming route takes its model as a query
             # parameter, which is even easier to edit than a form field.
             try:
-                model_id = _tm.require_model(_tm.EXTRACTION, DEFAULT_EXTRACTION_MODEL)
+                model_id, reasoning_effort, usage_event = _tm.comprehension_for(case.purpose, DEFAULT_EXTRACTION_MODEL)
             except _tm.NotAssigned as exc:
                 CaseRepo(team_id).update(client_id, case_id, {"status": "created"})
                 _seen.update(ok=False, error=str(exc), meta={"front": "AI", "cat": "route"})

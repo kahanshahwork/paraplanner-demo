@@ -1,0 +1,105 @@
+import { useCallback, useEffect, useState } from "react";
+import { ArrowDown, ArrowUp, Plus, Sparkles, Trash2 } from "lucide-react";
+import { api } from "../../api/client";
+import Working from "../../components/Working";
+import { whenShort } from "../../lib/datetime";
+import { STEP_FIELDS, emptyStep, nextStep } from "./drafting";
+import StrategyOptions from "./StrategyOptions";
+
+/** The adviser's scope, their own strategies, an ordered flow, and Orin's assessment.
+    Everything here is optional, and the adviser's own set is never replaced. */
+export default function StrategyPlan({ caseId, initial, chatIds, onSaved }) {
+  const [plan, setPlan] = useState(initial);
+  const [dirty, setDirty] = useState(false);
+  const [idea, setIdea] = useState("");
+  const [options, setOptions] = useState(null);
+  const [error, setError] = useState("");
+  useEffect(() => { setPlan(initial); setDirty(false); }, [caseId]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  const load = useCallback(() => api.getStrategy(caseId).then(setOptions).catch((e) => setError(String(e.message || e))), [caseId]);
+  useEffect(() => { setOptions(null); load(); }, [load]);
+  const running = options?.state === "running";
+  useEffect(() => { if (!running) return undefined; const t = setInterval(load, 2000); return () => clearInterval(t); }, [running, load]);
+
+  const change = (p) => { setPlan(p); setDirty(true); };
+  const save = async (p = plan) => {
+    setError("");
+    try { const saved = await api.savePlan(caseId, p); setPlan(saved); setDirty(false); onSaved(saved); return true; }
+    catch (e) { setError(String(e.message || e)); return false; }
+  };
+  const steps = plan.steps;
+  const setStep = (i, k, v) => change({ ...plan, steps: steps.map((s, n) => (n === i ? { ...s, [k]: v } : s)) });
+  const move = (i, d) => { const next = [...steps]; const [s] = next.splice(i, 1); next.splice(i + d, 0, s); change({ ...plan, steps: next }); };
+  const addIdea = () => { const t = idea.trim(); if (!t) return; change({ ...plan, considered: [...plan.considered, t] }); setIdea(""); };
+  const useInFlow = (s) => {
+    const p = { ...plan, steps: [...steps, { ...nextStep(steps), strategy: s.name, note: s.verdict === "suits_with_changes" ? s.changes || "" : "" }] };
+    save(p);
+  };
+  const assess = async () => {
+    if (!(await save())) return;
+    try { await api.runStrategy(caseId, chatIds); await load(); } catch (e) { setError(String(e.message || e)); }
+  };
+
+  return (
+    <div className="st">
+      <label className="st-label">Scope of this advice
+        <textarea rows={2} value={plan.scope} onChange={(e) => change({ ...plan, scope: e.target.value })}
+                  placeholder="What the advice covers and what it leaves out, as agreed with the client." />
+      </label>
+
+      <h3>Strategies the adviser has in mind</h3>
+      <ul className="st-chips">
+        {plan.considered.map((s, i) => (
+          <li key={`${i}-${s}`}>{s}<button type="button" aria-label={`Remove ${s}`} onClick={() => change({ ...plan, considered: plan.considered.filter((_, n) => n !== i) })}>×</button></li>
+        ))}
+      </ul>
+      <div className="dr-row">
+        <input className="dr-wide" value={idea} onChange={(e) => setIdea(e.target.value)} aria-label="Add a strategy"
+               onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addIdea(); } }} placeholder="Name a strategy and press Enter" />
+        <button type="button" className="btn btn-sm" onClick={addIdea}>Add</button>
+      </div>
+
+      <h3>Strategy flow <span className="dr-optional">optional</span></h3>
+      <p className="dr-dim">Steps are carried out in this order, and money released by one step is what the next can use.</p>
+      <ol className="st-flow">
+        {steps.map((s, i) => (
+          <li key={i}>
+            <div className="st-step">
+              <header><b>Step {i + 1}</b><span className="an-grow" />
+                <button type="button" aria-label="Move up" disabled={!i} onClick={() => move(i, -1)}><ArrowUp size={14} aria-hidden="true" /></button>
+                <button type="button" aria-label="Move down" disabled={i === steps.length - 1} onClick={() => move(i, 1)}><ArrowDown size={14} aria-hidden="true" /></button>
+                <button type="button" aria-label="Remove step" onClick={() => change({ ...plan, steps: steps.filter((_, n) => n !== i) })}><Trash2 size={14} aria-hidden="true" /></button>
+              </header>
+              <div className="st-fields">
+                {STEP_FIELDS.map(([k, label, hint]) => (
+                  <label key={k} className={k === "strategy" || k === "note" ? "st-full" : ""}>{label}
+                    <input value={s[k]} placeholder={hint} onChange={(e) => setStep(i, k, e.target.value)} />
+                  </label>
+                ))}
+              </div>
+            </div>
+            {i < steps.length - 1 && <div className="st-arrow" aria-hidden="true">
+              <ArrowDown size={16} /><span>{[s.amount, s.destination && `to ${s.destination}`].filter(Boolean).join(" ")}</span></div>}
+          </li>
+        ))}
+      </ol>
+      <div className="dr-actions">
+        <button type="button" className="btn btn-sm" onClick={() => change({ ...plan, steps: [...steps, steps.length ? nextStep(steps) : emptyStep()] })}>
+          <Plus size={14} aria-hidden="true" />Add a step</button>
+        <button type="button" className="btn btn-sm" onClick={() => save()} disabled={!dirty}>{dirty ? "Save the plan" : "Saved"}</button>
+        <button type="button" className="btn btn-sm btn-primary" onClick={assess} disabled={running}>
+          <Sparkles size={14} aria-hidden="true" />{options?.result ? "Assess again" : "Assess strategies for this case"}</button>
+      </div>
+      {error && <p className="dr-error" role="alert">{error}</p>}
+
+      {running && <div className="st-running"><Working task="soa" /><button type="button" className="btn btn-sm" onClick={() => api.stopStrategy(caseId)}>Stop</button></div>}
+      {!running && options?.error && <p className="dr-error" role="alert">{options.error}</p>}
+      {options?.result && (
+        <>
+          <p className="dr-dim">Assessed {whenShort(options.at)} against client information version {options.picture_version}. Change the plan, then assess again.</p>
+          <StrategyOptions result={options.result} onUse={useInFlow} />
+        </>
+      )}
+    </div>
+  );
+}

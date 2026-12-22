@@ -11,7 +11,7 @@ Every call returns the text AND a token record (in/out) so the UI can show
 """
 from dataclasses import dataclass, field
 from typing import Any, Optional
-from app.services import net
+from app.services import net, pages
 import datetime as _dt
 import os
 
@@ -23,6 +23,46 @@ from app.core.config import (MODEL_REGISTRY, PROVIDERS,
                              LOOP_MAX_REPEATS, LOOP_CHECK_EVERY,
                              MAX_OUTPUT_TOKENS, PROMPT_ESTIMATE_MARGIN,
                              OUTPUT_HEADROOM_TOKENS)
+
+
+# A run that carries a client's own document files goes only to services that keep nothing
+# and train on nothing. Other runs are routed as before.
+PRIVACY = {"zdr": True, "data_collection": "deny"}
+# A model that reads PDF files is given the file itself, never a converted copy.
+_NATIVE_PDF = ({"id": "file-parser", "pdf": {"engine": "native"}},)
+
+
+def _files_for(messages: list[dict], upstream_model: str) -> tuple[list[dict], dict]:
+    """Attached PDFs in the form this model takes, and what the request needs added."""
+    parts = [p for m in messages if isinstance(m.get("content"), list) for p in m["content"]]
+    if not any(isinstance(p, dict) and p.get("type") == "file" for p in parts):
+        return messages, {}
+    from app.services import model_catalog, task_models
+    takes_file, takes_image = model_catalog.takes(upstream_model)
+    order = task_models.providers_for(upstream_model)
+    images, chars, strict = pages.limits(order, task_models.host_limits())
+    out = pages.adapt(messages, takes_file, takes_image, images, chars)
+    if takes_file:
+        return out, {"plugins": list(_NATIVE_PDF), "privacy": True}
+    # A raised limit holds only on the hosts it was measured on.
+    return out, {"only": order, "privacy": True} if strict else {"privacy": True}
+
+
+def _unpinned(payload: dict) -> dict:
+    """The request without its pinned hosts, still carrying any privacy condition."""
+    kept = {k: v for k, v in (payload.get("provider") or {}).items() if k in PRIVACY}
+    plain = {k: v for k, v in payload.items() if k != "provider"}
+    return {**plain, "provider": kept} if kept else plain
+
+
+def _add(payload: dict, extra: dict) -> dict:
+    if "plugins" in extra:
+        payload["plugins"] = extra["plugins"]
+    if extra.get("privacy"):
+        payload["provider"] = {**PRIVACY, **payload.get("provider", {})}
+    if "only" in extra:
+        payload["provider"] = {**payload.get("provider", {}), "only": extra["only"], "allow_fallbacks": False}
+    return payload
 
 
 @dataclass
@@ -141,10 +181,15 @@ class ModelRouter:
                                            upstream_model, messages, max_tokens)
             except Exception as e:  # noqa: BLE001
                 return ModelResult(text="", model_id=model_id, error=str(e))
+        try:
+            messages, extra = _files_for(messages, upstream_model)
+        except pages.PagesRefused as exc:
+            return ModelResult(text="", model_id=model_id, error=str(exc))
 
         payload = _build_payload(model_id, upstream_model, messages,
                                  max_tokens, temperature, response_json,
                                  reasoning_effort)
+        _add(payload, extra)
         _note_request(trace, payload, upstream_model)
 
         import httpx
@@ -193,7 +238,7 @@ class ModelRouter:
                 if "No endpoints found" in err404 and "provider" in payload:
                     # Same logic as the streaming path: strip the pin and retry
                     # plain rather than surfacing a stale-tag failure.
-                    plain = {k: v for k, v in payload.items() if k != "provider"}
+                    plain = _unpinned(payload)
                     trace["pin_dropped"] = True
                     with net.client(timeout=timeout) as client:
                         resp = client.post(
@@ -270,9 +315,15 @@ class ModelRouter:
                                          messages, max_tokens)
             return
 
+        try:
+            messages, extra = _files_for(messages, upstream_model)
+        except pages.PagesRefused as exc:
+            yield {"type": "error", "error": str(exc)}
+            return
         payload = _build_payload(model_id, upstream_model, messages,
                                  max_tokens, temperature, response_json,
                                  reasoning_effort)
+        _add(payload, extra)
         payload["stream"] = True
         payload["stream_options"] = {"include_usage": True}
         _note_request(trace, payload, upstream_model)
@@ -385,8 +436,7 @@ class ModelRouter:
                             if (resp.status_code == 404
                                     and "No endpoints found" in err
                                     and "provider" in payload):
-                                plain = {k: v for k, v in payload.items()
-                                         if k != "provider"}
+                                plain = _unpinned(payload)
                                 trace["pin_dropped"] = True
                                 yield {"type": "reasoning",
                                        "text": "\n[provider pin had no matching "
@@ -769,7 +819,8 @@ def _prompt_tokens(messages: list[dict]) -> int:
                 if not isinstance(part, dict):
                     continue
                 text = part.get("text")
-                chars += len(text) if isinstance(text, str) else 4000
+                # A whole page sent as a picture costs about 2,500 tokens.
+                chars += len(text) if isinstance(text, str) else 10000 if part.get("type") == "image_url" else 4000
         chars += len(str(m.get("role") or "")) + 8
     return int((chars / 4) * PROMPT_ESTIMATE_MARGIN)
 

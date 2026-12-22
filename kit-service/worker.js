@@ -29,14 +29,14 @@
  * access, and a plaintext token sitting there is a working licence.
  */
 
-const KNOWN_KITS = ["comprehension", "readiness", "soa", "roa"];
+const KNOWN_KITS = ["comprehension", "readiness", "soa", "roa", "compliance", "compliance_chat"];
 
 // WHICH worker.js IS DEPLOYED HERE?
 // The file is pasted into the Cloudflare editor by hand, once per Worker, so
 // the demo Worker and the live Worker can silently run different code. This
 // string is reported by /admin/status so promote.py can say "live is older than
 // demo" instead of leaving it to memory. Change it whenever worker.js changes.
-const WORKER_BUILD = "2026-12-22.1";
+const WORKER_BUILD = "2026-12-23.1";
 
 // WHICH ParaIQ THIS CONTROL PLANE SERVES: "live" (clients) or "demo" (the
 // supplier's own copy). Set by the plain-text variable CHANNEL on the Worker; a
@@ -526,14 +526,15 @@ async function adminInner(request, env, path) {
     // to serve: an SoA turn is roughly 172,000 tokens of bound context and a
     // chat turn about 56. One blended rate has to be wrong for both — high
     // enough to cover drafting makes chat absurd, low enough for chat gives
-    // drafting away. Four sets let each be priced for what it actually is.
+    // drafting away. One set per task lets each be priced for what it actually is.
     const one = (x) => ({
       input: num((x || {}).input), output: num((x || {}).output),
       cached: num((x || {}).cached),
     });
     const rates = {
       extraction: one(r.extraction), review: one(r.review),
-      soa: one(r.soa), chat: one(r.chat),
+      soa: one(r.soa), roa: one(r.roa), chat: one(r.chat),
+      compliance: one(r.compliance), compliance_chat: one(r.compliance_chat),
       currency: String(r.currency || "USD").slice(0, 8).toUpperCase(),
     };
     await env.DB.prepare(
@@ -569,7 +570,8 @@ async function adminInner(request, env, path) {
   }
 
   if (path === "/admin/model-providers" && request.method === "GET") {
-    return json({ ok: true, providers: await globalProviders(env) });
+    return json({ ok: true, providers: await globalProviders(env),
+                  host_limits: await globalHostLimits(env) });
   }
 
   if (path === "/admin/model-providers" && request.method === "POST") {
@@ -585,7 +587,15 @@ async function adminInner(request, env, path) {
        ON CONFLICT(key) DO UPDATE SET value = excluded.value,
                                       updated_at = excluded.updated_at`
     ).bind(JSON.stringify(providers), new Date().toISOString()).run();
-    return json({ ok: true, providers });
+    // Left alone when the caller does not send it; an empty table clears it.
+    if (b.host_limits && typeof b.host_limits === "object") {
+      await env.DB.prepare(
+        `INSERT INTO config (key, value, updated_at) VALUES ('host_limits', ?1, ?2)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value,
+                                        updated_at = excluded.updated_at`
+      ).bind(JSON.stringify(cleanHostLimits(b.host_limits)), new Date().toISOString()).run();
+    }
+    return json({ ok: true, providers, host_limits: await globalHostLimits(env) });
   }
 
   if (path === "/admin/models" && request.method === "GET") {
@@ -1321,6 +1331,8 @@ async function control(request, env, path) {
                   // are keyed by TASK, and merging the two shapes is how a
                   // lookup silently misses.
                   model_providers: await globalProviders(env),
+                  // How many page pictures each host takes in one request.
+                  host_limits: await globalHostLimits(env),
                   // Stamped on what the install is about to apply, so it knows
                   // which version it now holds without a second call.
                   // Per licence: the newer of the global settings and THIS
@@ -1400,6 +1412,7 @@ async function control(request, env, path) {
         // forget when a model is retired.
         models: await globalModels(env),
         model_providers: await globalProviders(env),
+        host_limits: await globalHostLimits(env),
       } : null,
       // Said plainly rather than inferred from a null config. "Approved but we
       // never set your model key" and "not approved yet" are different phone
@@ -1637,7 +1650,7 @@ async function globalRates(env) {
   // invoice, and a plausible wrong number is far more dangerous than a zero
   // that visibly needs attention.
   const zero = { input: 0, output: 0, cached: 0 };
-  const empty = { extraction: zero, review: zero, soa: zero, chat: zero,
+  const empty = { extraction: zero, review: zero, soa: zero, roa: zero, chat: zero,
                   currency: "USD" };
   try {
     if (env.DB) {
@@ -1705,7 +1718,7 @@ async function configVersion(env, licence) {
   try {
     const row = await env.DB.prepare(
       `SELECT MAX(updated_at) AS v FROM config
-        WHERE key IN ('models', 'model_providers', 'rates')`
+        WHERE key IN ('models', 'model_providers', 'rates', 'host_limits')`
     ).first();
     const global = (row && row.v) ? String(row.v) : "";
     return own > global ? own : global;
@@ -1729,6 +1742,32 @@ async function globalProviders(env) {
   } catch (e) {
     // A missing row, a missing table or a bad parse all mean the same thing to
     // an install: no pin, plain call. None of them may break a heartbeat.
+    return {};
+  }
+}
+
+function cleanHostLimits(input) {
+  const out = {};
+  for (const key of Object.keys(input || {}).slice(0, 100)) {
+    const host = String(key || "").trim().toLowerCase().slice(0, 80);
+    const entry = input[key] || {};
+    const kept = {};
+    for (const f of ["images", "mb"]) {
+      const n = Math.floor(Number(entry[f]));
+      if (n > 0 && n <= 10000) kept[f] = n;
+    }
+    if (host && Object.keys(kept).length) out[host] = kept;
+  }
+  return out;
+}
+
+async function globalHostLimits(env) {
+  if (!env.DB) return {};
+  try {
+    const row = await env.DB.prepare(
+      "SELECT value FROM config WHERE key = 'host_limits'").first();
+    return row && row.value ? cleanHostLimits(JSON.parse(row.value)) : {};
+  } catch (e) {
     return {};
   }
 }
@@ -1771,7 +1810,8 @@ async function globalModels(env) {
  * VALIDATED HERE RATHER THAN AT THE APP. An unknown effort reaching OpenRouter
  * is a 400 on somebody's review, and the person who typed it is not the person
  * who sees the failure. */
-const TASKS = ["extraction", "review", "soa", "roa", "chat"];
+const TASKS = ["extraction", "review", "soa", "roa", "chat", "compliance", "compliance_chat",
+               "compliance_comprehension"];
 const EFFORTS = ["auto", "minimal", "low", "medium", "high", "xhigh"];
 
 function cleanModels(input) {
@@ -2193,7 +2233,7 @@ async function pcAdmin(request, env, path) {
       env.DB.prepare(
         `SELECT install_id, COUNT(*) AS runs,
                 SUM(CASE WHEN ok = 0 AND IFNULL(error,'') <> 'cancelled' THEN 1 ELSE 0 END) AS failed
-           FROM events WHERE day >= ?1 AND event IN ('extraction.run','review.run','soa.chat','roa.chat','chat.message') GROUP BY install_id`
+           FROM events WHERE day >= ?1 AND event IN ('extraction.run','review.run','soa.chat','roa.chat','chat.message','compliance.review','compliance.chat','compliance.comprehension') GROUP BY install_id`
       ).bind(day(1)),
       env.DB.prepare(
         `SELECT install_id, COUNT(*) AS n FROM events
@@ -2206,21 +2246,21 @@ async function pcAdmin(request, env, path) {
       env.DB.prepare(
         `SELECT e.install_id, e.ts, e.event, e.ok, e.ms, e.model, e.error, e.meta FROM events e
           WHERE e.id IN (SELECT MAX(id) FROM events WHERE day >= ?1
-                           AND event IN ('extraction.run','review.run','soa.chat','roa.chat','chat.message') GROUP BY install_id)`
+                           AND event IN ('extraction.run','review.run','soa.chat','roa.chat','chat.message','compliance.review','compliance.chat','compliance.comprehension') GROUP BY install_id)`
       ).bind(day(7)),
       env.DB.prepare(
         `SELECT e.install_id, e.ts, e.event, e.error, e.meta FROM events e
           WHERE e.id IN (SELECT MAX(id) FROM events WHERE day >= ?1 AND ok = 0 AND IFNULL(error,'') <> 'cancelled'
-                           AND event IN ('extraction.run','review.run','soa.chat','roa.chat','chat.message') GROUP BY install_id)`
+                           AND event IN ('extraction.run','review.run','soa.chat','roa.chat','chat.message','compliance.review','compliance.chat','compliance.comprehension') GROUP BY install_id)`
       ).bind(day(7)),
       env.DB.prepare(
         `SELECT e.install_id, e.ts, e.event, e.error, e.meta FROM events e
           WHERE e.id IN (SELECT MAX(id) FROM events WHERE day >= ?1 AND ok = 0 AND IFNULL(error,'') <> 'cancelled'
-                           AND event NOT IN ('extraction.run','review.run','soa.chat','roa.chat','chat.message') GROUP BY install_id)`
+                           AND event NOT IN ('extraction.run','review.run','soa.chat','roa.chat','chat.message','compliance.review','compliance.chat','compliance.comprehension') GROUP BY install_id)`
       ).bind(day(7)),
       env.DB.prepare(
         `SELECT install_id, COUNT(*) AS n FROM events
-          WHERE day >= ?1 AND ok = 0 AND IFNULL(error,'') <> 'cancelled' AND event NOT IN ('extraction.run','review.run','soa.chat','roa.chat','chat.message') GROUP BY install_id`
+          WHERE day >= ?1 AND ok = 0 AND IFNULL(error,'') <> 'cancelled' AND event NOT IN ('extraction.run','review.run','soa.chat','roa.chat','chat.message','compliance.review','compliance.chat','compliance.comprehension') GROUP BY install_id`
       ).bind(day(1)),
       env.DB.prepare("SELECT app_version FROM release_channel WHERE id = 1"),
       env.DB.prepare(
@@ -2593,9 +2633,11 @@ function drill(hash,short){
    sending them to another app to answer it defeats the point of a status
    page. */
 function showModels(m){
-  var order=["extraction","review","soa","chat"];
+  var order=["extraction","review","soa","roa","chat","compliance_comprehension","compliance","compliance_chat"];
   var names={extraction:"Extraction",review:"Initial review",
-             soa:"SoA drafting",chat:"Chat"};
+             soa:"SoA drafting",roa:"Record of advice drafting",chat:"Chat",compliance:"Compliance SoA review",
+             compliance_comprehension:"Compliance comprehension",
+             compliance_chat:"Compliance chat"};
   var h="",any=false;
   order.forEach(function(k){
     var v=(m||{})[k];

@@ -4,6 +4,19 @@ One file, newest first. Each section is the former `docs/ParaIQ-Changelog-v<vers
 
 ---
 
+# 9.2.0: SoA and RoA section, comments on the document, compliance review
+
+- A new SoA and RoA section writes drafts from a client and case, with the case chats and optional instructions. Drafting no longer happens in chat.
+- An optional strategy flow, and an optional assessment of the strategies against each goal.
+- The drafting notes open as a short table, and each matter is a comment on the words it concerns. Open matters can be saved as a Word file of queries for the adviser.
+- Answers and fixes rewrite only the passages they touch, shown before they are applied, with undo.
+- The initial review shows its queries as comments on the client file.
+- Compliance review is added: mandatory, good to have and best practice, as comments on the advice.
+- The control service now serves the two compliance kits and three compliance model tasks. Deploy the Worker and run `publish_kits.py --compliance`.
+- Not yet run on a real model or on Windows.
+
+---
+
 # 9.1.0: Record of Advice
 
 - A chat on a case can draft a Statement of Advice or a Record of Advice.

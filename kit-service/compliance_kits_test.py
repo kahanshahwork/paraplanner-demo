@@ -89,7 +89,7 @@ with tempfile.TemporaryDirectory() as tmp:
     r = publish("--compliance", "--dry-run", "--kb", str(clean))
     check("a dry run reports both kits", r.returncode == 0 and "compliance_chat" in r.stdout, r.stderr)
     r = publish("--compliance", "--kb", str(clean))
-    check("publishing them is refused", r.returncode != 0 and "Nothing was published" in r.stderr)
+    check("publishing them needs a Worker to publish to", r.returncode != 0 and "published, checksum" not in r.stdout, r.stdout + r.stderr)
 
 check("the ordinary publish does not include them", not set(ck.NAMES) & set(publish_kits.SPECS))
 check("this repository holds no compliance kit",

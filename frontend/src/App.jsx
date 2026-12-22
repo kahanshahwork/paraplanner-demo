@@ -24,6 +24,14 @@ import Backups from "./features/backups/Backups";
 import Usage from "./features/usage/Usage";
 import PetPreview from "./features/pets/PetPreview";
 import PetClicks from "./features/pets/PetClicks";
+import DraftList from "./features/draft/DraftList";
+import NewDraft from "./features/draft/NewDraft";
+import DraftPage from "./features/draft/DraftPage";
+import ComplianceList from "./features/compliance/ComplianceList";
+import NewReview from "./features/compliance/NewReview";
+import ReviewPage from "./features/compliance/ReviewPage";
+import AskHost from "./components/AskHost";
+import "./styles/drafting-base.css";
 
 import "./styles/theme.css";
 import "./features/dashboard/dashboard.css";
@@ -67,6 +75,12 @@ function Gate() {
           <Route path="/advisors" element={<Advisors />} />
           <Route path="/clients" element={<Clients />} />
           <Route path="/chat" element={<Chat />} />
+          <Route path="/drafts" element={<div className="ported"><DraftList /></div>} />
+          <Route path="/drafts/new" element={<div className="ported"><NewDraft /></div>} />
+          <Route path="/drafts/:draftId" element={<div className="ported"><DraftPage /></div>} />
+          <Route path="/compliance" element={<div className="ported"><ComplianceList /></div>} />
+          <Route path="/compliance/new" element={<div className="ported"><NewReview /></div>} />
+          <Route path="/compliance/:reviewId" element={<div className="ported"><ReviewPage /></div>} />
           <Route path="/admin" element={<Admin />} />
           {/* No route guard. The page itself checks the role, and the API
               refuses a non-owner regardless — a guard here would only decide
@@ -119,6 +133,7 @@ function ChannelBadge() {
 export default function App() {
   return (
     <AuthProvider>
+      <div className="ported"><AskHost /></div>
       <ChannelBadge />
       <Gate />
     </AuthProvider>

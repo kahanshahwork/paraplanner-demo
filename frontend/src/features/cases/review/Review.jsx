@@ -1,6 +1,6 @@
 import Working from "../../../components/Working";
 import ReasoningPulse from "../../../components/ReasoningPulse";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { api } from "../../../api/client";
 import "./review.css";
@@ -9,6 +9,7 @@ import { exportToWord } from "../../rich/exportWord";
 import RunHistory from "../RunHistory";
 import RunMessage from "../RunMessage";
 import AnswersImport from "./AnswersImport";
+import ReviewOnFile from "./ReviewOnFile";
 import { stamp, whenShort } from "../../../lib/datetime";
 
 const GROUPS = [
@@ -26,6 +27,7 @@ export default function Review() {
   const [models, setModels] = useState([]);
   const [live, setLive] = useState(null);   // {stage, message, thinkSince, out, tokens_in, ...}
   const [showDismissed, setShowDismissed] = useState(false);
+  const [view, setView] = useState("file");   // comments on the client file, or the list
   // every review of this case, newest first; the answers file being previewed
   const [runs, setRuns] = useState([]);
   const [importing, setImporting] = useState(null);     // the preview from the server
@@ -189,10 +191,10 @@ export default function Review() {
     const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n;
   });
 
-  const patch = async (findingId, p) => {
+  const patch = useCallback(async (findingId, p) => {
     const r = await api.patchFinding(clientId, caseId, findingId, p);
     setReview(r);
-  };
+  }, [clientId, caseId]);
 
   const grouped = useMemo(() => {
     const g = { blocking: [], conflicts: [], unclear: [] };
@@ -352,11 +354,11 @@ export default function Review() {
               {runs.length > 1 ? ` · run ${runs.length - runs.findIndex((r) => r.run_id === review.review_id)} of ${runs.length}` : ""}
             </span>
             <div className="spacer" />
-            <button className="btn btn-sm" onClick={() => setOpenIds(new Set(
+            {view === "list" && <><button className="btn btn-sm" onClick={() => setOpenIds(new Set(
               [...(review.findings || []).map((f) => f.finding_id), ...(review.confirmations || []).map((c) => c.confirmation_id)]))}>
               Expand all
             </button>
-            <button className="btn btn-sm" onClick={() => setOpenIds(new Set())}>Collapse all</button>
+            <button className="btn btn-sm" onClick={() => setOpenIds(new Set())}>Collapse all</button></>}
           </div>
 
           {/* summary strip */}
@@ -372,6 +374,16 @@ export default function Review() {
             <div className="rv-headline">{review.summary.headline}</div>
           )}
 
+          <div className="rv-views no-print" role="group" aria-label="How to read the review">
+            <button type="button" aria-pressed={view === "file"} onClick={() => setView("file")}>On the client file</button>
+            <button type="button" aria-pressed={view === "list"} onClick={() => setView("list")}>Query list</button>
+          </div>
+          {view === "file" && (
+            <div className="no-print ported">
+              <ReviewOnFile clientId={clientId} caseId={caseId} review={review} onPatch={patch} showDismissed={showDismissed} />
+            </div>
+          )}
+          <div className={view === "file" ? "rv-offscreen" : undefined}>
           {/* nominated strategies audit */}
           {review.nominated_strategies?.length > 0 && (
             <div className="card rv-section">
@@ -455,6 +467,8 @@ export default function Review() {
               ))}
             </div>
           )}
+
+          </div>
 
           {/* footer controls */}
           <div className="rv-footer no-print">

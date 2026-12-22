@@ -30,6 +30,9 @@ EVENT_LABELS = {
     "chat.message": "Chat",
     "soa.chat": "SoA drafting",
     "roa.chat": "Record of advice drafting",
+    "compliance.chat": "Compliance chat",
+    "compliance.review": "Compliance review",
+    "compliance.comprehension": "Compliance document reading",
     "review.run": "Initial review",
     "extraction.run": "Extraction",
     "prepare.run": "Document preparation",
@@ -132,7 +135,8 @@ def rates() -> dict:
     raw = _settings.get(RATES_KEY)
     zero = {"input": 0.0, "output": 0.0, "cached": 0.0}
     out = {"extraction": dict(zero), "review": dict(zero), "soa": dict(zero),
-           "chat": dict(zero), "currency": "USD"}
+           "chat": dict(zero), "compliance": dict(zero),
+           "compliance_chat": dict(zero), "compliance_comprehension": dict(zero), "currency": "USD"}
     try:
         if raw:
             out.update(_j.loads(raw))
@@ -143,7 +147,9 @@ def rates() -> dict:
 
 # Which rate card each task is billed on.
 _EVENT_TASK = {"extraction.run": "extraction", "review.run": "review",
-               "soa.chat": "soa", "roa.chat": "roa", "chat.message": "chat"}
+               "soa.chat": "soa", "roa.chat": "roa", "chat.message": "chat",
+               "compliance.chat": "compliance_chat", "compliance.review": "compliance",
+               "compliance.comprehension": "compliance_comprehension"}
 
 
 def cost_of(row: dict, r: Optional[dict] = None) -> float:

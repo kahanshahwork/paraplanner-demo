@@ -1,0 +1,15 @@
+/* The client file the review comments on: plain headed tables, read like a document. */
+.cf h1 { margin: 0 0 18px; font-size: 1.5rem; }
+.cf h2 { margin: 26px 0 8px; font-size: 1.05rem; }
+.cf table { width: 100%; border-collapse: collapse; font-size: .9rem; table-layout: fixed; }
+.cf th, .cf td { border: 1px solid var(--border, #e7e7e3); padding: 7px 10px; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.cf th { background: var(--surface-2, #f7f7f5); font-weight: 600; font-size: .8rem; }
+.cf .cf-k { width: 20%; } .cf .cf-w { width: 16%; } .cf .cf-v { width: 24%; } .cf .cf-s { width: 24%; }
+.cf-none { color: var(--text-dim, #676e71); }
+.cf .badge { margin-left: 6px; }
+.cf-conflict { font-size: .8rem; color: var(--text-soft, #4f5659); }
+.cf-src { font-size: .8rem; color: var(--text-dim, #676e71); }
+.rv-views { display: inline-flex; gap: 4px; margin: 0 0 12px; border: 1px solid var(--border, #e7e7e3); border-radius: 10px; padding: 3px; }
+.rv-views button { border: 0; background: none; padding: 5px 14px; border-radius: 8px; font: inherit; font-size: .88rem; cursor: pointer; color: inherit; }
+.rv-views button[aria-pressed="true"] { background: var(--surface-2, #efefec); font-weight: 600; }
+@media screen { .rv-offscreen { display: none; } }

@@ -1,0 +1,131 @@
+import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import { api } from "../../../api/client";
+import Annotated from "../../annotate/Annotated";
+import { byOwner, docName, narrativeKind, narrativeText, scopeNames, showValue, sourceText, statusOf, subjectName } from "../record";
+import { reviewItems } from "./onFile";
+import "./onFile.css";
+
+const NAMES = { must: "Blocking", good: "Check", idea: "Strategy the facts point to" };
+
+function Answer({ item, onPatch }) {
+  const raw = item.raw;
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const send = async (patch) => {
+    setBusy(true);
+    try { await onPatch(item.id, patch); setText(""); }
+    finally { setBusy(false); }
+  };
+  return (
+    <>
+      {raw.resolution && <><h4>Adviser's answer</h4><p>{raw.resolution}</p></>}
+      <textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} aria-label="Answer"
+                placeholder={raw.resolution ? "Replace the answer" : "Type the adviser's answer"} />
+      <div className="an-actions">
+        <button type="button" className="btn btn-sm btn-primary" disabled={busy || !text.trim()}
+                onClick={() => send({ resolution: text.trim(), status: "resolved" })}>Record answer</button>
+        {item.source === "finding" && (
+          <button type="button" className="btn btn-sm" disabled={busy}
+                  onClick={() => send({ status: raw.status === "dismissed" ? "open" : "dismissed" })}>
+            {raw.status === "dismissed" ? "Restore" : "Set aside"}
+          </button>
+        )}
+      </div>
+    </>
+  );
+}
+
+function body(item, onPatch, clientId, caseId) {
+  const r = item.raw;
+  if (item.source === "candidate") {
+    return (
+      <>
+        <p>An observation from the client's own facts, not a recommendation.</p>
+        {r.unheld_items?.length > 0 && <><h4>Not held</h4><ul>{r.unheld_items.map((m, i) => <li key={i}>{m}</li>)}</ul></>}
+        <div className="an-actions">
+          <Link className="btn btn-sm" to={`/drafts/new?kind=soa&case=${caseId}`}>Compare it in strategy options</Link>
+        </div>
+      </>
+    );
+  }
+  return (
+    <>
+      {(r.missing_items?.length > 0 || r.detail || r.means) && <h4>What the matter is</h4>}
+      {r.missing_items?.length > 0 && <ul>{r.missing_items.map((m, i) => <li key={i}>{m}</li>)}</ul>}
+      {(r.detail || r.means) && <p>{r.detail || r.means}</p>}
+      {r.holds?.length > 0 && <><h4>What the file holds</h4><ul>{r.holds.map((h, i) => <li key={i}>{h}</li>)}</ul></>}
+      {r.query && <><h4>The question</h4><p>{r.query}</p></>}
+      <Answer item={item} onPatch={onPatch} />
+    </>
+  );
+}
+
+/** The client file as tables. Every row that a matter can point at carries its id. */
+function ClientFile({ ccm }) {
+  const subjects = ccm.subjects || [], narratives = ccm.narratives || [];
+  return (
+    <div className="cf">
+      <h1>Client file</h1>
+      {subjects.length > 0 && (
+        <section>
+          <h2>People</h2>
+          <table><thead><tr><th>Name</th><th>Role</th><th>Born</th></tr></thead>
+            <tbody>{subjects.map((s) => (
+              <tr key={s.subject_id} data-anchor={s.subject_id}><td>{subjectName(s) || "Name not recorded"}</td><td>{s.role || ""}</td><td>{s.date_of_birth || ""}</td></tr>
+            ))}</tbody></table>
+        </section>
+      )}
+      {narratives.length > 0 && (
+        <section>
+          <h2>Goals, reasons and instructions</h2>
+          <table><thead><tr><th className="cf-k">Kind</th><th>In the words used</th><th className="cf-w">Who</th></tr></thead>
+            <tbody>{narratives.map((n) => (
+              <tr key={n.narrative_id} data-anchor={n.narrative_id}>
+                <td>{narrativeKind(n)}</td><td>{narrativeText(n)}</td>
+                <td>{n.subject_scope ? scopeNames(ccm, n.subject_scope) : ""}</td>
+              </tr>
+            ))}</tbody></table>
+        </section>
+      )}
+      {(ccm.areas || []).filter((a) => a.parameters?.length).map((a) => (
+        <section key={a.area_id}>
+          <h2>{a.label || a.area_id}</h2>
+          <table><thead><tr><th>Item</th><th className="cf-w">Whose</th><th className="cf-v">Value</th><th className="cf-s">Where it comes from</th></tr></thead>
+            <tbody>{byOwner(ccm, a.parameters).flatMap((g) => g.rows.map((p) => {
+              const st = statusOf(p), value = showValue(p.value, p.unit);
+              return (
+                <tr key={p.param_id} data-anchor={p.param_id}>
+                  <td>{p.label}</td><td>{g.name}</td>
+                  <td>{value || <span className="cf-none">{st.label}</span>}
+                    {value && p.status !== "established" && <span className={`badge badge-${st.tone}`}>{st.label}</span>}
+                    {p.conflict && <div className="cf-conflict">{(p.conflict.values || []).map((v, i) => (
+                      <div key={i}>{showValue(v.value, v.unit || p.unit)} in {docName(ccm, v.doc_id)}</div>))}</div>}
+                  </td>
+                  <td className="cf-src">{(p.provenance || []).map((s) => sourceText(ccm, s)).join("; ")}</td>
+                </tr>
+              );
+            }))}</tbody></table>
+        </section>
+      ))}
+    </div>
+  );
+}
+
+export default function ReviewOnFile({ clientId, caseId, review, onPatch, showDismissed }) {
+  const [ccm, setCcm] = useState(undefined);
+  useEffect(() => {
+    setCcm(undefined);
+    api.getVerifySource(clientId, caseId, review.ccm_source === "draft" ? "draft" : undefined)
+      .then((r) => setCcm(r.ccm)).catch(() => setCcm(null));
+  }, [clientId, caseId, review.review_id, review.ccm_source]);
+  const items = useMemo(() => reviewItems(review, { showDismissed }).map((i) => ({ ...i, body: body(i, onPatch, clientId, caseId) })),
+    [review, showDismissed, onPatch, clientId, caseId]);
+  if (ccm === undefined) return <p className="muted">Opening the client file…</p>;
+  if (!ccm) return <p className="muted">The client file could not be opened. Use the list view.</p>;
+  return (
+    <Annotated items={items} names={NAMES} version={review.review_id}>
+      <ClientFile ccm={ccm} />
+    </Annotated>
+  );
+}

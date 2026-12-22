@@ -361,6 +361,46 @@ export const api = {
   // closing an EventSource only stops the browser listening — the server keeps
   // generating and the firm keeps paying. crypto.randomUUID is available in
   // every browser this app supports.
+  // compliance reviews
+  listComplianceReviews: (q = {}) => req("GET", `/api/compliance/reviews?${new URLSearchParams(q)}`),
+  complianceMaterial: (client, kase) => req("GET", `/api/compliance/material?${new URLSearchParams({ client, case: kase })}`),
+  createComplianceReview: async ({ client, kase, document, files, mode, supplied, caseDocuments, usePicture }) => {
+    const fd = new FormData();
+    Object.entries({ client, case: kase, document, mode, supplied, use_picture: usePicture }).forEach(([k, v]) => fd.append(k, v));
+    files.forEach((f) => fd.append("files", f));
+    caseDocuments.forEach((id) => fd.append("case_documents", id));
+    const res = await fetch(`${BASE}/api/compliance/reviews`, { method: "POST", body: fd, credentials: "include" });
+    if (!res.ok) throw new Error(await errorText(res));
+    return res.json();
+  },
+  getComplianceReview: (id) => req("GET", `/api/compliance/reviews/${id}`),
+  runComplianceReview: (id) => req("POST", `/api/compliance/reviews/${id}/run`),
+  stopComplianceReview: (id) => req("POST", `/api/compliance/reviews/${id}/stop`),
+  deleteComplianceReview: (id) => req("DELETE", `/api/compliance/reviews/${id}`),
+  complianceFileUrl: (id, doc) => `${BASE}/api/compliance/reviews/${id}/files/${doc}`,
+  acknowledgeFinding: (id, body) => req("POST", `/api/compliance/reviews/${id}/acknowledgements`, body),
+  withdrawAcknowledgement: (id, ack) => req("DELETE", `/api/compliance/reviews/${id}/acknowledgements/${ack}`),
+
+  // the SoA and RoA section
+  listDrafts: (q = {}) => req("GET", `/api/drafting/drafts?${new URLSearchParams(q)}`),
+  draftSetup: (caseId) => req("GET", `/api/drafting/cases/${caseId}`),
+  savePlan: (caseId, plan) => req("PUT", `/api/drafting/cases/${caseId}/plan`, plan),
+  getStrategy: (caseId) => req("GET", `/api/drafting/cases/${caseId}/strategy`),
+  runStrategy: (caseId, chatIds) => req("POST", `/api/drafting/cases/${caseId}/strategy`, { chat_ids: chatIds }),
+  stopStrategy: (caseId) => req("POST", `/api/drafting/cases/${caseId}/strategy/stop`),
+  createDraft: (body) => req("POST", "/api/drafting/drafts", body),
+  getDraft: (id) => req("GET", `/api/drafting/drafts/${id}`),
+  rewriteDraft: (id) => req("POST", `/api/drafting/drafts/${id}/run`),
+  stopDraft: (id) => req("POST", `/api/drafting/drafts/${id}/stop`),
+  deleteDraft: (id) => req("DELETE", `/api/drafting/drafts/${id}`),
+  patchDraftIssue: (id, issue, body) => req("PATCH", `/api/drafting/drafts/${id}/issues/${issue}`, body),
+  reviseDraft: (id, matters) => req("POST", `/api/drafting/drafts/${id}/revise`, { matters }),
+  settleRevision: (id, accept) => req("POST", `/api/drafting/drafts/${id}/revision`, { accept }),
+  editDraft: (id, text) => req("PUT", `/api/drafting/drafts/${id}/document`, { text }),
+  undoDraft: (id) => req("POST", `/api/drafting/drafts/${id}/undo`),
+  checkDraftCompliance: (id) => req("POST", `/api/drafting/drafts/${id}/compliance`),
+  getComplianceDocument: (id) => req("GET", `/api/compliance/reviews/${id}/document`),
+
   newRunId: () => (crypto.randomUUID ? crypto.randomUUID()
                                      : String(Date.now()) + Math.random()),
   cancelRun: (runId) => req("POST", `/api/chat/runs/${runId}/cancel`),

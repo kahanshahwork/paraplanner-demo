@@ -533,7 +533,9 @@ export default function Chat() {
             <option value="">No case — general chat</option>
             {cases.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
           </select>
-          {chat?.case_id && (
+          {/* Documents are written in the SoA and RoA section. A chat that was already
+              writing a record of advice keeps its choice. */}
+          {chat?.case_id && roa && (
             <select className="chatbar-select" aria-label="What this chat writes" value={roa ? "roa" : "soa"}
               onChange={(e) => patchChat({ mode: e.target.value })} disabled={streaming}>
               <option value="soa">Statement of Advice</option>
