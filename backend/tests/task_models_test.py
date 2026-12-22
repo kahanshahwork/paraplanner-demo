@@ -85,9 +85,11 @@ changed = tm.apply({
     "review":     {"model": "z-ai/glm-5.2", "effort": "medium"},
     "soa":        {"model": "openai/gpt-5.6-terra", "effort": "xhigh"},
     "chat":       {"model": "z-ai/glm-5.2", "effort": "auto"},
+    "compliance": {"model": "z-ai/glm-5.2", "effort": "high"},
+    "compliance_chat": {"model": "z-ai/glm-5.2", "effort": "auto"},
 })
 check("applying returns True the first time", changed is True)
-check("all four tasks are assigned", tm.is_assigned() is True, str(tm.summary()))
+check("all six tasks are assigned", tm.is_assigned() is True, str(tm.summary()))
 # QUALIFIED ON ARRIVAL. A bare OpenRouter id from the control panel and a
 # qualified id from a built-in default named the same model but took different
 # paths through provider lookup, so an assignment could behave differently from
@@ -131,7 +133,9 @@ print("\na bad or empty payload never wipes a working assignment")
 good = {"extraction": {"model": "a/b", "effort": "high"},
         "review": {"model": "a/b", "effort": "low"},
         "soa": {"model": "a/b", "effort": "high"},
-        "chat": {"model": "a/b", "effort": "auto"}}
+        "chat": {"model": "a/b", "effort": "auto"},
+        "compliance": {"model": "a/b", "effort": "high"},
+        "compliance_chat": {"model": "a/b", "effort": "auto"}}
 tm.apply(good)
 for bad in (None, {}, "not a dict", {"extraction": "not a dict"},
             {"extraction": {"model": ""}}):

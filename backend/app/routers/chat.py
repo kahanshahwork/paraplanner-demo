@@ -64,7 +64,6 @@ from app.services.model_router import router as model_router
 from app.services.soa import resolve_case, list_case_models, render_ccm_for_prompt
 from app.services import run_gateway
 from app.services import roa_inputs
-from app.services.public_error import public_error
 
 chat_router = APIRouter(prefix="/api/chat", tags=["chat"])
 
@@ -771,7 +770,7 @@ def _run(chat_id: str, chat: dict, model_id: str, messages: list[dict],
                     errored = True
                     error_text = ev["error"]
                     usage["trace"] = ev.get("trace")
-                    yield f"data: {_json.dumps({'error': public_error(ev['error'])})}\n\n"
+                    yield f"data: {_json.dumps({'error': ev['error']})}\n\n"
                     break
                 elif ev["type"] == "done":
                     reached_done = True
@@ -812,7 +811,7 @@ def _run(chat_id: str, chat: dict, model_id: str, messages: list[dict],
         except Exception as e:  # noqa: BLE001 — a crash must not hang the stream
             errored = True
             error_text = str(e)
-            yield f"data: {_json.dumps({'error': public_error(e)})}\n\n"
+            yield f"data: {_json.dumps({'error': str(e)})}\n\n"
         finally:
             cancel.end(run_id)
             # A stream closed before it said 'done' (the tab was shut) is a stop.
@@ -1077,7 +1076,7 @@ def diagnose(chat_id: str, user=Depends(current_user), team: Optional[str] = Non
             "request_mb": round(body_bytes / 1024 / 1024, 2),
             "prompt_tokens": tokens_in,
             "tokens_out": tokens_out,
-            "error": public_error(error) or None,
+            "error": error,
             "note": None if sample else (
                 "Accepted and streamed, but the budget went to reasoning before "
                 "any visible text. Lower the reasoning level or raise max tokens."),

@@ -222,7 +222,7 @@ with TestClient(app) as c:
     from app.storage.repositories import CaseRepo, ClientRepo
     from app.models.domain import CaseCreate, ClientCreate
     chat_mod._known_model = lambda mid: True
-    chat_mod._case_context = lambda case_id, team_id: ("RES", "CCM")
+    chat_mod._case_context = lambda case_id, team_id, purpose="soa": ("RES", "CCM")
 
     client = ClientRepo(team).create(ClientCreate(advisor_id="adv", display_name="Patel"))
     case = CaseRepo(team).create(CaseCreate(client_id=client.client_id, year="2026", name="Retirement review"))

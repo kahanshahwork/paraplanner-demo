@@ -33,6 +33,7 @@ from fastapi.testclient import TestClient           # noqa: E402
 from app.main import app                             # noqa: E402
 from app.routers import chat as chat_router_mod      # noqa: E402
 from app.services import task_models                  # noqa: E402
+from app.services import run_gateway                # noqa: E402
 
 PASS, FAIL = [], []
 
@@ -90,8 +91,8 @@ def run(client):
 
     from app.storage.repositories import CCMRepo
     CCMRepo.get_current = lambda self, c, k: {"_version": 1, "marker": "PICTURE-NOW"}
-    chat_router_mod.roa_system_prompt = lambda: "ROA-KIT-TEXT"
-    chat_router_mod.soa_system_prompt = lambda: "SOA-KIT-TEXT"
+    run_gateway._PURPOSES["roa"] = ("roa", lambda: "ROA-KIT-TEXT")
+    run_gateway._PURPOSES["soa"] = ("soa", lambda: "SOA-KIT-TEXT")
 
     def build():
         return chat_router_mod._build_messages(chat, "Draft it.", team_id=team_id)
