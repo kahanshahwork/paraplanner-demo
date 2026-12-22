@@ -10,3 +10,7 @@ frontend/dist/
 frontend/.env
 # os
 .DS_Store
+
+# installer output (rebuilt by installer/build.py)
+installer/build/
+installer/.cache/
