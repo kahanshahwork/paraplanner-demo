@@ -4,6 +4,17 @@ One file, newest first. Each section is the former `docs/ParaIQ-Changelog-v<vers
 
 ---
 
+# Next
+
+Stage 1 of the compliance review. No app behaviour changed and nothing is published.
+
+- `kit-service/compliance_kits.py`: reads the two compliance kits from the knowledge base folder. No kit text is stored in this repository.
+- `version_check.py`: compares those copies with the master, file by file (`--master`).
+- `kit-service/publish_kits.py --compliance --dry-run`: assembles and reports them. Uploading is refused until the service takes them.
+- `kit-service/compliance_kits_test.py`: new.
+
+---
+
 # ParaIQ 9.0.0, 2026-12-22
 
 One version number for the app, knowledge base and shipment kits. No rule, kit wording or app behaviour changed, apart from the number shown.

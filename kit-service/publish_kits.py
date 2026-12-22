@@ -17,6 +17,11 @@ With two Workers (demo and live) name the one you mean, from ParaIQ-targets.json
     python publish_kits.py --target demo      # try it on the demo Worker first
     python publish_kits.py --target live      # then the one clients use (asks first)
 
+The two compliance kits come from the knowledge base folder, not from this repo, and
+can only be looked at for now: the ParaIQ service does not take them yet.
+
+    python publish_kits.py --compliance --dry-run
+
 Uploading goes over plain HTTPS to the Worker's admin endpoint — no wrangler,
 no npm, no login. Set two environment variables once:
 
@@ -38,6 +43,7 @@ import urllib.request
 from datetime import datetime, timezone
 from pathlib import Path
 
+import compliance_kits
 import targets
 
 KITS_DIR = Path(__file__).resolve().parent.parent / "backend" / "app" / "res_local"
@@ -218,6 +224,29 @@ def publish_one(name: str, url: str, secret: str) -> dict:
     return result["meta"]
 
 
+def show_compliance(kb: Path, out: Path | None) -> None:
+    """Assemble the compliance kits from the knowledge base and report them."""
+    print(f"Assembling from {kb / 'kits'}\n")
+    built = []
+    for name in compliance_kits.NAMES:       # assemble both first: all or nothing
+        try:
+            built.append((name, *compliance_kits.assemble(kb, name)))
+        except compliance_kits.KitError as exc:
+            raise SystemExit(f"REFUSED: {exc}")
+    for name, text, files, m in built:
+        data = text.encode("utf-8")
+        print(f"{name}")
+        print(f"  files   {len(files)}: {', '.join(files)}")
+        print(f"  size    {len(data):,} bytes (~{len(text)//4:,} tokens)")
+        print(f"  sha256  {hashlib.sha256(data).hexdigest()}")
+        print(f"  version {m.get('kb_version')}, master {(m.get('compliance_core') or {}).get('version')}")
+        if out:
+            out.mkdir(parents=True, exist_ok=True)
+            (out / f"{name}.txt").write_bytes(data)
+        print()
+    print("Dry run — nothing uploaded.")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true",
@@ -229,7 +258,18 @@ def main() -> None:
                          "(e.g. demo or live). Omit to use PP_KIT_ADMIN_URL.")
     ap.add_argument("--yes", action="store_true",
                     help="skip the typed confirmation for a protected target")
+    ap.add_argument("--compliance", action="store_true",
+                    help="the two compliance kits instead (dry run only for now)")
+    ap.add_argument("--kb", type=Path,
+                    default=os.environ.get("PARAIQ_KB_DIR") or r"C:\paraplanner-knowledgebase",
+                    help="knowledge base folder, for --compliance")
     args = ap.parse_args()
+
+    if args.compliance:
+        if not args.dry_run:
+            raise SystemExit("The ParaIQ service does not take compliance kits yet. "
+                             "Nothing was published. Add --dry-run to look at them.")
+        return show_compliance(Path(args.kb), args.out)
 
     url, secret, label = ADMIN_URL, ADMIN_SECRET, ADMIN_URL or "(no address set)"
     if args.target:
