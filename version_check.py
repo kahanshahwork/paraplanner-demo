@@ -7,6 +7,10 @@ in the knowledge base). This reads and compares; it changes nothing.
     python version_check.py                  this app and C:\\paraplanner-knowledgebase
     python version_check.py --kb D:\\folder    the knowledge base somewhere else
     python version_check.py --target demo    also compare the kits the demo Worker holds
+    python version_check.py --master D:\folder   the compliance master somewhere else
+
+The two compliance kits are copies of the master in the AdviserIQ knowledge base.
+They are compared with it file by file, never by version number.
 
 Exit code 0: no drift. 1: drift. Standard library only.
 """
@@ -24,6 +28,7 @@ HERE = Path(__file__).resolve().parent
 KITS = ("comprehension", "readiness", "soa")
 KBS = ("comprehension-kit", "advice-gate-kit", "soa-writer-kit")
 DEFAULT_KB = r"C:\paraplanner-knowledgebase"
+DEFAULT_MASTER = r"C:\adviseriq-knowledgebase"
 
 
 def _text(p: Path) -> str:
@@ -102,6 +107,35 @@ def check_kb(root: Path, kb: Path) -> list[tuple[str, str, str]]:
     return rows
 
 
+def check_compliance(root: Path, kb: Path, master: Path) -> tuple[list[tuple[str, str, str]], list[str]]:
+    """The compliance kits held in the knowledge base, and the master if it is here."""
+    sys.path.insert(0, str(HERE / "kit-service"))
+    import compliance_kits as ck
+
+    want, rows, notes = app_version(root), [], []
+    have_master = (master / "kits" / ck.NAMES[0]).is_dir()
+    if not any((kb / "kits" / n).is_dir() for n in ck.NAMES):
+        return rows, ["Compliance kits not held in this knowledge base."]
+    for name in ck.NAMES:
+        label = f"knowledge base kit {name}"
+        try:
+            _, _, m = ck.assemble(kb, name)
+            v = str(m.get("kb_version"))
+            core = (m.get("compliance_core") or {}).get("version", "?")
+            problem = "" if v == want else "differs from the app"
+            if have_master:
+                diff = ck.differs_from_master(kb, master, name)
+                if diff:
+                    held = ck.manifest(master, name).get("kit_version", "?")
+                    problem = f"master ({held}) differs from the copy ({core}): " + ", ".join(diff)
+        except ck.KitError as exc:
+            v, problem = "?", str(exc)
+        rows.append((label, v, problem))
+    if not have_master:
+        notes.append(f"Compliance master not compared: {master} was not found (use --master).")
+    return rows, notes
+
+
 def check_worker(name: str) -> list[tuple[str, str, str]]:
     sys.path.insert(0, str(HERE / "kit-service"))
     import publish_kits
@@ -119,6 +153,8 @@ def check_worker(name: str) -> list[tuple[str, str, str]]:
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--kb", default=os.environ.get("PARAIQ_KB_DIR") or DEFAULT_KB)
+    ap.add_argument("--master", default=os.environ.get("AIQ_KB_DIR") or DEFAULT_MASTER,
+                    help="the knowledge base that holds the compliance master")
     ap.add_argument("--target", help="also compare a Worker, by name from ParaIQ-targets.json")
     args = ap.parse_args()
 
@@ -126,6 +162,9 @@ def main() -> int:
     kb = Path(args.kb)
     if (kb / "knowledge_base").is_dir():
         rows += check_kb(HERE, kb)
+        more, said = check_compliance(HERE, kb, Path(args.master))
+        rows += more
+        notes += said
     else:
         notes.append(f"Knowledge base not checked: {kb} was not found (use --kb).")
     if args.target:
