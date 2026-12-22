@@ -1,7 +1,7 @@
 # Paraplanner Platform Demo
 
 Paraplanning workbench: advisor + client management, per-case document extraction,
-CCM verification, and (later) SoA generation. Client data is the persistent record
+CCM verification, and SoA drafting. Client data is the persistent record
 (doubles as CRM). Everything is disk-backed — nothing is lost on restart.
 
 ## Structure
