@@ -29,7 +29,7 @@
  * access, and a plaintext token sitting there is a working licence.
  */
 
-const KNOWN_KITS = ["comprehension", "readiness", "soa"];
+const KNOWN_KITS = ["comprehension", "readiness", "soa", "roa"];
 
 // WHICH worker.js IS DEPLOYED HERE?
 // The file is pasted into the Cloudflare editor by hand, once per Worker, so
@@ -1771,7 +1771,7 @@ async function globalModels(env) {
  * VALIDATED HERE RATHER THAN AT THE APP. An unknown effort reaching OpenRouter
  * is a 400 on somebody's review, and the person who typed it is not the person
  * who sees the failure. */
-const TASKS = ["extraction", "review", "soa", "chat"];
+const TASKS = ["extraction", "review", "soa", "roa", "chat"];
 const EFFORTS = ["auto", "minimal", "low", "medium", "high", "xhigh"];
 
 function cleanModels(input) {
@@ -2193,7 +2193,7 @@ async function pcAdmin(request, env, path) {
       env.DB.prepare(
         `SELECT install_id, COUNT(*) AS runs,
                 SUM(CASE WHEN ok = 0 AND IFNULL(error,'') <> 'cancelled' THEN 1 ELSE 0 END) AS failed
-           FROM events WHERE day >= ?1 AND event IN ('extraction.run','review.run','soa.chat','chat.message') GROUP BY install_id`
+           FROM events WHERE day >= ?1 AND event IN ('extraction.run','review.run','soa.chat','roa.chat','chat.message') GROUP BY install_id`
       ).bind(day(1)),
       env.DB.prepare(
         `SELECT install_id, COUNT(*) AS n FROM events
@@ -2206,21 +2206,21 @@ async function pcAdmin(request, env, path) {
       env.DB.prepare(
         `SELECT e.install_id, e.ts, e.event, e.ok, e.ms, e.model, e.error, e.meta FROM events e
           WHERE e.id IN (SELECT MAX(id) FROM events WHERE day >= ?1
-                           AND event IN ('extraction.run','review.run','soa.chat','chat.message') GROUP BY install_id)`
+                           AND event IN ('extraction.run','review.run','soa.chat','roa.chat','chat.message') GROUP BY install_id)`
       ).bind(day(7)),
       env.DB.prepare(
         `SELECT e.install_id, e.ts, e.event, e.error, e.meta FROM events e
           WHERE e.id IN (SELECT MAX(id) FROM events WHERE day >= ?1 AND ok = 0 AND IFNULL(error,'') <> 'cancelled'
-                           AND event IN ('extraction.run','review.run','soa.chat','chat.message') GROUP BY install_id)`
+                           AND event IN ('extraction.run','review.run','soa.chat','roa.chat','chat.message') GROUP BY install_id)`
       ).bind(day(7)),
       env.DB.prepare(
         `SELECT e.install_id, e.ts, e.event, e.error, e.meta FROM events e
           WHERE e.id IN (SELECT MAX(id) FROM events WHERE day >= ?1 AND ok = 0 AND IFNULL(error,'') <> 'cancelled'
-                           AND event NOT IN ('extraction.run','review.run','soa.chat','chat.message') GROUP BY install_id)`
+                           AND event NOT IN ('extraction.run','review.run','soa.chat','roa.chat','chat.message') GROUP BY install_id)`
       ).bind(day(7)),
       env.DB.prepare(
         `SELECT install_id, COUNT(*) AS n FROM events
-          WHERE day >= ?1 AND ok = 0 AND IFNULL(error,'') <> 'cancelled' AND event NOT IN ('extraction.run','review.run','soa.chat','chat.message') GROUP BY install_id`
+          WHERE day >= ?1 AND ok = 0 AND IFNULL(error,'') <> 'cancelled' AND event NOT IN ('extraction.run','review.run','soa.chat','roa.chat','chat.message') GROUP BY install_id`
       ).bind(day(1)),
       env.DB.prepare("SELECT app_version FROM release_channel WHERE id = 1"),
       env.DB.prepare(

@@ -23,11 +23,12 @@ import "./admin.css";
  * allowed; this only decides what is worth showing.
  */
 
-const TASK_ORDER = ["extraction.run", "review.run", "soa.chat", "chat.message"];
+const TASK_ORDER = ["extraction.run", "review.run", "soa.chat", "roa.chat", "chat.message"];
 const TASK_NAMES = {
   "extraction.run": "Extraction",
   "review.run": "Initial review",
   "soa.chat": "SoA drafting",
+  "roa.chat": "Record of advice drafting",
   "chat.message": "Chat",
 };
 

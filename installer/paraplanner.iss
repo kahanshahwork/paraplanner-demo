@@ -20,7 +20,7 @@
 ; backend\app\legal_text.py (and the terms bundled in the app), so the setup
 ; screen, Add/Remove Programs and the app itself always say the same thing.
 #include "build\legal.iss"
-#define AppVersion     "9.0.2"
+#define AppVersion     "9.1.0"
 ; CHANGE THIS. It appears in Add/Remove Programs and on the SmartScreen
 ; warning the first person to run this will see, so a leftover demo name is the
 ; one place a wrong word looks careless. iss_test.py fails until it is changed.

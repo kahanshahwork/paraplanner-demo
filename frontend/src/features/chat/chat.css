@@ -269,3 +269,20 @@
   border-radius: 50%; animation: notes-rot 0.9s linear infinite; flex-shrink: 0; }
 @keyframes notes-rot { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .notes-spin { animation: none; border-top-color: var(--accent); } }
+
+/* ---- record of advice: the earlier advice and the adviser's confirmation ------------ */
+.roapanel { flex: 0 0 auto; max-height: 46%; overflow-y: auto; border-bottom: 1px solid var(--border); font-size: 13.5px; }
+.roapanel-head { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 6px 18px; border: 0; background: none; color: var(--text); text-align: left; }
+.roapanel-head span { color: var(--text-dim); }
+.roapanel-body { display: grid; gap: 16px; padding: 4px 18px 16px; }
+.roapanel h3 { margin: 0 0 8px; font-size: 14px; }
+.roapanel ul { margin: 0 0 8px; padding: 0; list-style: none; }
+.roapanel li { display: flex; align-items: center; justify-content: space-between; gap: 8px; overflow-wrap: anywhere; }
+.roapanel-row { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 8px; }
+.roapanel label { display: grid; gap: 4px; min-width: 0; }
+.roapanel label.wide { flex: 1; min-width: 220px; }
+.roapanel fieldset { display: flex; flex-wrap: wrap; gap: 14px; margin: 0 0 8px; padding: 0; border: 0; }
+.roapanel fieldset label { display: flex; align-items: center; gap: 6px; }
+.roapanel legend { margin-bottom: 4px; }
+.roapanel textarea { width: 100%; margin-bottom: 8px; }
+.roapanel-error { color: var(--red); margin: 0; }

@@ -32,6 +32,7 @@ from app.routers.api import api
 from app.routers.auth import auth_router
 from app.routers.extraction import extraction_router
 from app.routers.readiness import readiness_router
+from app.routers.roa import roa_router
 from app.routers.chat import chat_router
 from app.routers.models import models_router
 from app.routers.settings import settings_router
@@ -129,6 +130,7 @@ app.include_router(auth_router)
 app.include_router(api)
 app.include_router(extraction_router)
 app.include_router(readiness_router)   # readiness review — comprehension pass B
+app.include_router(roa_router)         # what a record of advice stands on
 app.include_router(chat_router)        # built-in chat area (SoA chat lives here)
 app.include_router(models_router)      # model list, live catalog check, probe
 app.include_router(settings_router)    # owner-only settings page (keys, licence)

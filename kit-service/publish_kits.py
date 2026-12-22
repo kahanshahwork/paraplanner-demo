@@ -81,6 +81,9 @@ SPECS = {
     "soa": {
         "files": None,      # discovered below, in layer order
     },
+    "roa": {
+        "files": None,      # likewise. Copied in from the knowledge base, never committed
+    },
 }
 
 INDEX_BANNER = (
@@ -91,15 +94,18 @@ INDEX_BANNER = (
 )
 
 
-def _soa_files() -> list[str]:
-    """The six SoA layer files, in layer order.
+def _layer_files(kit: str) -> list[str]:
+    """The six layer files of a writer kit, in layer order.
 
     Sorted by the leading layer number rather than by name, so layer10 would
     not sort between layer1 and layer2 if the kit ever grows that far.
     """
+    folder = KITS_DIR / kit
+    if not folder.is_dir():
+        raise SystemExit(f"MISSING: {folder} — copy kits\\{kit} from the knowledge base. "
+                         f"Refusing to publish without it.")
     found = sorted(
-        (p for p in (KITS_DIR / "soa").iterdir()
-         if p.is_file() and p.name.startswith("layer")),
+        (p for p in folder.iterdir() if p.is_file() and p.name.startswith("layer")),
         key=lambda p: int("".join(c for c in p.name.split("_")[0] if c.isdigit()) or 0),
     )
     return [p.name for p in found]
@@ -108,7 +114,7 @@ def _soa_files() -> list[str]:
 def assemble(name: str) -> tuple[str, list[str]]:
     """Return (assembled_text, files_used) for one kit."""
     spec = SPECS[name]
-    files = spec["files"] or _soa_files()
+    files = spec["files"] or _layer_files(name)
     kit_dir = KITS_DIR / name
 
     parts: list[str] = []
@@ -279,7 +285,7 @@ def main() -> None:
             raise SystemExit(str(exc))
         url, secret, label = tgt.url, tgt.secret, f"{tgt.name} ({tgt.url})"
         if not args.dry_run and not targets.confirm_protected(
-                tgt, "About to publish all three kits.", args.yes):
+                tgt, "About to publish all four kits.", args.yes):
             raise SystemExit("Stopped. Nothing was published.")
 
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")

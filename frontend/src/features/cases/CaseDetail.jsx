@@ -150,6 +150,15 @@ export default function CaseDetail() {
         : openBlocking > 0 ? `${openBlocking} blocking queries still open` : "Ready to write",
       tone: hasCCM && openBlocking > 0 ? "amber" : null,
     },
+    {
+      n: 6,
+      title: "Or write a Record of Advice",
+      desc: "Further advice on an earlier Statement of Advice: add that advice and what the adviser confirmed",
+      to: `/chat?case=${caseId}&mode=roa`,
+      state: !hasCCM ? "locked" : "next",
+      status: !hasCCM ? "Needs an approved CCM first" : "For an existing client",
+      tone: null,
+    },
   ];
 
   return (

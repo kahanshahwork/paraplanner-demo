@@ -29,6 +29,7 @@ from app.storage import db
 EVENT_LABELS = {
     "chat.message": "Chat",
     "soa.chat": "SoA drafting",
+    "roa.chat": "Record of advice drafting",
     "review.run": "Initial review",
     "extraction.run": "Extraction",
     "prepare.run": "Document preparation",
@@ -142,7 +143,7 @@ def rates() -> dict:
 
 # Which rate card each task is billed on.
 _EVENT_TASK = {"extraction.run": "extraction", "review.run": "review",
-               "soa.chat": "soa", "chat.message": "chat"}
+               "soa.chat": "soa", "roa.chat": "roa", "chat.message": "chat"}
 
 
 def cost_of(row: dict, r: Optional[dict] = None) -> float:

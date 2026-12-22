@@ -4,6 +4,16 @@ One file, newest first. Each section is the former `docs/ParaIQ-Changelog-v<vers
 
 ---
 
+# 9.1.0: Record of Advice
+
+- A chat on a case can draft a Statement of Advice or a Record of Advice.
+- Earlier advice documents are added per case and kept apart from the case documents.
+- The adviser confirmation is recorded as unchanged, changed or not yet confirmed.
+- The RoA kit comes from the knowledge base (`kits/roa`). Copy the kits into `backend/app/res_local/` before building. `res_local/roa` is ignored by git.
+- Nothing has been run against a real model yet.
+
+---
+
 # Next
 
 Stage 1 of the compliance review. No app behaviour changed and nothing is published.

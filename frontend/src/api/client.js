@@ -231,6 +231,18 @@ export const api = {
   applyAnswers: (clientId, caseId, body) =>
     req("POST", `/api/clients/${clientId}/cases/${caseId}/review/answers/apply`, body),
 
+  // what a record of advice stands on
+  roaInputs: (caseId) => req("GET", `/api/roa/cases/${caseId}`),
+  addRoaDocument: async (caseId, { document, kind, dated }) => {
+    const fd = new FormData();
+    Object.entries({ document, kind, dated }).forEach(([k, v]) => fd.append(k, v));
+    const res = await fetch(`${BASE}/api/roa/cases/${caseId}/documents`, { method: "POST", body: fd, credentials: "include" });
+    if (!res.ok) throw new Error(await errorText(res));
+    return res.json();
+  },
+  removeRoaDocument: (caseId, docId) => req("DELETE", `/api/roa/cases/${caseId}/documents/${docId}`),
+  setRoaCheck: (caseId, body) => req("PUT", `/api/roa/cases/${caseId}/check`, body),
+
   // chat area
   listChats: () => req("GET", "/api/chat/sessions"),
   createChat: (d) => req("POST", "/api/chat/sessions", d),

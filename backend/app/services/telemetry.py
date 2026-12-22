@@ -52,7 +52,7 @@ META_MAX_CHARS = 1400
 META_TEXT_MAX = 80
 
 REPORTED_EVENTS = {
-    "chat.message", "soa.chat", "review.run", "extraction.run",
+    "chat.message", "soa.chat", "roa.chat", "review.run", "extraction.run",
     "prepare.run", "app.problem", "telemetry.test",
 }
 

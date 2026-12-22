@@ -46,7 +46,11 @@ REVIEW = "review"
 SOA = "soa"
 CHAT = "chat"
 
-TASKS = (EXTRACTION, REVIEW, SOA, CHAT)
+# Drafting a record of advice. When the control panel has not set it, the SoA's model
+# and effort do the job, so a PC is not left unable to draft until someone sets it.
+ROA = "roa"
+
+TASKS = (EXTRACTION, REVIEW, SOA, ROA, CHAT)
 
 SETTING_KEY = "PP_TASK_MODELS"
 
@@ -92,6 +96,8 @@ def for_task(task: str) -> tuple[Optional[str], Optional[str]]:
     "use your built-in default".
     """
     entry = _assignments().get(task) or {}
+    if task == ROA and not (isinstance(entry, dict) and entry.get("model")):
+        entry = _assignments().get(SOA) or {}
     if not isinstance(entry, dict):
         return None, None
 
@@ -209,7 +215,7 @@ def effort_for(task: str, default: Optional[str] = None) -> Optional[str]:
 def is_assigned() -> bool:
     """Has the control plane sent an assignment for every task?"""
     table = _assignments()
-    return all((table.get(t) or {}).get("model") for t in TASKS)
+    return all((table.get(t) or {}).get("model") for t in TASKS if t != ROA)
 
 
 def summary() -> dict:
