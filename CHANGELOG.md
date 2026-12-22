@@ -15,6 +15,15 @@ Stage 1 of the compliance review. No app behaviour changed and nothing is publis
 
 ---
 
+# ParaIQ 9.0.2, 2026-12-22
+
+The app carries the knowledge base's number. No app behaviour changed.
+
+- `backend/app/version.py`, `installer/paraplanner.iss`: 9.0.0 to 9.0.2.
+- The 9.0.2 kits are not committed to this public repository. `installer/version_sync_test.py` passes only where `res_local` holds them.
+
+---
+
 # ParaIQ 9.0.0, 2026-12-22
 
 One version number for the app, knowledge base and shipment kits. No rule, kit wording or app behaviour changed, apart from the number shown.
