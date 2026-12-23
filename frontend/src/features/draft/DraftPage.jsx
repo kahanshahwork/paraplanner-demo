@@ -51,7 +51,7 @@ function Overview({ issues, step, onOpen }) {
   return (
     <div className="ov">
       <div className="dr-counts">
-        {[["red", c.must, "to settle before issue"], ["amber", c.good + c.best, "worth checking"], ["violet", c.idea, "suggestions"], ["green", c.done, "settled or set aside"]]
+        {[["red", c.must, "to settle before issue"], ["amber", c.good + c.best, "worth checking"], ["violet", c.idea, c.idea === 1 ? "suggestion" : "suggestions"], ["green", c.done, "settled or set aside"]]
           .filter(([, count]) => count > 0).map(([tone, count, text]) => <em key={tone} className={`dr-pill ${tone}`}>{count} {text}</em>)}
       </div>
       {!issues.length && <p className="dr-dim">No separate matters were listed with this draft. Read the full notes.</p>}

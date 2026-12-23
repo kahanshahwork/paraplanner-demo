@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { ArrowDown, ArrowUp, Plus, Sparkles, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Plus, Sparkles, Trash2 } from "lucide-react";
 import { api } from "../../api/client";
 import Working from "../../components/Working";
 import { whenShort } from "../../lib/datetime";
@@ -14,6 +14,7 @@ export default function StrategyPlan({ caseId, kind, initial, chatIds, onSaved, 
   const [idea, setIdea] = useState("");
   const [options, setOptions] = useState(null);
   const [error, setError] = useState("");
+  const [openStep, setOpenStep] = useState(null);
   useEffect(() => { setPlan(initial); setDirty(false); }, [caseId]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const load = useCallback(() => api.getStrategy(caseId).then(setOptions).catch((e) => setError(String(e.message || e))), [caseId]);
@@ -33,7 +34,7 @@ export default function StrategyPlan({ caseId, kind, initial, chatIds, onSaved, 
   const assessed = Boolean(options?.result);
   useEffect(() => { onStatus?.({ running: Boolean(running), assessed }); }, [running, assessed]);   // eslint-disable-line react-hooks/exhaustive-deps
   const setStep = (i, k, v) => change({ ...plan, steps: steps.map((s, n) => (n === i ? { ...s, [k]: v } : s)) });
-  const move = (i, d) => { const next = [...steps]; const [s] = next.splice(i, 1); next.splice(i + d, 0, s); change({ ...plan, steps: next }); };
+  const move = (i, d) => { const next = [...steps]; const [s] = next.splice(i, 1); next.splice(i + d, 0, s); if (openStep === i) setOpenStep(i + d); else if (openStep === i + d) setOpenStep(i); change({ ...plan, steps: next }); };
   const addIdea = () => { const t = idea.trim(); if (!t) return; change({ ...plan, considered: [...plan.considered, t] }); setIdea(""); };
   const useInFlow = (s) => {
     const p = { ...plan, steps: [...steps, { ...nextStep(steps), strategy: s.name, note: s.verdict === "suits_with_changes" ? s.changes || "" : "" }] };
@@ -63,34 +64,8 @@ export default function StrategyPlan({ caseId, kind, initial, chatIds, onSaved, 
         <button type="button" className="btn btn-sm" onClick={addIdea}>Add</button>
       </div>
 
-      <h3>Strategy flow <span className="dr-optional">optional</span></h3>
-      <p className="dr-dim">Put the steps in the order you expect. Say in a step what it waits on. Orin checks the order and tells you if a step cannot happen where it sits.</p>
-      <ol className="st-flow">
-        {steps.map((s, i) => (
-          <li key={i}>
-            <div className="st-step">
-              <header><b>Step {i + 1}</b><span className="an-grow" />
-                <button type="button" aria-label="Move up" disabled={!i} onClick={() => move(i, -1)}><ArrowUp size={14} aria-hidden="true" /></button>
-                <button type="button" aria-label="Move down" disabled={i === steps.length - 1} onClick={() => move(i, 1)}><ArrowDown size={14} aria-hidden="true" /></button>
-                <button type="button" aria-label="Remove step" onClick={() => change({ ...plan, steps: steps.filter((_, n) => n !== i) })}><Trash2 size={14} aria-hidden="true" /></button>
-              </header>
-              <div className="st-fields">
-                {STEP_FIELDS.map(([k, label, hint]) => (
-                  <label key={k} className={k === "strategy" || k === "note" ? "st-full" : ""}>{label}
-                    <input value={s[k]} placeholder={hint} onChange={(e) => setStep(i, k, e.target.value)} />
-                  </label>
-                ))}
-              </div>
-            </div>
-            {i < steps.length - 1 && <div className="st-arrow" aria-hidden="true">
-              <ArrowDown size={16} /><span>{[s.amount, s.destination && `to ${s.destination}`].filter(Boolean).join(" ")}</span></div>}
-          </li>
-        ))}
-      </ol>
+      <h3>Scored suggestions <span className="dr-optional">optional</span></h3>
       <div className="dr-actions">
-        <button type="button" className="btn btn-sm" onClick={() => change({ ...plan, steps: [...steps, steps.length ? nextStep(steps) : emptyStep()] })}>
-          <Plus size={14} aria-hidden="true" />Add a step</button>
-        <button type="button" className="btn btn-sm" onClick={() => save()} disabled={!dirty}>{dirty ? "Save the plan" : "Saved"}</button>
         <button type="button" className="btn btn-sm btn-primary" onClick={assess} disabled={running}>
           <Sparkles size={14} aria-hidden="true" />{options?.result ? "Assess again" : "Assess strategies for this case"}</button>
       </div>
@@ -104,6 +79,41 @@ export default function StrategyPlan({ caseId, kind, initial, chatIds, onSaved, 
           <StrategyOptions result={options.result} onUse={useInFlow} />
         </>
       )}
+      <h3>Strategy flow <span className="dr-optional">optional</span></h3>
+      <p className="dr-dim">Put the steps in the order you expect. Say in a step what it waits on. Orin checks the order and tells you if a step cannot happen where it sits.</p>
+      <ol className="st-flow">
+        {steps.map((s, i) => {
+          const shown = openStep === i;
+          const path = [s.amount, s.source && `from ${s.source}`, s.destination && `to ${s.destination}`].filter(Boolean).join(" ");
+          return (
+            <li key={i}>
+              <div className="st-step">
+                <header>
+                  <button type="button" className="st-line" aria-expanded={shown} onClick={() => setOpenStep(shown ? null : i)}>
+                    {shown ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronRight size={14} aria-hidden="true" />}
+                    <b>Step {i + 1}</b><strong>{s.strategy || "Not named yet"}</strong><span>{path}</span>
+                  </button>
+                  <button type="button" aria-label="Move up" disabled={!i} onClick={() => move(i, -1)}><ArrowUp size={14} aria-hidden="true" /></button>
+                  <button type="button" aria-label="Move down" disabled={i === steps.length - 1} onClick={() => move(i, 1)}><ArrowDown size={14} aria-hidden="true" /></button>
+                  <button type="button" aria-label="Remove step" onClick={() => { setOpenStep(null); change({ ...plan, steps: steps.filter((_, n) => n !== i) }); }}><Trash2 size={14} aria-hidden="true" /></button>
+                </header>
+                {shown && <div className="st-fields">
+                  {STEP_FIELDS.map(([k, label, hint]) => (
+                    <label key={k} className={k === "strategy" || k === "note" ? "st-full" : ""}>{label}
+                      <input value={s[k]} placeholder={hint} onChange={(e) => setStep(i, k, e.target.value)} />
+                    </label>
+                  ))}
+                </div>}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+      <div className="dr-actions">
+        <button type="button" className="btn btn-sm" onClick={() => { setOpenStep(steps.length); change({ ...plan, steps: [...steps, steps.length ? nextStep(steps) : emptyStep()] }); }}>
+          <Plus size={14} aria-hidden="true" />Add a step</button>
+        <button type="button" className="btn btn-sm" onClick={() => save()} disabled={!dirty}>{dirty ? "Save the plan" : "Saved"}</button>
+      </div>
     </div>
   );
 }

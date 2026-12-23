@@ -131,10 +131,11 @@ export default function Annotated({ items, children, extra = null, version = "",
           );
         })}
         {doneCount > 0 && <label className="an-showdone"><input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} />Show settled ({doneCount})</label>}
-        <span className="an-grow" />
+        <span className="an-acts">
         <button type="button" className="an-nav" onClick={() => step(-1)} aria-label="Previous comment"><ChevronUp size={16} aria-hidden="true" /></button>
         <button type="button" className="an-nav" onClick={() => step(1)} aria-label="Next comment"><ChevronDown size={16} aria-hidden="true" /></button>
         {extra}
+        </span>
       </div>
       <div className={`an-frame${narrow ? " narrow" : ""}`} ref={box}>
         <div className="an-page" ref={page}>{children}</div>

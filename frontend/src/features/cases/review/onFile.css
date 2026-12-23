@@ -9,7 +9,7 @@
 .cf .badge { margin-left: 6px; }
 .cf-conflict { font-size: .8rem; color: var(--text-soft, #4f5659); }
 .cf-src { font-size: .8rem; color: var(--text-dim, #676e71); }
-.rv-views { display: inline-flex; gap: 4px; margin: 0 0 12px; border: 1px solid var(--border, #e7e7e3); border-radius: 10px; padding: 3px; }
+.rv-views { display: flex; width: fit-content; gap: 4px; margin: 0 0 12px; border: 1px solid var(--border, #e7e7e3); border-radius: 10px; padding: 3px; }
 .rv-views button { border: 0; background: none; padding: 5px 14px; border-radius: 8px; font: inherit; font-size: .88rem; cursor: pointer; color: inherit; }
 .rv-views button[aria-pressed="true"] { background: var(--surface-2, #efefec); font-weight: 600; }
 @media screen { .rv-offscreen { display: none; } }

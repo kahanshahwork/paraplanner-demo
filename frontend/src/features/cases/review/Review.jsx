@@ -10,6 +10,8 @@ import RunHistory from "../RunHistory";
 import RunMessage from "../RunMessage";
 import AnswersImport from "./AnswersImport";
 import ReviewOnFile from "./ReviewOnFile";
+import { FileUp, Printer } from "lucide-react";
+import { RowMenu } from "../../../components/ui";
 import { stamp, whenShort } from "../../../lib/datetime";
 
 const GROUPS = [
@@ -224,49 +226,48 @@ export default function Review() {
           </p>}
         </div>
         <div className="spacer" />
-        {/* THE PICKER IS GONE. Which model runs a review, and how hard it
-            thinks, is set by the supplier and arrives with the licence. A
-            dropdown here let anyone point a run at the most expensive model in
-            the catalogue, on an account the firm does not pay for, and named
-            the router while doing it. */}
-        <button className="btn btn-primary" onClick={run} disabled={running}>
-          {running ? "Reviewing…" : review ? "Re-run review" : "Run review"}
-        </button>
-        {/* Beside Run, not hidden in the live panel: a review runs for minutes
-            and the person who wants to stop it is looking at this row. */}
+        {/* One row: the next step, the file to send, and the rest in the menu. No model
+            picker: which model runs a review is set by the supplier. */}
+        {!review && (
+          <button className="btn btn-primary" onClick={run} disabled={running}>
+            {running ? "Reviewing…" : "Run review"}
+          </button>
+        )}
+        {/* Beside the title, not hidden in the live panel: a review runs for minutes
+            and the person who wants to stop it is looking here. */}
         {running && (
           <button className="btn stream-stop" onClick={stopRun} disabled={stopping}>
             {stopping ? "Stopping…" : "■ Stop"}
           </button>
         )}
         {review && (
-          <button className="btn" onClick={() => window.print()}>Export PDF</button>
-        )}
-        {review && (
-          <button className="btn" onClick={exportWord} disabled={wordBusy}>
-            {wordBusy ? "Preparing…" : "Export Word"}
-          </button>
-        )}
-        {review && (
           <>
             <input ref={answersFileRef} type="file" accept=".docx" hidden onChange={onAnswersFile} />
-            <button className="btn" onClick={() => answersFileRef.current?.click()} disabled={importBusy}
-              title="Read the adviser's answers out of the Word file you sent them">
-              {importBusy ? "Reading…" : "Import answers (Word)"}
+            <button className="btn" onClick={exportWord} disabled={wordBusy}>
+              {wordBusy ? "Preparing…" : "Export Word"}
             </button>
+            <button className="btn btn-primary" onClick={() => nav(`/clients/${clientId}/cases/${caseId}/verify`)}>
+              Continue to verify →
+            </button>
+            <RowMenu label="More for this review" items={[
+              { label: importBusy ? "Reading the file…" : "Import answers from Word…", icon: FileUp, onSelect: () => answersFileRef.current?.click() },
+              { label: "Print or save as PDF", icon: Printer, onSelect: () => setTimeout(() => window.print(), 50) },
+            ]} />
           </>
-        )}
-        {review && (
-          <button className="btn btn-primary"
-            onClick={() => nav(`/clients/${clientId}/cases/${caseId}/verify`)}>
-            Continue to verify →
-          </button>
         )}
       </div>
 
-      <div className="no-print rv-message">
-        <RunMessage kind="review" value={message} onChange={setMessage} disabled={running} />
-      </div>
+      {review && !running ? (
+        <details className="rv-message rv-again no-print">
+          <summary>Run the review again</summary>
+          <RunMessage kind="review" value={message} onChange={setMessage} />
+          <button className="btn btn-primary" onClick={run}>Run again</button>
+        </details>
+      ) : (
+        <div className="no-print rv-message">
+          <RunMessage kind="review" value={message} onChange={setMessage} disabled={running} />
+        </div>
+      )}
 
       {error && <div className="rv-error no-print">{error}</div>}
       {notice && <div className="rv-notice no-print">{notice}</div>}

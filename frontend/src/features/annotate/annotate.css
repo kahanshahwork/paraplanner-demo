@@ -13,18 +13,19 @@
 .an-bar { position: sticky; top: 0; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
   padding: 10px 0; background: var(--bg, #f7f7f5); border-bottom: 1px solid var(--border, #e7e7e3); }
 .an-chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border-strong, #d3d4cf);
-  background: var(--surface, #fff); border-radius: 999px; padding: 4px 12px; font: inherit; font-size: .85rem; cursor: pointer; color: inherit; }
+  background: var(--surface, #fff); border-radius: 999px; padding: 3px 10px; font: inherit; font-size: .82rem; cursor: pointer; color: inherit; }
 .an-chip i { width: 10px; height: 10px; border-radius: 3px; background: var(--c); }
 .an-chip[aria-pressed="false"] { opacity: .55; text-decoration: line-through; }
 .an-showdone { display: inline-flex; gap: 6px; align-items: center; font-size: .85rem; color: var(--text-dim, #676e71); }
 .an-grow { flex: 1; }
+.an-acts { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; margin-left: auto; }
 .an-nav { border: 1px solid var(--border-strong, #d3d4cf); background: var(--surface, #fff); border-radius: 8px; width: 30px; height: 30px;
   display: inline-grid; place-items: center; cursor: pointer; color: inherit; }
 
 .an-frame { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 320px; column-gap: 44px; align-items: start; padding-top: 14px; }
 .an-frame.narrow { grid-template-columns: minmax(0, 1fr); row-gap: 16px; }
 .an-page { background: var(--surface, #fff); border: 1px solid var(--border, #e7e7e3); border-radius: 12px;
-  padding: 36px 44px; box-shadow: 0 1px 3px rgba(0,0,0,.05); overflow-wrap: anywhere; min-width: 0; }
+  padding: 36px 44px; box-shadow: 0 1px 3px rgba(0,0,0,.05); overflow-wrap: break-word; min-width: 0; }
 .an-frame.narrow .an-page { padding: 20px 16px; }
 .an-margin { position: relative; min-width: 0; }
 .an-overlay { position: absolute; inset: 0; pointer-events: none; }
@@ -58,3 +59,5 @@
 .an-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .an-none { color: var(--text-dim, #676e71); }
 @media print { .an-bar, .an-margin, .an-overlay { display: none; } .an-frame { display: block; } }
+.an-page table th, .an-page table td { overflow-wrap: normal !important; word-break: normal; }
+.an-page .cf td { overflow-wrap: break-word !important; }
