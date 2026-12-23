@@ -168,7 +168,8 @@ sent = telemetry._drain_once()
 restore(orig)
 check("all five go in one batch (plus the failure notes)", sent >= 5, f"sent {sent}")
 check("nothing is left waiting", telemetry.unsent_count() == 0,
-      f"{telemetry.unsent_count()}")
+      [dict(r) for r in db.conn().execute(
+          "SELECT event, meta, error FROM usage_events WHERE sent_at IS NULL")])
 check("the payload carried five events",
       captured and len([e for e in captured[0]["events"]
                         if e["event"] == "review.run"]) == 5,

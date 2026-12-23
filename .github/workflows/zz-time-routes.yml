@@ -25,4 +25,19 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force backend/app/res_local/roa | Out-Null
           Copy-Item backend/app/res_local/soa/* backend/app/res_local/roa/ -Force
+      - shell: pwsh
+        run: |
+          python -c "import pathlib,re;v=re.search(r'APP_VERSION\s*=\s*.([0-9.]+)',pathlib.Path('backend/app/version.py').read_text(encoding='utf-8')).group(1);[p.write_bytes(re.sub(rb'(.kb_version.:\s*.)[0-9.]+',lambda m:m.group(1)+v.encode(),p.read_bytes())) for p in pathlib.Path('backend/app/res_local').rglob('MANIFEST.json')]"
+      - name: The telemetry test 40 times
+        shell: pwsh
+        continue-on-error: true
+        run: |
+          foreach ($i in 1..40) {
+            $o = python backend/tests/telemetry_durability_test.py 2>&1 | Out-String
+            if ($LASTEXITCODE) {
+              $f = ($o -split "`n" | Where-Object { $_ -match 'FAIL|report|heartbeat|^\s+-|Error' }) -join '%0A'
+              Write-Host "::error title=telemetry run $i::$f"
+              break
+            }
+          }
       - run: python .github/ci/repeat.py
