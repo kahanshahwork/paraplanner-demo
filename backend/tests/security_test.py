@@ -37,6 +37,14 @@ for stray in ("PP_OPENROUTER_API_KEY", "PP_CONTROL_URL", "PP_RES_URL", "PP_ALLOW
     os.environ.pop(stray, None)
 
 import httpx                                       # noqa: E402
+# Newer Starlette sends the test client's requests with httpx2 when it is installed,
+# and that raises its own InvalidURL.
+INVALID_URL = [httpx.InvalidURL]
+try:
+    import httpx2                                    # noqa: E402
+    INVALID_URL.append(httpx2.InvalidURL)
+except ImportError:
+    pass
 from fastapi.testclient import TestClient          # noqa: E402
 from app.main import app, _FRONTEND                # noqa: E402
 from app.core import security, settings as st      # noqa: E402
@@ -113,7 +121,7 @@ else:
         for client in (anon, lan):
             try:
                 rr = client.get(a)
-            except httpx.InvalidURL:
+            except tuple(INVALID_URL):
                 # "//C:\Users\..." (a Windows path made into a protocol-relative
                 # address) is not a request any browser can send: the HTTP client
                 # refuses it before the app is reached. Nothing to defend against.

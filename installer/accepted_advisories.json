@@ -1,0 +1,11 @@
+[
+  {
+    "package": "pillow",
+    "ids": [
+      "CVE-2026-137940",
+      "GHSA-rr9w-vmjp-9cg9"
+    ],
+    "reason": "The crash needs an ImageMath divide or modulo on a crafted image. The app never uses ImageMath (accepted_advisories_test.py checks that). No fixed Pillow is released yet.",
+    "expires": "2027-03-23"
+  }
+]

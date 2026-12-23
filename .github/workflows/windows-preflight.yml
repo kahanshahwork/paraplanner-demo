@@ -38,3 +38,40 @@ jobs:
           for m in pathlib.Path("backend/app/res_local").glob("*/MANIFEST.json"):
               m.write_bytes(re.sub(rb'("kb_version":\s*")[^"]+', lambda g: g.group(1) + want.encode(), m.read_bytes()))
       - run: python preflight.py
+
+  publish-script:
+    # The block the owner pastes, running the real publish-demo.ps1 -Build against
+    # folders laid out like the owner's PC, with the PC's Python and Node versions.
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.15.0"
+      - name: Unrelated packages, as a PC in use has
+        run: python -m pip install -q httpx2 pip-audit
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+      - name: Folders as on the PC
+        run: python .github/ci/stand_ins.py ${{ github.event.pull_request.base.sha || 'origin/main' }}
+      - name: Publish to demo and build, exactly as pasted
+        shell: powershell
+        run: |
+          # Errors go straight to the log, as they would to the console on the PC.
+          $ErrorActionPreference = "Continue"
+          Start-Process python -ArgumentList ".github\ci\fake_worker.py","C:\paraplanner-demo\kit-service\worker.js" -WindowStyle Hidden
+          Start-Sleep -Seconds 3
+          & powershell -NoProfile -ExecutionPolicy Bypass -File .github\ci\pc-block.ps1 | Tee-Object -FilePath run.log
+          if ($LASTEXITCODE -or -not (Test-Path "C:\paraplanner-demo\installer\build\*.exe")) {
+            $tail = (Get-Content run.log -Tail 25 | ForEach-Object { $_.Trim() } | Where-Object { $_ }) -join '%0A'
+            Write-Host "::error title=publish-demo::$tail"
+            exit 1
+          }

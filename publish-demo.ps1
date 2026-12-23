@@ -97,14 +97,18 @@ Step "Checking the result"
 
 if ($Build) {
   Step "Building, preflight and installer"
-  Run "Python packages" { python -m pip install -q -r "$app\backend\requirements.txt" }
+  # The app's own Python environment, rebuilt each time with the exact tested versions,
+  # so nothing else installed on this PC can change what is tested.
+  $py = "$app\.venv\Scripts\python.exe"
+  Run "creating the Python environment" { python -m venv --clear "$app\.venv" }
+  Run "Python packages" { & $py -m pip install -q --disable-pip-version-check -r "$app\backend\requirements.txt" -c "$app\backend\constraints.txt" pip-audit==2.10.1 }
   Run "npm ci" { npm --prefix "$app\frontend" ci }
   Run "web build" { npm --prefix "$app\frontend" run build }
   Push-Location $app
-  try { Run "preflight" { python preflight.py } } finally { Pop-Location }
+  try { Run "preflight" { & $py preflight.py } } finally { Pop-Location }
   Push-Location "$app\installer"
   try {
-    Run "installer files" { python build.py }
+    Run "installer files" { & $py build.py }
     Run "installer" { & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" paraplanner.iss }
   } finally { Pop-Location }
 }

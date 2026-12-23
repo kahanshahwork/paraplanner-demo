@@ -151,11 +151,13 @@ def match_line_endings():
 
 def build_app():
     match_line_endings()
-    run("Installing Python packages", [sys.executable, "-m", "pip", "install", "-q", "-r", "backend/requirements.txt"], LIVE)
+    run("Creating the live copy's Python environment", [sys.executable, "-m", "venv", "--clear", ".venv"], LIVE)
+    py = str(LIVE / ".venv" / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python"))
+    run("Installing Python packages", [py, "-m", "pip", "install", "-q", "-r", "backend/requirements.txt", "-c", "backend/constraints.txt", "pip-audit==2.10.1"], LIVE)
     run("Installing screen packages", [npm(), "ci"], LIVE / "frontend")
     run("Building the screens", [npm(), "run", "build"], LIVE / "frontend")
-    run("Testing the live copy", [sys.executable, "preflight.py"], LIVE)
-    run("Building the installer files", [sys.executable, "build.py"], LIVE / "installer")
+    run("Testing the live copy", [py, "preflight.py"], LIVE)
+    run("Building the installer files", [py, "build.py"], LIVE / "installer")
     run("Compiling the installer", [ISCC, ISS], LIVE / "installer")
 
 

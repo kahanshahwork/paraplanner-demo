@@ -21,10 +21,12 @@ that cannot run says so plainly and is not counted as a pass.
 """
 from __future__ import annotations
 
+import importlib.util
 import json
 import shutil
 import subprocess
 import sys
+from datetime import date
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -41,12 +43,29 @@ def result(name: str, ok: bool, detail: str = "") -> None:
         print(f"  FAIL {name}" + (f"\n         {detail}" if detail else ""))
 
 
+ACCEPTED = Path(__file__).with_name("accepted_advisories.json")
+
+
+def accepted_advisories(today: str = "") -> list[dict]:
+    """Advisories looked at and accepted for now, each with its reason. Past its date,
+    an entry stops counting and the advisory fails the build again."""
+    today = today or date.today().isoformat()
+    return [a for a in json.loads(ACCEPTED.read_text(encoding="utf-8")) if a["expires"] > today]
+
+
+def is_accepted(accepted: list[dict], package: str, vuln: dict) -> bool:
+    ids = {vuln.get("id"), *(vuln.get("aliases") or [])}
+    return any(a["package"] == package.lower() and ids & set(a["ids"]) for a in accepted)
+
+
 def python_half() -> None:
-    req = REPO / "backend" / "requirements.txt"
-    exe = shutil.which("pip-audit")
+    # The exact versions that are installed and shipped, transitive ones included.
+    req = REPO / "backend" / "constraints.txt"
+    mine = importlib.util.find_spec("pip_audit") is not None
+    exe = None if mine else shutil.which("pip-audit")
     cmd = [exe] if exe else [sys.executable, "-m", "pip_audit"]
     try:
-        p = subprocess.run(cmd + ["-r", str(req), "--progress-spinner", "off", "-f", "json"],
+        p = subprocess.run(cmd + ["-r", str(req), "--no-deps", "--disable-pip", "--progress-spinner", "off", "-f", "json"],
                            capture_output=True, text=True, timeout=600)
     except (OSError, subprocess.TimeoutExpired) as exc:
         result("Python libraries checked", False, f"could not run pip-audit: {exc}")
@@ -63,6 +82,9 @@ def python_half() -> None:
                f"pip-audit gave no answer (is the internet reachable?) {last}")
         return
     deps = data.get("dependencies", data if isinstance(data, list) else [])
+    accepted = accepted_advisories()
+    for d in deps:
+        d["vulns"] = [v for v in d.get("vulns") or [] if not is_accepted(accepted, d["name"], v)]
     bad = [d for d in deps if d.get("vulns")]
     result(f"Python libraries checked ({len(deps)})", True)
     for d in bad:
