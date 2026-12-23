@@ -58,6 +58,10 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent
 TIMEOUT = 900          # seconds per suite: route_abuse sends 11,000 requests, minutes on a busy Windows PC
 
+# Run after the rest, by themselves: thousands of requests, so sharing the processor with
+# every other suite can push them past the time limit.
+ALONE = {"route_abuse_test"}
+
 _COUNTS = re.compile(r"(\d+)\s+passed,\s*(\d+)\s+failed")
 
 
@@ -299,9 +303,14 @@ def main() -> int:
     done: list[Suite] = []
     workers = 1 if args.serial else min(6, (os.cpu_count() or 2) + 1)
     with cf.ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = [pool.submit(run, s) for s in suites]
+        futures = [pool.submit(run, s) for s in suites if s.name not in ALONE]
         for fut in cf.as_completed(futures):
             s = fut.result()
+            print(f"  {'ok  ' if s.ok else 'FAIL'} {s.group}/{s.name}", flush=True)
+            done.append(s)
+    for s in suites:
+        if s.name in ALONE:
+            run(s)
             print(f"  {'ok  ' if s.ok else 'FAIL'} {s.group}/{s.name}", flush=True)
             done.append(s)
 

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Plus, Sparkles, Trash2 } from "lucide-react";
 import { api } from "../../api/client";
 import Working from "../../components/Working";
@@ -31,13 +31,21 @@ export default function StrategyPlan({ caseId, kind, initial, chatIds, onSaved, 
   const steps = plan.steps;
   // Closing the panel keeps what was typed, so the draft never uses an older plan than the one on screen.
   useEffect(() => { if (!open && dirty) save(); }, [open]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // Leaving the page keeps what was typed too.
+  const unsaved = useRef(null);
+  unsaved.current = dirty ? plan : null;
+  useEffect(() => () => { if (unsaved.current) api.savePlan(caseId, unsaved.current).catch(() => {}); }, [caseId]);
   const assessed = Boolean(options?.result);
   useEffect(() => { onStatus?.({ running: Boolean(running), assessed }); }, [running, assessed]);   // eslint-disable-line react-hooks/exhaustive-deps
   const setStep = (i, k, v) => change({ ...plan, steps: steps.map((s, n) => (n === i ? { ...s, [k]: v } : s)) });
   const move = (i, d) => { const next = [...steps]; const [s] = next.splice(i, 1); next.splice(i + d, 0, s); if (openStep === i) setOpenStep(i + d); else if (openStep === i + d) setOpenStep(i); change({ ...plan, steps: next }); };
   const addIdea = () => { const t = idea.trim(); if (!t) return; change({ ...plan, considered: [...plan.considered, t] }); setIdea(""); };
-  const useInFlow = (s) => {
-    const p = { ...plan, steps: [...steps, { ...nextStep(steps), strategy: s.name, note: s.verdict === "suits_with_changes" ? s.changes || "" : "" }] };
+  // The reason goes with the step only when the adviser gave it, the file states it, or they take it.
+  const useInFlow = (s, withReason) => {
+    const note = [s.verdict === "suits_with_changes" ? s.changes : "",
+                  withReason && s.why?.text ? `Reason: ${s.why.text}` : ""].filter(Boolean).join(" ").slice(0, 600);
+    const p = { ...plan, steps: [...steps, { ...nextStep(steps), strategy: s.name, amount: s.amount || "",
+                                             source: s.source || "", destination: s.destination || "", note }] };
     save(p);
   };
   const assess = async () => {
@@ -76,7 +84,7 @@ export default function StrategyPlan({ caseId, kind, initial, chatIds, onSaved, 
       {options?.result && (
         <>
           <p className="dr-dim">Assessed {whenShort(options.at)} against client information version {options.picture_version}. Change the plan, then assess again.</p>
-          <StrategyOptions result={options.result} onUse={useInFlow} />
+          <StrategyOptions result={options.result} onUse={useInFlow} used={steps.map((s) => s.strategy)} />
         </>
       )}
       <h3>Strategy flow <span className="dr-optional">optional</span></h3>

@@ -46,8 +46,8 @@ import json
 from dataclasses import dataclass, field
 
 # Section markers, in emission order. Each must sit alone on its own line.
-MARKERS = ("===ISSUE_SUMMARY===", "===TRACE===")
-SECTIONS = ("document", "issues", "trace")
+MARKERS = ("===ISSUE_SUMMARY===", "===TRACE===", "===READY_WORDING===")
+SECTIONS = ("document", "issues", "trace", "ready")
 
 _HOLDBACK = max(len(m) for m in MARKERS) - 1
 
@@ -117,6 +117,11 @@ class SplitStream:
         return tail if self._section == 0 else ""
 
     # ------------------------------------------------------------- artefacts --
+    @property
+    def ready(self) -> str:
+        """The ready wording a draft was asked to add after the trace, or empty."""
+        return "".join(self._parts[3]).strip()
+
     @property
     def document(self) -> str:
         return "".join(self._parts[0]).strip()

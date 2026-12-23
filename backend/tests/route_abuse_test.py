@@ -24,6 +24,7 @@ licence service), so nothing leaves the machine.
 """
 from __future__ import annotations
 
+import faulthandler
 import io
 import json
 import os
@@ -53,6 +54,9 @@ from app.main import app                                  # noqa: E402
 from app.core import security                             # noqa: E402
 from app.services import net, model_router, extraction as xs, readiness as rd  # noqa: E402
 
+# A request that never comes back would otherwise end in preflight's time limit with no
+# word of where. This prints every thread's position first.
+faulthandler.dump_traceback_later(840, exit=True)
 VERBOSE = "-v" in sys.argv
 PASS = FAIL = 0
 FINDINGS: list[str] = []

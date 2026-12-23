@@ -1,5 +1,8 @@
 /* Compliance: starting a review, and reading its report. */
-.cr { max-width: 760px; }
+.cr { max-width: 760px; margin-inline: auto; }
+.cr:has(.sp-layout) { max-width: 960px; }
+.cp-page { max-width: 900px; margin-inline: auto; }
+.cp-page:has(.annotated) { max-width: 1364px; }
 .cr section { padding: 24px 0; border-top: 1px solid var(--border); }
 .cr h2 { margin: 0 0 14px; font-size: var(--fs-lg); font-weight: 650; }
 .cr .field-row .field { margin-bottom: 0; }

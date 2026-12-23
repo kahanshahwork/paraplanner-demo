@@ -10,6 +10,7 @@ import RunHistory from "../RunHistory";
 import RunMessage from "../RunMessage";
 import AnswersImport from "./AnswersImport";
 import ReviewOnFile from "./ReviewOnFile";
+import StrategySection from "./StrategySection";
 import { FileUp, Printer } from "lucide-react";
 import { RowMenu } from "../../../components/ui";
 import { stamp, whenShort } from "../../../lib/datetime";
@@ -298,7 +299,7 @@ export default function Review() {
               be hidden by live.think, so it disappeared the moment reasoning
               started — which is the moment the wait really begins. Reasoning is
               not the review; the first OUTPUT token ends the wait. */}
-          {running && !live.out && <Working task="review" />}
+          {running && !live.out && !live.thinkSince && <Working />}
 
           {/* The model's reasoning is never shown — only that it is happening. */}
           {running && live.thinkSince && !live.out && (
@@ -321,6 +322,8 @@ export default function Review() {
           </div>
         </div>
       )}
+
+      {loaded && !running && <StrategySection caseId={caseId} />}
 
       {!review && loaded && !running && (
         <div className="card rv-empty no-print">

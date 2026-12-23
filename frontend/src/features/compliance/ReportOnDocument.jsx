@@ -6,7 +6,7 @@ import Annotated from "../annotate/Annotated";
 import RichMessage from "../rich/RichMessage";
 import Confirm from "./Confirm";
 import FixBox, { CopyAll } from "../fixes/FixBox";
-import { openRequests, readyForAll } from "../fixes/fixes";
+import { openRequests, readyForAll, waitingInputs } from "../fixes/fixes";
 import { complianceItems, matterFor } from "./onDocument";
 import { steps } from "./compliance";
 
@@ -57,20 +57,18 @@ export default function ReportOnDocument({ rec, onAck, onWithdraw }) {
   const keyOf = useCallback((id) => `c${rec.review_id.slice(-6)}-${id}`.slice(0, 40), [rec.review_id]);
   const matter = useCallback((item, answer = "") => ({ ...matterFor(item, answer), id: keyOf(item.id), group: NAMES[item.level] || "" }), [keyOf]);
 
-  const prepare = useCallback(async (matters) => {
+  // Run only on a press. The adviser's inputs are saved as they are typed, with no run.
+  const prepare = useCallback(async (matters, apply = false) => {
     setError("");
-    try { await api.prepareDraftFixes(draftId, matters); }
+    try { await api.prepareDraftFixes(draftId, matters, apply); }
     catch (e) { setError(String(e.message || e)); }
     await load();
   }, [draftId, load]);
-  const asked = useRef("");
-  useEffect(() => {
-    if (!draft || draft.state !== "done" || draft.progress || draft.prepare_error || asked.current === rec.review_id) return;
-    const todo = base.filter((i) => !i.done && !draft.fixes?.[keyOf(i.id)]);
-    if (!todo.length) return;
-    asked.current = rec.review_id;
-    prepare(todo.map((i) => matter(i)));
-  }, [draft, base, keyOf, matter, prepare, rec.review_id]);
+  const save = async (key, answer) => {
+    try { await api.patchDraftIssue(draftId, key, { answer }); await load(); }
+    catch (e) { setError(String(e.message || e)); }
+  };
+  const answers = draft?.inputs || {};
 
   const apply = async (ids) => {
     setBusy(true); setError("");
@@ -85,7 +83,7 @@ export default function ReportOnDocument({ rec, onAck, onWithdraw }) {
     const key = keyOf(i.id), fix = fixes[key];
     const box = (full) => (draft && !i.done ? (
       <FixBox fix={fix} suggestion={SUGGESTED.includes(i.level)} preparing={preparing.includes(key)} busy={busy || moving} full={full}
-              onApply={() => apply([key])} onAnswer={(a) => prepare([matter(i, a)])} onPrepare={() => prepare([matter(i)])} />
+              answer={answers[key] || ""} onApply={() => apply([key])} onAnswer={(a) => save(key, a)} onPrepare={() => prepare([matter(i)])} />
     ) : null);
     const applied = fix?.state === "applied";
     return { ...i, done: i.done || applied, tag: applied ? "Applied" : i.tag,
@@ -95,6 +93,9 @@ export default function ReportOnDocument({ rec, onAck, onWithdraw }) {
   const matters = base.map((i) => ({ id: keyOf(i.id), suggestion: SUGGESTED.includes(i.level), done: i.done }));
   const ready = readyForAll(matters, fixes);
   const requests = openRequests(matters, fixes);
+  const inputs = waitingInputs(matters, fixes, answers);
+  const unprepared = base.filter((i) => !i.done && !fixes[keyOf(i.id)] && !answers[keyOf(i.id)]);
+  const asMatters = (keys) => base.filter((i) => keys.includes(keyOf(i.id))).map((i) => matter(i, answers[keyOf(i.id)]));
   const applied = matters.filter((m) => fixes[m.id]?.state === "applied").length;
 
   if (doc === undefined) return <p className="muted">Opening the document…</p>;
@@ -103,11 +104,13 @@ export default function ReportOnDocument({ rec, onAck, onWithdraw }) {
     <>
       {error && <p className="muted" role="alert">{error}</p>}
       {draft?.prepare_error && <p className="muted" role="alert">{draft.prepare_error}</p>}
-      {moving && <p className="muted">Orin is preparing the wording and the requests. The draft does not change until you apply.</p>}
+      {moving && <p className="muted">Orin is working on it.</p>}
       {applied > 0 && <p className="muted">{applied} applied to the draft. This page shows the words as they were checked. <Link to={`/drafts/${draftId}`}>Open the draft</Link> to check compliance again.</p>}
-      <Annotated items={items} names={NAMES} version={rec.review_id} extra={(ready.length > 0 || requests.length > 0) && (
+      <Annotated items={items} names={NAMES} version={rec.review_id} extra={(ready.length > 0 || requests.length > 0 || inputs.length > 0 || (draft && unprepared.length > 0)) && (
         <>
           <CopyAll requests={requests} />
+          {draft && unprepared.length > 0 && <button type="button" className="btn btn-sm" disabled={busy || moving} onClick={() => prepare(unprepared.map((i) => matter(i)))}>Get ready wording ({unprepared.length})</button>}
+          {inputs.length > 0 && <button type="button" className="btn btn-sm btn-primary" disabled={busy || moving} onClick={() => prepare(asMatters(inputs), true)}>Put my answers in ({inputs.length})</button>}
           {ready.length > 0 && <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => apply(ready)}><Sparkles size={14} aria-hidden="true" />Apply all {ready.length}</button>}
         </>
       )}>

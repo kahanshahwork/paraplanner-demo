@@ -15,6 +15,7 @@ const nav = [
     heading: "Workspace",
     items: [
       { to: "/drafts", label: "SoA and RoA", icon: "pen" },
+      { to: "/strategy", label: "Strategy", icon: "branch" },
       { to: "/compliance", label: "Compliance", icon: "shield" },
       { to: "/chat", label: "Chat", icon: "chat" },
       // Not under Manage: anyone may take a backup of their own team's work,
@@ -62,6 +63,7 @@ const Icon = ({ name }) => {
     user: "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
     chat: "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z",
     cpu: "M4 4h16v16H4zM9 9h6v6H9zM9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3",
+    branch: "M6 3v12M18 9a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM6 21a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 9a9 9 0 0 1-9 9",
     pen: "M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z",
     shield: "M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10zM9 12l2 2 4-4",
     archive: "M21 8v13H3V8M1 3h22v5H1zM10 12h4",

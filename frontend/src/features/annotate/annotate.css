@@ -1,14 +1,16 @@
 /* A page with comments beside it. Colours mean the same on every screen that uses this:
    red must be fixed, amber is good to have, blue is best practice, violet is a suggestion. */
-.annotated { --an-must: var(--red, #a8362f); --an-must-soft: var(--red-soft, #fbeae8);
-  --an-good: var(--amber, #8a5512); --an-good-soft: var(--amber-soft, #fbf0dc);
-  --an-best: var(--info, #235f8a); --an-best-soft: var(--info-soft, #e6f0f7);
-  --an-idea: #6a4c9c; --an-idea-soft: #f0eaf8; }
+.annotated { max-width: 1364px; margin-inline: auto;
+  --an-must: #c4161c; --an-must-soft: #fde8e8;
+  --an-good: #1257b0; --an-good-soft: #e5eefb;
+  --an-best: #0f7a4f; --an-best-soft: #e2f4ea;
+  --an-idea: #7a2bbf; --an-idea-soft: #f3e8fc; }
 .an-must { --c: var(--an-must); --s: var(--an-must-soft); }
 .an-good { --c: var(--an-good); --s: var(--an-good-soft); }
 .an-best { --c: var(--an-best); --s: var(--an-best-soft); }
 .an-idea { --c: var(--an-idea); --s: var(--an-idea-soft); }
-.an-figure { --c: #9b2f6b; --s: #f8e7f0; }
+.an-figure { --c: #9a4b00; --s: #fcefdc; }
+.an-bar .an-chip[aria-pressed="true"] { background: var(--s); border-color: var(--c); }
 
 .an-bar { position: sticky; top: 0; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
   padding: 10px 0; background: var(--bg, #f7f7f5); border-bottom: 1px solid var(--border, #e7e7e3); }
@@ -22,7 +24,7 @@
 .an-nav { border: 1px solid var(--border-strong, #d3d4cf); background: var(--surface, #fff); border-radius: 8px; width: 30px; height: 30px;
   display: inline-grid; place-items: center; cursor: pointer; color: inherit; }
 
-.an-frame { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 320px; column-gap: 44px; align-items: start; padding-top: 14px; }
+.an-frame { position: relative; display: grid; grid-template-columns: minmax(0, 880px) clamp(360px, 36%, 440px); justify-content: center; column-gap: 44px; align-items: start; padding-top: 14px; }
 .an-frame.narrow { grid-template-columns: minmax(0, 1fr); row-gap: 16px; }
 .an-page { background: var(--surface, #fff); border: 1px solid var(--border, #e7e7e3); border-radius: 12px;
   padding: 36px 44px; box-shadow: 0 1px 3px rgba(0,0,0,.05); overflow-wrap: break-word; min-width: 0; }
@@ -58,6 +60,17 @@
 .an-body textarea { width: 100%; box-sizing: border-box; margin-top: 4px; font: inherit; border: 1px solid var(--border-strong, #d3d4cf); border-radius: 8px; padding: 6px 8px; }
 .an-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .an-none { color: var(--text-dim, #676e71); }
+.an-index { overflow: auto; list-style: none; margin: 0 0 8px; padding: 6px; background: var(--surface, #fff);
+  border: 1px solid var(--border, #e7e7e3); border-radius: 10px; }
+.an-index button { display: flex; gap: 8px; align-items: baseline; width: 100%; text-align: left; background: none; border: 0;
+  padding: 5px 6px; border-radius: 6px; font: inherit; font-size: .84rem; color: inherit; cursor: pointer; }
+.an-index button:hover { background: var(--s); }
+.an-index i { flex: none; width: 10px; height: 10px; border-radius: 3px; background: var(--c); }
 @media print { .an-bar, .an-margin, .an-overlay { display: none; } .an-frame { display: block; } }
 .an-page table th, .an-page table td { overflow-wrap: normal !important; word-break: normal; }
 .an-page .cf td { overflow-wrap: break-word !important; }
+.an-mine { --c: #0a6b5d; --s: #e0f2ee; }
+.an-frame { position: relative; }
+.an-new { position: absolute; z-index: 5; width: 300px; padding: 8px; display: grid; gap: 6px; background: var(--surface, #fff); border: 1px solid #c9c4d4; border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.15); }
+.an-new textarea { width: 100%; }
+.an-new > div { display: flex; gap: 6px; }

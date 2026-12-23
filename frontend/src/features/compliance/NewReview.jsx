@@ -1,9 +1,12 @@
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { FileText, Upload, X } from "lucide-react";
+import { FileText, FolderOpen, ListChecks, Paperclip, Upload, X } from "lucide-react";
 import { api } from "../../api/client";
 import { useCrumbs } from "../../components/crumbs";
+import BackLink from "../../components/BackLink";
 import { PageHead } from "../../components/ui";
+import SidePanel, { Tile } from "../draft/SidePanel";
+import "../draft/draft.css";
 import "./compliance.css";
 
 const DOC_TYPES = ".docx,.pdf";
@@ -66,6 +69,7 @@ export default function NewReview() {
   const [supplied, setSupplied] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [panel, setPanel] = useState("");
   useCrumbs([{ to: "/compliance", label: "Compliance" }]);
 
   useEffect(() => { api.listClients().then(setClients).catch((e) => setError(String(e.message || e))); }, []);
@@ -78,15 +82,15 @@ export default function NewReview() {
     return () => { live = false; };
   }, [client, kase]);
 
-  const take = (list, types, use) => {
+  const take = (list, types, then) => {
     const good = list.filter((f) => typed(f, types));
     const wrong = list.find((f) => !typed(f, types));
     setError(wrong ? `“${wrong.name}” cannot be read here. Use ${types === DOC_TYPES ? "Word (.docx) or PDF" : "Word (.docx), PDF, Excel (.xlsx) or text"}.` : "");
-    if (good.length) use(good);
+    if (good.length) then(good);
   };
   const uploads = from === "uploads";
   const missing = uploads && !newName.trim() ? "Type the client's name." : uploads && !advisor ? "Choose the adviser." : !uploads && (!client || !kase) ? "Choose the client and the advice." : !doc ? "Add the document to check."
-    : !mode ? "Say whether the advice has been given." : !supplied ? "Say whether this is the whole file." : "";
+    : !mode ? "Say whether the advice has been given." : uploads && !supplied ? "Say whether this is the whole file." : "";
 
   const start = async () => {
     setBusy(true); setError("");
@@ -100,7 +104,8 @@ export default function NewReview() {
       }
       const target = uploads ? { client: made.current.client, kase: made.current.kase, caseDocuments: [], usePicture: true }
         : { client, kase, caseDocuments: picked, usePicture: usePicture && !!held?.picture_version };
-      const { review_id } = await api.createComplianceReview({ ...target, document: doc, files, mode, supplied });
+      // Working from the app, nobody has to answer: unanswered is recorded as not stated.
+      const { review_id } = await api.createComplianceReview({ ...target, document: doc, files, mode, supplied: supplied || "not_stated" });
       // If it cannot start, its own page says why and offers to try again. Uploaded
       // client documents are read and approved first, so those wait on that page.
       if (!(uploads && files.length)) await api.runComplianceReview(review_id).catch(() => {});
@@ -108,8 +113,19 @@ export default function NewReview() {
     } catch (e) { setError(String(e.message || e)); setBusy(false); }
   };
 
+  const moreFiles = (
+    <>
+      {files.map((x, i) => <FileLine key={i} name={x.name} onRemove={() => setFiles((l) => l.filter((_, n) => n !== i))} />)}
+      <Drop title="Add documents" hint="Fact find, file notes, statements, product documents, fee consent" accept={FILE_TYPES} multiple onFiles={(l) => take(l, FILE_TYPES, (g) => setFiles((x) => [...x, ...g]))} />
+    </>
+  );
+  const wholeFile = <Choice label="Is that everything on the client's file?" value={supplied} onChange={setSupplied} options={[["whole", "Yes, the whole file"], ["part", "No, part of it"], ["not_stated", "Not sure"]]} />;
+  const holds = held && (held.documents.length > 0 || held.picture_version);
+  const inCase = holds ? picked.length + (usePicture && held.picture_version ? 1 : 0) : 0;
+
   return (
     <div className="cr">
+      <BackLink to="/compliance" label="Compliance" />
       <PageHead title="New review" sub="It takes several minutes. You can leave the page and come back." />
 
       <section>
@@ -117,6 +133,8 @@ export default function NewReview() {
                 options={[["app", "Work in ParaIQ"], ["uploads", "Uploaded documents only"]]} />
       </section>
 
+      <div className={uploads ? undefined : "sp-layout"}>
+      <div>
       {uploads ? (
         <section>
           <h2>Who is the client?</h2>
@@ -163,10 +181,21 @@ export default function NewReview() {
         <Choice label="Has the advice been given to the client?" value={mode} onChange={setMode} options={[["draft", "Not yet"], ["given", "Yes"]]} />
       </section>
 
-      <section>
-        <h2>The file it rests on</h2>
-        <p className="field-hint cr-lead">Every figure and fact in the document is looked for here. What is not supplied is reported as not checked.</p>
-        {!uploads && held && (held.documents.length > 0 || held.picture_version) && (
+      </div>
+      {!uploads && (
+        <aside className="sp-rail" aria-label="Add if you want to">
+          <p>Add if you want to</p>
+          {holds && <Tile icon={FolderOpen} title="Case files" summary={`${inCase} included`} onOpen={() => setPanel("case")} />}
+          <Tile icon={Paperclip} title="More files" summary={files.length ? `${files.length} added` : ""} onOpen={() => setPanel("files")} />
+          <Tile icon={ListChecks} title="Whole file?" summary={{ whole: "Yes", part: "Part of it", not_stated: "Not sure" }[supplied] || ""} onOpen={() => setPanel("whole")} />
+        </aside>
+      )}
+      </div>
+      {!uploads && (
+        <>
+          <SidePanel title="Case files" open={panel === "case"} onClose={() => setPanel("")}>
+            <p className="field-hint">These go with the document. Untick any that should not.</p>
+        {holds && (
           <fieldset className="cr-held">
             <legend>Already in this case</legend>
             {held.picture_version && (
@@ -178,10 +207,26 @@ export default function NewReview() {
             ))}
           </fieldset>
         )}
-        {files.map((f, i) => <FileLine key={i} name={f.name} onRemove={() => setFiles((l) => l.filter((_, n) => n !== i))} />)}
-        <Drop title="Add documents" hint="Fact find, file notes, statements, product documents, fee consent" accept={FILE_TYPES} multiple onFiles={(l) => take(l, FILE_TYPES, (g) => setFiles((x) => [...x, ...g]))} />
-        <Choice label="Is that everything on the client's file?" value={supplied} onChange={setSupplied} options={[["whole", "Yes, the whole file"], ["part", "No, part of it"], ["not_stated", "Not sure"]]} />
-      </section>
+          </SidePanel>
+          <SidePanel title="More files" open={panel === "files"} onClose={() => setPanel("")}>
+            <p className="field-hint">Only if something is missing from the case.</p>
+            {moreFiles}
+          </SidePanel>
+          <SidePanel title="Is this the whole file?" open={panel === "whole"} onClose={() => setPanel("")}>
+            <p className="field-hint">What is not supplied is reported as not checked.</p>
+            {wholeFile}
+          </SidePanel>
+        </>
+      )}
+
+      {uploads && (
+        <section>
+          <h2>The file it rests on</h2>
+          <p className="field-hint cr-lead">Every figure and fact in the document is looked for here. What is not supplied is reported as not checked.</p>
+          {moreFiles}
+          {wholeFile}
+        </section>
+      )}
 
       {error && <p className="field-error" role="alert">{error}</p>}
       <div className="cr-go">

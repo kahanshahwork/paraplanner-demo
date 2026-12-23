@@ -39,7 +39,11 @@
 .dr-tabs button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 14px; font: inherit; cursor: pointer; color: var(--text-dim, #676e71); }
 .dr-tabs button[aria-pressed="true"] { border-color: var(--accent, #0b6670); color: var(--text, #1b1f21); font-weight: 600; }
 .dr-link { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--accent, #0b6670); cursor: pointer; text-align: left; }
-.dr-preview { max-height: 360px; overflow: auto; border-top: 1px solid var(--border, #e7e7e3); margin-top: 12px; }
+.dr-preview { height: calc(100vh - 250px); min-height: 320px; overflow: auto; border-top: 1px solid var(--border, #e7e7e3); margin-top: 8px; }
+.dr-runhead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.dr-runhead h2 { margin: 0; }
+.dr-runhead .btn { margin-left: auto; }
+.dr-runhead .working, .dr-runhead .rpulse { margin: 0; padding-top: 6px; padding-bottom: 6px; min-height: 0; }
 .dr-editor { width: 100%; min-height: 60vh; font-family: ui-monospace, Consolas, monospace !important; font-size: .85rem !important; }
 .dr-applybar { position: sticky; bottom: 12px; z-index: 8; display: flex; flex-wrap: wrap; gap: 12px; justify-content: space-between; align-items: center;
   background: var(--accent-soft, #e6f1f1); border: 1px solid var(--accent, #0b6670); border-radius: 12px; padding: 10px 16px; margin-bottom: 12px; }
@@ -137,3 +141,19 @@
 @media (max-width: 900px) { .sp-layout { grid-template-columns: minmax(0, 1fr); } .sp-rail { position: static; } }
 /* Saved step values must read as values, over the general input colour. */
 .dr .st-fields label input { color: var(--text, #1c2123) !important; }
+
+/* Pages sit in the middle of the space there is, with the menu shown or hidden. */
+.dr:has(.annotated) { max-width: 1364px; }
+.dr-new { max-width: 960px; margin-inline: auto; }
+.dr-new .sp-layout.alone { max-width: none; }
+.sg { max-width: 960px; margin-inline: auto; }
+.st-section { padding: 12px 16px; margin-bottom: 12px; }
+.st-section > summary { cursor: pointer; }
+.st-take { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.de-bar { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 0; background: var(--surface, #fff); }
+.de-page [contenteditable] { outline: 1px dashed transparent; border-radius: 3px; }
+.de-page [contenteditable]:hover { outline-color: #c9c4d4; }
+.de-page [contenteditable]:focus { outline: 2px solid #7a2bbf; }
+.de-item { display: flex; gap: 8px; margin: 2px 0; }
+.de-item > div { flex: 1; }
+.de-fixed { font-style: italic; opacity: .65; }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { PenLine, Plus } from "lucide-react";
+import { GitBranch, PenLine, Plus } from "lucide-react";
 import { api } from "../../api/client";
 import { whenShort } from "../../lib/datetime";
 import { KIND } from "./drafting";
@@ -19,6 +19,7 @@ export default function DraftList() {
       <header className="dr-head">
         <div><h1>SoA and RoA</h1><p>Every advice document is written here. Each draft keeps its own matters to settle.</p></div>
         <div className="dr-headacts">
+          <Link className="btn" to="/strategy"><GitBranch size={16} aria-hidden="true" />Strategy suggestions</Link>
           <Link className="btn" to="/drafts/new?kind=roa"><Plus size={16} aria-hidden="true" />New Record of Advice</Link>
           <Link className="btn btn-primary" to="/drafts/new?kind=soa"><Plus size={16} aria-hidden="true" />New Statement of Advice</Link>
         </div>

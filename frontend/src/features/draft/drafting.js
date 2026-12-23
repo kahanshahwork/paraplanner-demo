@@ -3,7 +3,7 @@
  * matters into comments. No screen and no network, so it is tested on its own.
  */
 export const KIND = { soa: "Statement of Advice", roa: "Record of Advice" };
-export const STATUS = { open: "Open", answered: "Answer ready", dismissed: "Set aside", settled: "Settled" };
+export const STATUS = { open: "Open", answered: "Answer saved", dismissed: "Set aside", settled: "Settled" };
 export const isDone = (i) => i.status === "settled" || i.status === "dismissed";
 
 /** Plain headings for the groups the writer files its matters under. */
@@ -35,6 +35,12 @@ export function byGroup(issues) {
 /** What goes to a revision run for one matter. */
 export const matterOf = (i) => ({ id: i.id, title: i.title, what: i.what || "", where: i.quote || i.heading || "",
                                   how: i.do || "", answer: i.answer || "", group: i.group || "" });
+
+/** The adviser's comment, as a matter for the one pass: their words are their direction. */
+export const WHOLE = "uall";
+export const commentMatter = (c) => ({ id: c.id, title: c.id === WHOLE ? "The adviser's instructions" : "The adviser's comment",
+                                       what: c.id === WHOLE ? "Instructions for the document as a whole." : "The adviser selected these words and commented on them.",
+                                       where: c.quote || "", how: "Do what it asks, and change nothing else.", answer: c.text, group: "" });
 
 export const VERDICT = {
   suits: { label: "Suits", tone: "green" },

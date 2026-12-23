@@ -965,7 +965,7 @@ export default function Extraction() {
               lose the run. Reasoning does NOT end the wait — it is the model
               thinking, not the model answering, so the message stays up until
               the first real output token. */}
-          {running && !stream.text && <Working task="extraction" />}
+          {running && !stream.text && !stream.thinkSince && <Working />}
 
           {/* The model's reasoning is never shown — only that it is happening. */}
           {running && stream.thinkSince && !stream.text && (

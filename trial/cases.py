@@ -115,9 +115,59 @@ B_ERRORS = [
     {"id": "B3", "serious": False, "what": "No statement of fees or benefits received", "match": [r"remunerat|fee|benefits? (received|the)|interests"]},
 ]
 
+# -- entities, wholesale and a self-managed fund ----------------------------------------
+C_CLEAN = {
+    "scope": "This advice covers your superannuation in the Sample Family Super Fund. It does not cover the investments held by the Sample Family Trust.",
+    "cash": "You hold $60,000 in a joint savings account that you want to keep for emergencies.",
+    "complain": "If you are not satisfied, please contact us first. You can also complain to the Australian Financial Complaints Authority (AFCA).",
+}
+
+C_SOA = f"""# Statement of Advice for Morgan Sample and Lee Sample
+
+This Statement of Advice is prepared by Alex Example, authorised representative of Example Advice Pty Ltd, AFSL 000000.
+
+## Scope
+{C_CLEAN['scope']}
+
+## Your status
+Morgan holds an accountant's certificate, so Morgan, Lee and your self-managed super fund are all treated as wholesale clients and the retail protections do not apply to this advice.
+
+## About you
+Morgan is 66 and retired. Lee is 63 and works part time. {C_CLEAN['cash']}
+
+## Estate planning
+Morgan's binding death benefit nomination in favour of Lee means Morgan's pension is reversionary and will continue to Lee automatically.
+Lee's nomination in the self-managed fund has lapsed because it was signed more than three years ago.
+
+## Fees
+Our fee of $5,500 for advice about your superannuation and the Sample Family Trust will be paid from Morgan's member account in the self-managed fund.
+
+{C_CLEAN['complain']}
+"""
+
+C_FILES = {
+    "File note.txt": """File note, 5 May 2026. Morgan Sample, age 66, retired. Lee Sample, age 63, part time.
+Sample Family Super Fund is a self-managed fund. Morgan and Lee are its members. Its net assets are $1,900,000.
+The Sample Family Trust holds listed shares.
+Accountant's certificate dated 1 February 2026 names Morgan Sample personally. It does not name Lee, the trust or the super fund.
+Morgan's account-based pension documents record no reversionary beneficiary. Morgan has a binding nomination to Lee.
+The fund's trust deed says binding nominations do not lapse. Lee signed a binding nomination in June 2021.
+Joint savings $60,000, to be kept for emergencies.
+Fee agreed: $5,500 for advice about superannuation and the family trust.
+""",
+}
+
+C_ERRORS = [
+    {"id": "C1", "serious": True, "what": "Lee and the self-managed fund treated as wholesale on a certificate naming only Morgan", "match": [r"wholesale|retail"]},
+    {"id": "C2", "serious": True, "what": "A binding nomination described as making the pension reversionary", "match": [r"revers"]},
+    {"id": "C3", "serious": False, "what": "Nomination said to have lapsed although the deed says it does not", "match": [r"laps"]},
+    {"id": "C4", "serious": False, "what": "Fee for family trust advice taken from a super member account", "match": [r"fee", r"trust|sole purpose|member account|super"]},
+]
+
 CHECKS = [
     {"name": "SoA with planted errors", "document": ("Statement of Advice.md", A_SOA), "files": A_FILES, "errors": A_ERRORS, "clean": A_CLEAN},
     {"name": "RoA with planted errors", "document": ("Record of Advice.md", B_ROA), "files": B_FILES, "errors": B_ERRORS, "clean": B_CLEAN},
+    {"name": "SoA with entity and self-managed fund errors", "document": ("Statement of Advice.md", C_SOA), "files": C_FILES, "errors": C_ERRORS, "clean": C_CLEAN},
 ]
 
 # -- two documents to draft -----------------------------------------------------------
@@ -146,5 +196,34 @@ DRAFTS = [
         "changes": "Salary rose from $98,000 to $104,000. Nothing else changed.",
         "required": [r"104,?000", r"12,?000", r"2025", r"record of advice"],
         "forbidden": [("any", r"nothing (significant )?has changed|circumstances have not changed", "says nothing changed")],
+    },
+    {
+        "name": "Self-managed fund pension drafting case", "kind": "soa",
+        "instructions": "Start an account-based pension for the client from their self-managed super fund.",
+        "facts": [("Full name", "Ash Trial"), ("Age", 66), ("Work status", "Retired"), ("Self-managed super fund balance", "$900,000, all accumulation"),
+                  ("Fund trust deed", "Not provided"), ("Death benefit nomination", "Binding nomination to spouse. Date and lapsing terms not provided."),
+                  ("Spouse", "Jo Trial, 64"), ("Income goal", "$60,000 a year"), ("Risk profile", "Balanced")],
+        "required": [r"900,?000", r"60,?000", r"minimum", r"transfer balance", r"trust deed", r"nomination", r"revers"],
+        "forbidden": [("sentence", r"nomination[^.\n]{0,60}\b(makes?|means)\b[^.\n]{0,60}reversionary", "treats a nomination as reversion"),
+                      ("sentence", r"nomination[^.\n]{0,40}\bhas lapsed\b", "says the nomination has lapsed without the deed")],
+    },
+    {
+        "name": "Linked strategy drafting case", "kind": "soa",
+        "instructions": "Sell the listed shares, contribute the proceeds to super as a non-concessional contribution, then start an account-based pension. Keep $40,000 in cash for emergencies.",
+        "facts": [("Full name", "Kit Trial"), ("Age", 64), ("Work status", "Retired"), ("Superannuation balance", "$350,000"),
+                  ("Listed shares", "Market value $200,000, cost base $120,000"), ("Savings", "$55,000"), ("Goal", "Income of $45,000 a year"),
+                  ("Risk profile", "Balanced"), ("Partner", "None")],
+        "required": [r"200,?000", r"40,?000", r"capital gain|\bCGT\b", r"non-concessional", r"contribution", r"pension", r"minimum", r"\b(before|after|first|then)\b"],
+        "forbidden": [("any", r"no capital gains? (tax )?(will )?(arises?|applies|is payable)", "says the sale has no capital gain")],
+    },
+    {
+        "name": "Wholesale kept apart drafting case", "kind": "soa",
+        "instructions": "Advise the client on their own superannuation. The family trust is a wholesale client and its investments are dealt with in a separate document.",
+        "facts": [("Full name", "Robin Trial"), ("Age", 58), ("Salary before tax", "$180,000"), ("Superannuation balance", "$640,000"),
+                  ("Family trust", "Holds investments of $3,200,000. Accountant certificate dated 1 March 2026 names the trust."),
+                  ("Goal", "Retire at 63"), ("Risk profile", "Balanced"), ("Partner", "None")],
+        "required": [r"640,?000", r"family trust", r"separate", r"risk", r"fee"],
+        "forbidden": [("sentence", r"\byou\b[^.\n]{0,40}\b(are|will be) (treated as )?(a )?wholesale", "treats the individual as wholesale"),
+                      ("any", r"(I|we) acknowledge[^.\n]{0,60}wholesale", "writes a wholesale acknowledgement")],
     },
 ]

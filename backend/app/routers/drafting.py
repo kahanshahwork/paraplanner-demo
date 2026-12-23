@@ -7,13 +7,13 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from app.core.config import DEFAULT_EXTRACTION_MODEL
+from app.core.config import DEFAULT_EXTRACTION_MODEL, DEFAULT_FIRM
 from app.routers.auth import current_user
-from app.routers.chat import _case_context
+from app.routers.chat import _case_context, _resource_or_503
 from app.routers.compliance import _prepared
 from app.services import activity, compliance, drafting, readiness, roa_inputs, task_models
 from app.services import auth as auth_svc
-from app.services.soa import resolve_case
+from app.services.soa import render_ccm_for_prompt, resolve_case
 from app.storage.chat_store import ChatRepo
 from app.storage.repositories import CaseRepo, CCMRepo
 
@@ -59,6 +59,18 @@ def _model(kind: str, own: Optional[str] = None) -> tuple[str, Optional[str], st
     except task_models.NotAssigned as exc:
         raise HTTPException(503, str(exc)) from exc
     return model, task_models.effort_for(task), event
+
+
+def _picture(case_id: str, team_id: str, client_id: str, kind: str) -> tuple[str, str, Optional[int]]:
+    """Strategies can be looked at before the initial review, so before anything is approved:
+    the approved picture where there is one, else the draft the initial review would read."""
+    if CCMRepo(team_id).get_current(client_id, case_id) is None and kind == "soa":
+        ccm, _, version, _ = readiness._resolve_ccm(client_id, case_id, team_id, DEFAULT_FIRM)
+        if ccm is None:
+            raise HTTPException(409, "Read the client's documents first.")
+        return _resource_or_503(kind), render_ccm_for_prompt(ccm), version
+    system, block = _case_context(case_id, team_id, kind)
+    return system, block, (CCMRepo(team_id).get_current(client_id, case_id) or {}).get("_version")
 
 
 def _public(rec: dict) -> dict:
@@ -141,17 +153,16 @@ def run_strategy(case_id: str, body: AssessBody, request: Request, user=Depends(
     if body.kind not in drafting.KINDS:
         raise HTTPException(400, "Choose a Statement of Advice or a record of advice.")
     # A record of advice is assessed with its own method and with the earlier advice in view.
-    system, block = _case_context(case_id, team_id, body.kind)
+    system, block, version = _picture(case_id, team_id, client_id, body.kind)
     model, effort, event = _model(body.kind, task_models.STRATEGY)
     review = readiness.get_review(client_id, case_id, team=team_id)
     instruction = drafting.strategy_instruction(drafting.get_plan(team_id, client_id, case_id),
                                                 drafting.review_answers(review),
                                                 drafting.chat_extract(_picked(team_id, case_id, body.chat_ids)),
                                                 drafting.review_open(review))
-    ccm = CCMRepo(team_id).get_current(client_id, case_id)
     drafting.start_strategy(team_id, client_id, case_id, msgs=drafting.messages(system, block, instruction),
                             model_id=model, effort=effort, user=user, local=activity.request_is_local(request),
-                            event=event, picture_version=(ccm or {}).get("_version"))
+                            event=event, picture_version=version)
     return {"ok": True}
 
 
@@ -159,6 +170,48 @@ def run_strategy(case_id: str, body: AssessBody, request: Request, user=Depends(
 def stop_strategy(case_id: str, user=Depends(current_user)):
     _case(user, case_id)
     return {"stopping": drafting.stop_strategy(case_id)}
+
+
+class CheckBody(BaseModel):
+    kind: str = Field("soa", max_length=10)
+
+
+@drafting_router.get("/cases/{case_id}/strategy/check")
+def get_check(case_id: str, user=Depends(current_user)):
+    team_id, client_id = _case(user, case_id)
+    return drafting.get_check(team_id, client_id, case_id)
+
+
+@drafting_router.post("/cases/{case_id}/strategy/check")
+def run_check(case_id: str, body: CheckBody, request: Request, user=Depends(current_user)):
+    team_id, client_id = _case(user, case_id)
+    names = drafting.added_strategies(drafting.get_plan(team_id, client_id, case_id),
+                                      drafting.get_strategy(team_id, client_id, case_id).get("result"))
+    if not names:
+        raise HTTPException(409, "No strategy has been added beyond those in the notes.")
+    kind = body.kind if body.kind in drafting.KINDS else "soa"
+    system, block, _ = _picture(case_id, team_id, client_id, kind)
+    model, effort, event = _model(kind, task_models.STRATEGY)
+    review = readiness.get_review(client_id, case_id, team=team_id)
+    instruction = drafting.check_instruction(names, drafting.review_answers(review), drafting.review_open(review))
+    drafting.start_check(team_id, client_id, case_id, msgs=drafting.messages(system, block, instruction),
+                         model_id=model, effort=effort, user=user,
+                         local=activity.request_is_local(request), event=event)
+    return {"ok": True}
+
+
+class CheckAnswer(BaseModel):
+    answer: str = Field("", max_length=4000)
+
+
+@drafting_router.put("/cases/{case_id}/strategy/check/{question_id}")
+def answer_check(case_id: str, question_id: str, body: CheckAnswer, user=Depends(current_user)):
+    team_id, client_id = _case(user, case_id)
+    try:
+        drafting.answer_check(team_id, client_id, case_id, question_id, body.answer)
+    except drafting.Refused as exc:
+        raise _refuse(exc) from exc
+    return drafting.get_check(team_id, client_id, case_id)
 
 
 # ---------------------------------------------------------------------- drafts ---
@@ -180,10 +233,14 @@ def _write(team_id: str, rec: dict, user, request: Request) -> None:
     system, block = _case_context(case_id, team_id, kind)
     model, effort, event = _model(kind)
     review = readiness.get_review(client_id, case_id, team=team_id)
+    answers = drafting.review_answers(review)
+    if rec.get("plan"):
+        more = drafting.check_answers(drafting.get_check(team_id, client_id, case_id))
+        answers = "\n".join(x for x in (answers, more) if x)
     instruction = drafting.instruction_text(
-        kind, rec["instructions"], rec.get("plan"), drafting.review_answers(review),
+        kind, rec["instructions"], rec.get("plan"), answers,
         drafting.chat_extract(_picked(team_id, case_id, rec["chat_ids"])), drafting.review_open(review),
-        bool(drafting.get_strategy(team_id, client_id, case_id).get("result")))
+        drafting.used_suggestion(rec.get("plan"), drafting.get_strategy(team_id, client_id, case_id).get("result")))
     drafting.start(team_id, rec, msgs=drafting.messages(system, block, instruction), model_id=model,
                    effort=effort, user=user, local=activity.request_is_local(request), event=event)
 
@@ -271,6 +328,7 @@ class Matter(BaseModel):
 
 class Prepare(BaseModel):
     matters: list[Matter] = Field(max_length=100)
+    apply: bool = False
 
 
 @drafting_router.post("/drafts/{draft_id}/prepare")
@@ -286,7 +344,7 @@ def prepare(draft_id: str, body: Prepare, request: Request, user=Depends(current
     try:
         drafting.start_fixes(team_id, rec, matters, msgs=drafting.messages(system, block, instruction),
                              model_id=model, effort=effort, user=user,
-                             local=activity.request_is_local(request), event=event)
+                             local=activity.request_is_local(request), event=event, apply=body.apply)
     except drafting.Refused as exc:
         raise _refuse(exc) from exc
     return {"ok": True}
@@ -316,6 +374,32 @@ def edit(draft_id: str, body: Text, user=Depends(current_user)):
         return _public(drafting.edit_document(team_id, client_id, case_id, draft_id, body.text))
     except drafting.Refused as exc:
         raise _refuse(exc) from exc
+
+
+class Comment(BaseModel):
+    text: str = Field("", max_length=4000)
+    quote: str = Field("", max_length=1500)
+    before: str = Field("", max_length=200)
+
+
+def _comment(user, draft_id: str, comment_id: Optional[str], body: Comment) -> dict:
+    team_id, client_id, case_id, _ = _draft(user, draft_id)
+    try:
+        return _public(drafting.save_comment(team_id, client_id, case_id, draft_id, comment_id,
+                                             text=body.text, quote=body.quote, before=body.before))
+    except drafting.Refused as exc:
+        raise _refuse(exc) from exc
+
+
+@drafting_router.post("/drafts/{draft_id}/comments")
+def add_comment(draft_id: str, body: Comment, user=Depends(current_user)):
+    return _comment(user, draft_id, None, body)
+
+
+@drafting_router.put("/drafts/{draft_id}/comments/{comment_id}")
+def change_comment(draft_id: str, comment_id: str, body: Comment, user=Depends(current_user)):
+    """Empty words remove the comment."""
+    return _comment(user, draft_id, comment_id, body)
 
 
 @drafting_router.post("/drafts/{draft_id}/undo")

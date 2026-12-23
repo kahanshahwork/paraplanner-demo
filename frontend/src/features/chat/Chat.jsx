@@ -744,11 +744,7 @@ export default function Chat() {
                      and burying it under a cheerful rotation would be hiding a
                      fault behind decoration. Otherwise the lines rotate. */
                   <div className="thinking">
-                    {/* A case-bound turn is an SoA draft and takes minutes,
-                        so it gets the longer lines and the slower rotation.
-                        The chat lines are written for a few seconds. */}
-                    <Working task={chat?.mode === "compliance" ? "compliance" : chat?.case_id ? (roa ? "roa" : "soa") : "chat"}
-                             label={idle >= 45000 ? waitLabel : undefined} />
+                    {(!live.thinkSince || idle >= 45000) && <Working label={idle >= 45000 ? waitLabel : undefined} />}
                     <small>{fmtElapsed(Date.now() - live.startedAt)}</small>
                   </div>
                 )}

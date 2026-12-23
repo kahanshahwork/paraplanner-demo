@@ -30,7 +30,9 @@
 }
 .rail-search input::placeholder { color: var(--rail-text-dim); }
 
-.rail-nav { flex: 1; overflow-y: auto; }
+.rail-nav { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--rail-bg-2) transparent; }
+/* A demo window has its badge in this corner; the copyright line stays above it. */
+body.has-badge .rail { padding-bottom: 46px; }
 .rail-group { margin-bottom: 14px; }
 .rail-heading {
   font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;

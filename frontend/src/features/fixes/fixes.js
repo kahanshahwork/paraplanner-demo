@@ -23,6 +23,13 @@ export function allRequestsText(requests) {
 export const readyForAll = (matters, fixes) =>
   matters.filter((m) => !m.suggestion && !m.done && fixes[m.id]?.state === "ready").map((m) => m.id);
 
+/** Matters with input saved that the last pass has not yet worked from: it puts them in. */
+export const waitingInputs = (matters, fixes, answers) =>
+  matters.filter((m) => {
+    const f = fixes[m.id];
+    return !m.done && answers[m.id] && !["ready", "applied"].includes(f?.state) && (f?.state === "stale" || f?.made_from !== answers[m.id]);
+  }).map((m) => m.id);
+
 /** A decision is the adviser's, so for a paraplanner it is something to ask for too. */
 export const decisionRequest = (f) => ({ what: f.question, from: "The adviser", why: f.why, form: "A short written direction" });
 

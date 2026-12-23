@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { GitBranch, MessageSquare, PenLine, StickyNote } from "lucide-react";
 import { api } from "../../api/client";
 import { whenShort } from "../../lib/datetime";
+import BackLink from "../../components/BackLink";
 import RoaPanel from "../chat/RoaPanel";
 import { KIND } from "./drafting";
 import StrategyPlan from "./StrategyPlan";
@@ -57,8 +58,8 @@ export default function NewDraft() {
   const chats = info?.chats.length ? `${picked.size} of ${info.chats.length} included` : "";
 
   return (
-    <div className="dr">
-      <header className="dr-head"><div><p className="dr-crumb"><Link to="/drafts">SoA and RoA</Link></p><h1>New {KIND[kind]}</h1></div></header>
+    <div className="dr dr-new">
+      <header className="dr-head"><div><BackLink to="/drafts" label="SoA and RoA" /><h1>New {KIND[kind]}</h1></div></header>
       <div className={`sp-layout${info ? "" : " alone"}`}>
         <div className="sp-main">
           <section className="dr-card">
