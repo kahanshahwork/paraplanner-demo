@@ -31,8 +31,12 @@ s = t.score_draft(d, good)
 check("a sound draft passes, and saying not to sell is not selling", s["missing"] == [] and s["forbidden_found"] == [])
 check("recommending the sale is caught", t.score_draft(d, good + " We recommend selling the investment property.")["forbidden_found"] != [])
 checks = [t.score_check(c, {"ledger": [{"applies": True, "status": "fail", "finding": e["what"]} for e in c["errors"]]}) for c in cases.CHECKS]
-drafts = [{"name": "a", "missing": [], "forbidden_found": []}, {"name": "b", "missing": [], "forbidden_found": []}]
+drafts = [{"name": d["name"], "missing": [], "forbidden_found": []} for d in cases.DRAFTS]
 check("all caught and sound drafts is a pass", t.verdict(checks, drafts)["passed"])
+for d in cases.DRAFTS[2:]:
+    text = "900,000 60,000 minimum transfer balance trust deed nomination reversionary 200,000 40,000 capital gain non-concessional contribution pension then 640,000 family trust separate risk fee"
+    s = t.score_draft(d, text)
+    check(f"{d['name']}: a draft holding what is needed passes", s["missing"] == [] and s["forbidden_found"] == [])
 check("half a trial is never a pass", not t.verdict(checks[:1], drafts)["passed"])
 print(f"\n{len(PASS)} passed, {len(FAIL)} failed")
 raise SystemExit(1 if FAIL else 0)
