@@ -36,7 +36,7 @@ const KNOWN_KITS = ["comprehension", "readiness", "soa", "roa", "compliance", "c
 // the demo Worker and the live Worker can silently run different code. This
 // string is reported by /admin/status so promote.py can say "live is older than
 // demo" instead of leaving it to memory. Change it whenever worker.js changes.
-const WORKER_BUILD = "2026-12-23.2";
+const WORKER_BUILD = "2026-12-23.3";
 
 // WHICH ParaIQ THIS CONTROL PLANE SERVES: "live" (clients) or "demo" (the
 // supplier's own copy). Set by the plain-text variable CHANNEL on the Worker; a
@@ -177,6 +177,12 @@ async function adminInner(request, env, path) {
 
   // ---- publish a kit ----
   const pm = path.match(/^\/admin\/kits\/([a-z0-9_-]+)$/);
+  // Handed back to the admin only so a go-live can save what it is about to replace.
+  if (pm && request.method === "GET") {
+    const [text, meta] = await Promise.all([env.KITS.get("kit:" + pm[1], "text"), env.KITS.get("kitmeta:" + pm[1], "json")]);
+    if (!KNOWN_KITS.includes(pm[1]) || !text || !meta) return json({ error: "no published kit of that name" }, 404);
+    return json({ text, meta });
+  }
   if (pm && request.method === "PUT") {
     const name = pm[1];
     if (!KNOWN_KITS.includes(name)) return json({ error: "unknown kit '" + name + "'" }, 400);

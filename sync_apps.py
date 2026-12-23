@@ -62,7 +62,7 @@ SKIP_DIR_PREFIXES = ("_backup", "_promote-backup")
 SKIP_SUFFIXES = {".pyc", ".pyo", ".bak", ".orig", ".rej", ".log", ".db", ".sqlite",
                  ".sqlite3", ".tmp"}
 SKIP_NAMES = {"settings.json", "control.db", "control.db-shm", "control.db-wal",
-              "ParaIQ-targets.json", ".DS_Store", "Thumbs.db"}
+              "ParaIQ-targets.json", ".DS_Store", "Thumbs.db", "result.json", "reports.json"}
 
 TEXT_SUFFIXES = {".py", ".pyw", ".js", ".jsx", ".mjs", ".json", ".md", ".html", ".css",
                  ".iss", ".sql", ".ps1", ".txt", ".toml", ".yml", ".yaml", ".xml",
