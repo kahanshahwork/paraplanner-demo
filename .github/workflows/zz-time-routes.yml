@@ -1,21 +1,28 @@
 name: zz-time-routes
 on: pull_request
 jobs:
-  time:
+  repeat:
     strategy:
       fail-fast: false
       matrix:
-        copy: [1, 2]
+        copy: [1, 2, 3, 4, 5, 6, 7, 8]
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: python -m pip install -q -r backend/requirements.txt -c backend/constraints.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.15.0"
+      - run: python -m pip install -q -r backend/requirements.txt -c backend/constraints.txt pip-audit==2.10.1
+      - run: npm ci
+        working-directory: frontend
+      - run: npm run build
+        working-directory: frontend
       - shell: pwsh
         run: |
           New-Item -ItemType Directory -Force backend/app/res_local/roa | Out-Null
           Copy-Item backend/app/res_local/soa/* backend/app/res_local/roa/ -Force
-      - run: python .github/ci/time_routes.py
+      - run: python .github/ci/repeat.py
