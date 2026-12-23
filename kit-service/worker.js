@@ -36,7 +36,7 @@ const KNOWN_KITS = ["comprehension", "readiness", "soa", "roa", "compliance", "c
 // the demo Worker and the live Worker can silently run different code. This
 // string is reported by /admin/status so promote.py can say "live is older than
 // demo" instead of leaving it to memory. Change it whenever worker.js changes.
-const WORKER_BUILD = "2026-12-23.1";
+const WORKER_BUILD = "2026-12-23.2";
 
 // WHICH ParaIQ THIS CONTROL PLANE SERVES: "live" (clients) or "demo" (the
 // supplier's own copy). Set by the plain-text variable CHANNEL on the Worker; a
