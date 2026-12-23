@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { api } from "../../api/client";
+import EnterAdvice from "./EnterAdvice";
 
 const today = () => new Date().toLocaleDateString("en-CA");
 const KINDS = { soa: "Statement of Advice", roa: "Record of Advice" };
@@ -89,11 +91,15 @@ export default function RoaPanel({ caseId, onReady }) {
                 <input type="file" accept=".docx,.pdf,.txt,.md" onChange={add} disabled={busy || !doc.dated} />
               </label>
             </div>
+            <EnterAdvice caseId={caseId} busy={busy} onSave={(body) => run(() => api.enterRoaAdvice(caseId, body))} />
+            {!data.documents.length && (
+              <p>There was no earlier Statement of Advice from us? <Link className="btn btn-sm" to={`/drafts/new?case=${caseId}&kind=soa`}>Draft a Statement of Advice instead</Link></p>
+            )}
           </section>
           <form onSubmit={save}>
             <h3>What the adviser has confirmed</h3>
             <fieldset>
-              <legend>The client's objectives, finances and needs since the earlier advice</legend>
+              <legend>The client's objectives, finances, needs, and anything else the earlier advice rested on</legend>
               {[["unchanged", "Nothing significant has changed"], ["changed", "Some things have changed"],
                 ["not_confirmed", "Not confirmed yet, ask the adviser"]].map(([value, label], i) => (
                 <label key={value}><input type="radio" name="status" required={i === 0} checked={check.status === value}

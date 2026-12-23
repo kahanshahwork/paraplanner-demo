@@ -133,6 +133,16 @@ def run(client):
         ok = getattr(exc, "status_code", None) == 409
     check("no drafting without earlier advice", ok)
 
+    typed = {"dated": "2024-03-01", "given_by": "A. Adviser, Licensee", "circumstances": "CIRC-TYPED",
+             "recommended": "REC-TYPED", "why": "WHY-TYPED", "source": "File note", "own_soa": True}
+    check("typed particulars need our own earlier SoA",
+          client.post(f"{base}/entered", json={**typed, "own_soa": False}).status_code == 400)
+    check("and every box", client.post(f"{base}/entered", json={**typed, "why": " "}).status_code == 400)
+    check("earlier advice can be typed in", client.post(f"{base}/entered", json=typed).status_code == 200)
+    user = build()[-1]["content"]
+    check("the writer is given it, marked as typed and not the document",
+          all(x in user for x in ("TYPED IN BY HAND", "CIRC-TYPED", "REC-TYPED", "WHY-TYPED", "File note")))
+
     print("\n-- the model -------------------------------------------------")
     task_models._settings.set_many({task_models.SETTING_KEY: json.dumps({"soa": {"model": "openrouter:a/soa"}})})
     check("with none of its own, the SoA's model drafts", task_models.model_for(task_models.ROA) == "openrouter:a/soa")

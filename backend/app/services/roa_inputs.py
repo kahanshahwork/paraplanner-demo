@@ -23,6 +23,7 @@ from app.storage import disk, paths
 KINDS = {"soa": "Statement of Advice", "roa": "Record of Advice"}
 MAX_DOCUMENTS = 12
 MAX_CHANGES = 8000
+MAX_ENTERED = 12000
 
 
 class Refused(ValueError):
@@ -82,6 +83,39 @@ def add_document(team: str, client_id: str, case_id: str, *, path: Path, name: s
     (folder / f"{doc_id}.txt").write_text(got["text"], encoding="utf-8")
     rec["documents"].append({"doc_id": doc_id, "name": name, "kind": kind, "dated": day,
                              "chars": len(got["text"]), "unread_pages": unread,
+                             "added_at": _now(), "by": by})
+    rec["documents"].sort(key=lambda d: d["dated"])
+    return _save(team, client_id, case_id, rec)
+
+
+def add_by_hand(team: str, client_id: str, case_id: str, *, dated: str, given_by: str,
+                circumstances: str, recommended: str, why: str, source: str,
+                own_soa: bool, by: str) -> dict:
+    """The earlier Statement of Advice when no copy can be read: its particulars, typed in,
+    with where they were checked. It is marked as typed, so nothing reads it as the document."""
+    if not own_soa:
+        raise Refused("A record of advice can only rest on a Statement of Advice this practice gave, "
+                      "that set out the client's circumstances. Without one, draft a Statement of Advice.")
+    fields = {"Who gave it": given_by, "The client's circumstances it set out": circumstances,
+              "What was recommended": recommended, "Why it was recommended": why,
+              "Where these details were checked": source}
+    fields = {k: (v or "").strip() for k, v in fields.items()}
+    if not all(fields.values()):
+        raise Refused("Fill in every box: a record of advice needs the earlier circumstances, advice and reasons.")
+    text = "\n\n".join(f"{k}:\n{v}" for k, v in fields.items())
+    if len(text) > MAX_ENTERED:
+        raise Refused("That is too long. Keep to brief particulars.")
+    rec = load(team, client_id, case_id)
+    if len(rec["documents"]) >= MAX_DOCUMENTS:
+        raise Refused(f"Add at most {MAX_DOCUMENTS} earlier advice documents.")
+    day = _day(dated, "of the earlier advice")
+    doc_id = f"doc_{uuid.uuid4().hex[:8]}"
+    folder = _dir(team, client_id, case_id) / "docs"
+    folder.mkdir(parents=True, exist_ok=True)
+    head = "TYPED IN BY HAND. These are brief particulars entered from the source named below, not the document itself."
+    (folder / f"{doc_id}.txt").write_text(f"{head}\n\n{text}", encoding="utf-8")
+    rec["documents"].append({"doc_id": doc_id, "name": "Details typed in by hand", "kind": "soa", "dated": day,
+                             "chars": len(text), "unread_pages": [], "entered": True,
                              "added_at": _now(), "by": by})
     rec["documents"].sort(key=lambda d: d["dated"])
     return _save(team, client_id, case_id, rec)

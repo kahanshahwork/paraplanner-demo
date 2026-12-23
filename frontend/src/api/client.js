@@ -240,6 +240,7 @@ export const api = {
     if (!res.ok) throw new Error(await errorText(res));
     return res.json();
   },
+  enterRoaAdvice: (caseId, body) => req("POST", `/api/roa/cases/${caseId}/entered`, body),
   removeRoaDocument: (caseId, docId) => req("DELETE", `/api/roa/cases/${caseId}/documents/${docId}`),
   setRoaCheck: (caseId, body) => req("PUT", `/api/roa/cases/${caseId}/check`, body),
 

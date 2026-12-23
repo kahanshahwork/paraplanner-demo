@@ -286,3 +286,7 @@
 .roapanel legend { margin-bottom: 4px; }
 .roapanel textarea { width: 100%; margin-bottom: 8px; }
 .roapanel-error { color: var(--red); margin: 0; }
+
+.roapanel details form { display: grid; gap: 8px; margin-top: 8px; }
+.roapanel details summary { cursor: pointer; }
+.roapanel label.roapanel-tick { display: flex; gap: 8px; align-items: flex-start; }

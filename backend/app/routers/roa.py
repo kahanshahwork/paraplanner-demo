@@ -54,6 +54,26 @@ def add_document(case_id: str, document: UploadFile = File(...), kind: str = For
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+class Entered(BaseModel):
+    dated: str = Field(..., max_length=10)
+    given_by: str = Field(..., max_length=300)
+    circumstances: str = Field(..., max_length=roa_inputs.MAX_ENTERED)
+    recommended: str = Field(..., max_length=roa_inputs.MAX_ENTERED)
+    why: str = Field(..., max_length=roa_inputs.MAX_ENTERED)
+    source: str = Field(..., max_length=300)
+    own_soa: bool
+
+
+@roa_router.post("/cases/{case_id}/entered")
+def add_by_hand(case_id: str, body: Entered, user=Depends(current_user)):
+    team_id, client_id = _case(user, case_id)
+    try:
+        return roa_inputs.add_by_hand(team_id, client_id, case_id, by=user.display_name or user.username,
+                                      **body.model_dump())
+    except roa_inputs.Refused as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
 @roa_router.delete("/cases/{case_id}/documents/{doc_id}")
 def remove_document(case_id: str, doc_id: str, user=Depends(current_user)):
     team_id, client_id = _case(user, case_id)
