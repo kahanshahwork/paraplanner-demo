@@ -104,7 +104,7 @@ check("and what the pin was", res.trace.get("pin") == ["pinned/fp4"], str(res.tr
 print("\n-- the pin matches nothing the provider offers: ignored and said so --")
 mr.pinned_providers_for = lambda model, order: []
 res, s = run([OK], max_tokens=1000)
-check("the call went out plain", "provider" not in s.sent[0][1])
+check("the call went out unpinned, keeping the privacy rule", s.sent[0][1]["provider"] == {"zdr": True, "data_collection": "deny"})
 check("the trace says the pin was asked for and not used", res.trace.get("pin_ignored") == "pinned/fp4", str(res.trace))
 mr.pinned_providers_for = real_pin
 tm.apply_providers({})

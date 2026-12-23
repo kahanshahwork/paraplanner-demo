@@ -14,6 +14,10 @@ BUSY = "The service is busy. Please try again in a few minutes."
 UNAVAILABLE = "The service for this task is not available. Please tell your supplier."
 ACCOUNT = "The supplier account needs attention. Please tell your supplier."
 TOO_LONG = "These documents are too long to send together. Take some out and try again."
+# The model's name stays with the supplier: no screen a firm sees names one.
+NOT_PRIVATE = ("Nothing was sent. The service chosen for this task cannot promise to keep none of your "
+               "information. Please tell your supplier.")
+_PRIVACY = re.compile(r"zero data retention|data policy|\bzdr\b", re.I)
 
 _STATUS = re.compile(r"^\s*(\d{3}):")
 # Words that only the service would use. Our own sentences avoid every one of them.
@@ -25,6 +29,8 @@ def public_error(raw) -> str:
     text = str(raw or "").strip()
     if not text:
         return text
+    if _PRIVACY.search(text):
+        return NOT_PRIVATE
     m = _STATUS.match(text)
     if m:
         code = int(m.group(1))

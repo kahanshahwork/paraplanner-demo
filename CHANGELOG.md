@@ -10,6 +10,7 @@ One file, newest first. Each section is the former `docs/ParaIQ-Changelog-v<vers
 - One button sends the answers, comments, instructions and the document as it now stands in a single call, and can be undone. It changes only the passages concerned.
 - Nothing runs by itself after a draft or a compliance review. Ready wording comes with the draft; otherwise it is made when asked for.
 - Strategies can be looked at, and added, on the initial review page. Leaving it alone changes nothing. A strategy that was suggested and not taken no longer affects the draft.
+- Every AI call, with or without a file, now uses only zero data retention endpoints and refuses data collection. Endpoints that hold prompts for safety checks are left out. A model with none is refused and nothing is sent.
 - Not yet run on a model: the kit's ready wording, strategy rules and strategy check.
 
 ---

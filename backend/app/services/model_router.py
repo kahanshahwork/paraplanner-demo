@@ -18,6 +18,7 @@ import os
 from app.core import settings as _settings
 from app.core.settings import DATA_ROOT
 
+from app.services import privacy
 from app.core.config import (MODEL_REGISTRY, PROVIDERS,
                              OPENROUTER_SAMPLING, LOOP_WINDOW_CHARS,
                              LOOP_MAX_REPEATS, LOOP_CHECK_EVERY,
@@ -25,9 +26,6 @@ from app.core.config import (MODEL_REGISTRY, PROVIDERS,
                              OUTPUT_HEADROOM_TOKENS)
 
 
-# A run that carries a client's own document files goes only to services that keep nothing
-# and train on nothing. Other runs are routed as before.
-PRIVACY = {"zdr": True, "data_collection": "deny"}
 # A model that reads PDF files is given the file itself, never a converted copy.
 _NATIVE_PDF = ({"id": "file-parser", "pdf": {"engine": "native"}},)
 
@@ -43,23 +41,14 @@ def _files_for(messages: list[dict], upstream_model: str) -> tuple[list[dict], d
     images, chars, strict = pages.limits(order, task_models.host_limits())
     out = pages.adapt(messages, takes_file, takes_image, images, chars)
     if takes_file:
-        return out, {"plugins": list(_NATIVE_PDF), "privacy": True}
+        return out, {"plugins": list(_NATIVE_PDF)}
     # A raised limit holds only on the hosts it was measured on.
-    return out, {"only": order, "privacy": True} if strict else {"privacy": True}
-
-
-def _unpinned(payload: dict) -> dict:
-    """The request without its pinned hosts, still carrying any privacy condition."""
-    kept = {k: v for k, v in (payload.get("provider") or {}).items() if k in PRIVACY}
-    plain = {k: v for k, v in payload.items() if k != "provider"}
-    return {**plain, "provider": kept} if kept else plain
+    return out, {"only": order} if strict else {}
 
 
 def _add(payload: dict, extra: dict) -> dict:
     if "plugins" in extra:
         payload["plugins"] = extra["plugins"]
-    if extra.get("privacy"):
-        payload["provider"] = {**PRIVACY, **payload.get("provider", {})}
     if "only" in extra:
         payload["provider"] = {**payload.get("provider", {}), "only": extra["only"], "allow_fallbacks": False}
     return payload
@@ -170,17 +159,6 @@ class ModelRouter:
                 error="No API key has been supplied for model access on this PC. Please tell your supplier.",
             )
 
-        # Anthropic uses its own Messages API (not OpenAI-compatible).
-        # Wrapped: this branch used to sit outside the try below, so an
-        # exception here escaped complete() and surfaced as a 500 rather than
-        # a ModelResult carrying the error. complete() must NEVER raise —
-        # every caller treats it as returning a result.
-        if conf["name"] == "anthropic":
-            try:
-                return _anthropic_complete(conf, api_key, model_id,
-                                           upstream_model, messages, max_tokens)
-            except Exception as e:  # noqa: BLE001
-                return ModelResult(text="", model_id=model_id, error=str(e))
         try:
             messages, extra = _files_for(messages, upstream_model)
         except pages.PagesRefused as exc:
@@ -190,6 +168,11 @@ class ModelRouter:
                                  max_tokens, temperature, response_json,
                                  reasoning_effort)
         _add(payload, extra)
+        try:
+            leave_out = privacy.check(conf["base_url"], upstream_model)
+        except privacy.NotPrivate as exc:
+            return ModelResult(text="", model_id=model_id, error=str(exc))
+        payload = privacy.apply(payload, leave_out)
         _note_request(trace, payload, upstream_model)
 
         import httpx
@@ -199,7 +182,7 @@ class ModelRouter:
                 resp = client.post(
                     f"{conf['base_url']}/chat/completions",
                     headers={"Authorization": f"Bearer {api_key}"},
-                    json=payload,
+                    json=privacy.apply(payload),
                 )
             if resp.status_code == 401:
                 # Key rejected: ask the control plane for the firm's current one
@@ -212,7 +195,7 @@ class ModelRouter:
                         resp = client.post(
                             f"{conf['base_url']}/chat/completions",
                             headers={"Authorization": f"Bearer {api_key}"},
-                            json=payload,
+                            json=privacy.apply(payload),
                         )
             if resp.status_code == 400:
                 # A 400 is often just an unsupported thinking param (GLM on NIM
@@ -231,20 +214,21 @@ class ModelRouter:
                         resp = client.post(
                             f"{conf['base_url']}/chat/completions",
                             headers={"Authorization": f"Bearer {api_key}"},
-                            json=clean,
+                            json=privacy.apply(clean),
                         )
             if resp.status_code == 404:
                 err404 = _provider_error(resp)
-                if "No endpoints found" in err404 and "provider" in payload:
+                if "No endpoints found" in err404 and "order" in (payload.get("provider") or {}):
                     # Same logic as the streaming path: strip the pin and retry
                     # plain rather than surfacing a stale-tag failure.
-                    plain = _unpinned(payload)
+                    plain = {**payload, "provider": {k: v for k, v in (payload.get("provider") or {}).items()
+                                                             if k in (*privacy.RULE, "ignore")}}
                     trace["pin_dropped"] = True
                     with net.client(timeout=timeout) as client:
                         resp = client.post(
                             f"{conf['base_url']}/chat/completions",
                             headers={"Authorization": f"Bearer {api_key}"},
-                            json=plain,
+                            json=privacy.apply(plain),
                         )
                     if resp.status_code < 400:
                         pass  # falls through to the normal result path below
@@ -309,12 +293,6 @@ class ModelRouter:
                    "error": "No API key has been supplied for model access on this PC. Please tell your supplier."}
             return
 
-        # Anthropic uses its own Messages API + SSE event shape
-        if conf["name"] == "anthropic":
-            yield from _anthropic_stream(conf, api_key, model_id, upstream_model,
-                                         messages, max_tokens)
-            return
-
         try:
             messages, extra = _files_for(messages, upstream_model)
         except pages.PagesRefused as exc:
@@ -326,6 +304,12 @@ class ModelRouter:
         _add(payload, extra)
         payload["stream"] = True
         payload["stream_options"] = {"include_usage": True}
+        try:
+            leave_out = privacy.check(conf["base_url"], upstream_model)
+        except privacy.NotPrivate as exc:
+            yield {"type": "error", "error": str(exc)}
+            return
+        payload = privacy.apply(payload, leave_out)
         _note_request(trace, payload, upstream_model)
 
         import httpx, json as _json, time as _time
@@ -370,7 +354,7 @@ class ModelRouter:
                     # and re-entering later is what produced
                     # "'_GeneratorContextManager' object has no attribute 'args'".
                     with client.stream("POST", url, headers=headers,
-                                       json=payload) as resp:
+                                       json=privacy.apply(payload)) as resp:
                         if resp.status_code in TRANSIENT:
                             resp.read()
                             last_error = _provider_error(resp)
@@ -435,8 +419,9 @@ class ModelRouter:
                             # surfacing the error to the firm.
                             if (resp.status_code == 404
                                     and "No endpoints found" in err
-                                    and "provider" in payload):
-                                plain = _unpinned(payload)
+                                    and "order" in (payload.get("provider") or {})):
+                                plain = {**payload, "provider": {k: v for k, v in (payload.get("provider") or {}).items()
+                                                             if k in (*privacy.RULE, "ignore")}}
                                 trace["pin_dropped"] = True
                                 yield {"type": "reasoning",
                                        "text": "\n[provider pin had no matching "
@@ -678,7 +663,7 @@ def _stream_once(conf, api_key, payload, model_id):
                 "POST",
                 f"{conf['base_url']}/chat/completions",
                 headers={"Authorization": f"Bearer {api_key}"},
-                json=payload,
+                json=privacy.apply(payload),
             ) as resp:
                 if resp.status_code >= 400:
                     resp.read()
@@ -1316,7 +1301,7 @@ def _renewed_key(rejected_key: str) -> Optional[str]:
 def _note_request(trace: dict, payload: dict, upstream_model: str = "") -> None:
     """What was actually sent, so a later reader can compare it with what was asked."""
     try:
-        if upstream_model and "provider" not in payload:
+        if upstream_model and "order" not in (payload.get("provider") or {}):
             from app.services import task_models as _tm
             wanted = _tm.providers_for(upstream_model)
             if wanted:
@@ -1358,176 +1343,3 @@ def _provider_error(resp) -> str:
         return f"{resp.status_code}: {detail}" + (f" (code: {code})" if code else "") + extra
     except Exception:
         return f"{resp.status_code}: {resp.text[:400]}"
-
-
-# ============================================================================
-# Anthropic (Claude) — native Messages API (NOT OpenAI-compatible)
-# ============================================================================
-# Differences handled here:
-#   - endpoint /v1/messages, header x-api-key + anthropic-version
-#   - system prompt is a TOP-LEVEL field, not a message with role "system"
-#   - content parts: image -> {type:image, source:{type:base64,...}};
-#     PDF -> {type:document, source:{type:base64, media_type:application/pdf}}
-#   - reasoning depth via output_config:{effort:...}; NO extended thinking
-#     (thinking field omitted entirely, per requirement)
-#   - streaming is SSE with event types content_block_delta / message_delta
-
-_ANTHROPIC_VERSION = "2023-06-01"
-
-
-def _to_anthropic(messages, model_id):
-    """Convert OpenAI-style messages to Anthropic (system, messages, effort).
-
-    Returns (system_text, anthropic_messages, effort). Effort is taken from the
-    model registry note if present; defaults to 'medium' for extraction use.
-    """
-    from app.core.config import MODEL_REGISTRY
-    system_text = ""
-    out_msgs = []
-    for m in messages:
-        if m["role"] == "system":
-            # collect system text (may be a string)
-            system_text += (m["content"] if isinstance(m["content"], str) else "")
-            continue
-        content = m["content"]
-        if isinstance(content, str):
-            out_msgs.append({"role": m["role"], "content": content})
-            continue
-        # multimodal parts -> Anthropic content blocks
-        blocks = []
-        for part in content:
-            t = part.get("type")
-            if t == "text":
-                blocks.append({"type": "text", "text": part["text"]})
-            elif t == "image_url":
-                url = part["image_url"]["url"]
-                # data URL: data:<mime>;base64,<data>
-                mime, b64 = _split_data_url(url)
-                blocks.append({
-                    "type": "image",
-                    "source": {"type": "base64", "media_type": mime, "data": b64},
-                })
-            elif t == "file":
-                # OpenAI PDF file part -> Anthropic document block
-                fd = part["file"]["file_data"]
-                mime, b64 = _split_data_url(fd)
-                blocks.append({
-                    "type": "document",
-                    "source": {"type": "base64", "media_type": mime or "application/pdf", "data": b64},
-                })
-        out_msgs.append({"role": m["role"], "content": blocks})
-
-    effort = MODEL_REGISTRY.get(model_id, {}).get("effort", "medium")
-    return system_text, out_msgs, effort
-
-
-def _split_data_url(url):
-    """'data:<mime>;base64,<data>' -> (mime, data). Tolerant of missing prefix."""
-    if url.startswith("data:") and ";base64," in url:
-        head, b64 = url.split(";base64,", 1)
-        mime = head[len("data:"):]
-        return mime, b64
-    return "application/octet-stream", url
-
-
-def _anthropic_payload(upstream_model, system_text, msgs, effort, max_tokens):
-    """Build the /v1/messages body. NO thinking field (adaptive thinking off) —
-    effort still controls reasoning depth via output_config.
-
-    Unlike the OpenAI-compatible endpoints, Anthropic's API REQUIRES max_tokens
-    and rejects the request without it. So an uncapped caller (max_tokens=None)
-    gets a high value here rather than an omitted field — this is the one place
-    a number is unavoidable, and it is the protocol's requirement, not ours."""
-    payload = {
-        "model": upstream_model,
-        "max_tokens": max_tokens if max_tokens is not None else 64000,
-        "messages": msgs,
-        "output_config": {"effort": effort},
-        # thinking field intentionally OMITTED -> runs without extended thinking
-    }
-    if system_text.strip():
-        payload["system"] = system_text
-    return payload
-
-
-def _anthropic_complete(conf, api_key, model_id, upstream_model, messages, max_tokens):
-    import httpx
-    system_text, msgs, effort = _to_anthropic(messages, model_id)
-    payload = _anthropic_payload(upstream_model, system_text, msgs, effort, max_tokens)
-    try:
-        with net.client(timeout=180) as client:
-            resp = client.post(
-                f"{conf['base_url']}/messages",
-                headers={
-                    "x-api-key": api_key,
-                    "anthropic-version": _ANTHROPIC_VERSION,
-                    "content-type": "application/json",
-                },
-                json=payload,
-            )
-        if resp.status_code >= 400:
-            return ModelResult(text="", model_id=model_id, error=_provider_error(resp))
-        data = resp.json()
-        # concatenate all text blocks
-        text = "".join(b.get("text", "") for b in data.get("content", []) if b.get("type") == "text")
-        usage = data.get("usage", {})
-        return ModelResult(
-            text=text, model_id=model_id,
-            tokens_in=usage.get("input_tokens", 0),
-            tokens_out=usage.get("output_tokens", 0),
-            raw=data,
-        )
-    except Exception as e:  # noqa: BLE001
-        return ModelResult(text="", model_id=model_id, error=str(e))
-
-
-def _anthropic_stream(conf, api_key, model_id, upstream_model, messages, max_tokens):
-    import httpx, json as _json
-    system_text, msgs, effort = _to_anthropic(messages, model_id)
-    payload = _anthropic_payload(upstream_model, system_text, msgs, effort, max_tokens)
-    payload["stream"] = True
-
-    full = []
-    tokens_in = tokens_out = 0
-    try:
-        with net.client(timeout=None) as client:
-            with client.stream(
-                "POST",
-                f"{conf['base_url']}/messages",
-                headers={
-                    "x-api-key": api_key,
-                    "anthropic-version": _ANTHROPIC_VERSION,
-                    "content-type": "application/json",
-                },
-                json=payload,
-            ) as resp:
-                if resp.status_code >= 400:
-                    resp.read()
-                    yield {"type": "error", "error": _provider_error(resp)}
-                    return
-                for line in resp.iter_lines():
-                    if not line or not line.startswith("data:"):
-                        continue
-                    data = line[len("data:"):].strip()
-                    try:
-                        obj = _json.loads(data)
-                    except Exception:
-                        continue
-                    et = obj.get("type")
-                    if et == "message_start":
-                        u = obj.get("message", {}).get("usage", {})
-                        tokens_in = u.get("input_tokens", tokens_in)
-                    elif et == "content_block_delta":
-                        delta = obj.get("delta", {})
-                        if delta.get("type") == "text_delta":
-                            txt = delta.get("text", "")
-                            if txt:
-                                full.append(txt)
-                                yield {"type": "delta", "text": txt}
-                    elif et == "message_delta":
-                        u = obj.get("usage", {})
-                        tokens_out = u.get("output_tokens", tokens_out)
-        yield {"type": "done", "text": "".join(full),
-               "tokens_in": tokens_in, "tokens_out": tokens_out}
-    except Exception as e:  # noqa: BLE001
-        yield {"type": "error", "error": str(e)}
