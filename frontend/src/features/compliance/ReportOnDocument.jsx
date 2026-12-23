@@ -4,12 +4,13 @@ import { Sparkles } from "lucide-react";
 import { api } from "../../api/client";
 import Annotated from "../annotate/Annotated";
 import RichMessage from "../rich/RichMessage";
+import Confirm from "./Confirm";
 import FixBox, { CopyAll } from "../fixes/FixBox";
 import { openRequests, readyForAll } from "../fixes/fixes";
 import { complianceItems, matterFor } from "./onDocument";
 import { steps } from "./compliance";
 
-const NAMES = { must: "Mandatory", figure: "Figures and sums", good: "Good to have", best: "Best practice" };
+const NAMES = { must: "Mandatory", figure: "Figures to check", good: "Good to have", best: "Best practice" };
 const SUGGESTED = ["good", "best"];
 
 function Body({ item, fixBox, onAck, onWithdraw, prepared }) {
@@ -19,6 +20,7 @@ function Body({ item, fixBox, onAck, onWithdraw, prepared }) {
     <>
       {fixBox}
       {item.line && <><h4>{item.source === "practice" ? "What it would add" : "What was found"}</h4><p>{item.line}</p></>}
+      <Confirm items={e?.confirm} />
       {item.earlier && <p><strong>Already in the draft's notes:</strong> {item.earlier.title} ({item.earlier.status}).</p>}
       {item.figures?.length > 0 && item.source !== "sum" && (
         <><h4>Figures with no clear source</h4>

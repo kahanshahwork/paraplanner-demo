@@ -30,7 +30,7 @@ export function complianceItems(result, documents, acknowledgements = [], review
     const seen = earlier(quote);
     const ack = acks.get(e.entry_id);
     items.push({
-      id: e.entry_id, source: "requirement", level: "must", title: e.title, line: e.finding, quote,
+      id: e.entry_id, source: "requirement", level: e.confirm && e.status === "adviser_to_confirm" ? "figure" : "must", title: e.title, line: e.finding, quote,
       heading: (e.evidence || []).find((x) => x?.document === docId && x.location)?.location || "",
       done: !!ack, tag: ack ? "Acknowledged" : seen ? "Raised at drafting" : statusOf(e).label,
       entry: { ...e, ack }, earlier: seen || null, figures: [],

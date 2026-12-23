@@ -7,6 +7,7 @@ import { dateOf, stamp, whenShort } from "../../lib/datetime";
 import { useCrumbs } from "../../components/crumbs";
 import Modal from "../../components/Modal";
 import Working from "../../components/Working";
+import Confirm from "./Confirm";
 import { Empty, Notice, PageHead, RowMenu, Skeleton } from "../../components/ui";
 import { useAuth } from "../auth/AuthContext";
 import { count } from "../clients/status";
@@ -41,6 +42,7 @@ function Finding({ e, documents, onAck, onWithdraw }) {
       </summary>
       <div className="cp-body">
         <p>{e.finding}</p>
+        <Confirm items={e.confirm} />
         <Evidence items={e.evidence} documents={documents} />
         {e.searched.length > 0 && <p className="muted cp-small">Looked in: {e.searched.map((x) => documents.find((d) => d.doc_id === x)?.name || x).join(", ")}</p>}
         {todo.length > 0 && (

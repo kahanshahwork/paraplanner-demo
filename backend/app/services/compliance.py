@@ -39,7 +39,7 @@ from pathlib import Path
 from typing import Optional
 
 from app.core.config import DEFAULT_FIRM
-from app.services import activity, cancel, doc_text, extension, office_bridge, run_gateway, telemetry
+from app.services import activity, cancel, compliance_confirm, doc_text, extension, office_bridge, run_gateway, telemetry
 from app.services.model_router import router
 from app.services.public_error import public_error
 from app.services.readiness import _est_tokens, _looks_truncated, _model_context, _strip_fences
@@ -527,6 +527,7 @@ def _ask(team, rec, model_id, effort, token, seen) -> dict:
             raise Refused("The review was cut off before the end, so there is no report. Try again with fewer documents, "
                           "and tell your supplier if it happens again.") from exc
         raise Refused("The review came back in a form that could not be read. Please run it again.") from exc
+    compliance_confirm.apply(parsed, system, TO_FIX)
     result = tidy(parsed, rec["supplied"])
     check_quotes(result, {d["doc_id"]: (folder / f"{d['doc_id']}.text").read_text(encoding="utf-8") for d in sent})
     return result

@@ -109,3 +109,7 @@
 
 .cp-about summary { cursor: pointer; font-size: .82rem; color: var(--text-dim, #676e71); }
 .cp-sub { font-size: .86rem; }
+
+.cp-confirm ul { margin: 2px 0; padding-left: 18px; }
+.cp-confirm h4 { margin: 8px 0 2px; }
+.cp-confirm a { overflow-wrap: anywhere; }
