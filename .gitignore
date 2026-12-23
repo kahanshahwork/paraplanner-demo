@@ -18,3 +18,4 @@ installer/.cache/
 # The record of advice kit is copied in from the knowledge base on the owner's PC and is
 # never committed: this repository is public.
 backend/app/res_local/roa/
+preflight-log.txt

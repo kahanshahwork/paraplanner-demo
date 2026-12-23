@@ -45,6 +45,13 @@ from app.core import settings as st                            # noqa: E402
 from app.services import telemetry                             # noqa: E402
 from app.storage import db                                     # noqa: E402
 
+# This suite sends by hand. Saving the supplier address starts the app's own
+# sender and heartbeat on other threads; those met this suite's stand-in network
+# at the same moment and left a failure note behind, so "nothing is left waiting"
+# failed now and then on Windows.
+telemetry.start = lambda: None
+telemetry._ensure_worker = lambda: None
+
 if not str(st.DATA_ROOT).startswith(_TMP):
     raise SystemExit(f"REFUSING TO RUN: DATA_ROOT is {st.DATA_ROOT}. "
                      f"This suite would write into a real data folder.")
@@ -163,7 +170,8 @@ sent = telemetry._drain_once()
 restore(orig)
 check("all five go in one batch (plus the failure notes)", sent >= 5, f"sent {sent}")
 check("nothing is left waiting", telemetry.unsent_count() == 0,
-      f"{telemetry.unsent_count()}")
+      [dict(r) for r in db.conn().execute(
+          "SELECT event, meta, error FROM usage_events WHERE sent_at IS NULL")])
 check("the payload carried five events",
       captured and len([e for e in captured[0]["events"]
                         if e["event"] == "review.run"]) == 5,

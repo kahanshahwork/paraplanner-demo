@@ -17,9 +17,26 @@ function Run([string]$what, [scriptblock]$do) {
   if ($LASTEXITCODE) { throw "Stopped: $what failed. Send me the red lines above." }
 }
 
+# Bring one folder to the merged main. Local edits are set aside with git stash, never thrown away.
+function Update-Repo([string]$repo) {
+  if (-not (Test-Path "$repo\.git")) { throw "Stopped: the folder $repo is missing or is not a git copy." }
+  if (git -C $repo status --porcelain) {
+    Run "setting aside local changes in $repo" { git -C $repo stash push -q -u -m "set-aside-$(Get-Date -Format yyyyMMdd-HHmmss)" }
+    Write-Host "Local changes in $repo were set aside (git -C $repo stash list)." -ForegroundColor Yellow
+  }
+  Run "checkout in $repo" { git -C $repo checkout -q main }
+  Run "update of $repo" { git -C $repo pull -q --ff-only origin main }
+  # An earlier checkout may have turned line endings into Windows ones. Write those files again.
+  if (git -C $repo ls-files --eol | Select-String '^i/lf\s+w/crlf') {
+    Run "rewriting the files in $repo" { git -C $repo rm -r -q --cached . ; git -C $repo reset -q --hard }
+  }
+}
+
 $app = "C:\paraplanner-demo"
 $kb  = "C:\paraplanner-knowledgebase"
 $res = "$app\backend\app\res_local"
+# Holds the compliance master the version check compares with.
+$master = "C:\adviseriq-knowledgebase"
 
 Step "Backing up the kits"
 $backup = "C:\_archive\paraiq-kits-$(Get-Date -Format yyyyMMdd-HHmmss)"
@@ -30,17 +47,14 @@ Write-Host $backup
 Step "Updating the folders"
 # The kit folders are copies made by this script, so they are reset before the update.
 Run "resetting the kit copies" { git -C $app checkout -q -- backend/app/res_local }
-foreach ($repo in $kb, $app) {
-  Run "checkout in $repo" { git -C $repo checkout -q main }
-  Run "update of $repo" { git -C $repo pull -q --ff-only origin main }
-}
+foreach ($repo in $kb, $master, $app) { Update-Repo $repo }
 
 Step "Copying the kits"
 foreach ($k in "comprehension","readiness","soa","roa") {
   New-Item -ItemType Directory -Force "$res\$k" | Out-Null
   Copy-Item "$kb\kits\$k\*" "$res\$k\" -Force
 }
-Run "version check" { python "$app\version_check.py" }
+Run "version check" { python "$app\version_check.py" --kb $kb --master $master }
 
 Step "Checking the demo address"
 $file = "$HOME\ParaIQ-targets.json"
@@ -83,13 +97,20 @@ Step "Checking the result"
 
 if ($Build) {
   Step "Building, preflight and installer"
+  # The app's own Python environment, rebuilt each time with the exact tested versions,
+  # so nothing else installed on this PC can change what is tested.
+  # Kept outside the app folder: the tests read that folder, and installed packages are not the app.
+  $envDir = Join-Path $env:LOCALAPPDATA "build-env\$(Split-Path $app -Leaf)"
+  $py = "$envDir\Scripts\python.exe"
+  Run "creating the Python environment" { python -m venv --clear $envDir }
+  Run "Python packages" { & $py -m pip install -q --disable-pip-version-check -r "$app\backend\requirements.txt" -c "$app\backend\constraints.txt" pip-audit==2.10.1 }
   Run "npm ci" { npm --prefix "$app\frontend" ci }
   Run "web build" { npm --prefix "$app\frontend" run build }
   Push-Location $app
-  try { Run "preflight" { python preflight.py } } finally { Pop-Location }
+  try { Run "preflight" { & $py preflight.py } } finally { Pop-Location }
   Push-Location "$app\installer"
   try {
-    Run "installer files" { python build.py }
+    Run "installer files" { & $py build.py }
     Run "installer" { & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" paraplanner.iss }
   } finally { Pop-Location }
 }

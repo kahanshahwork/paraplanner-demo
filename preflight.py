@@ -56,7 +56,7 @@ import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent
-TIMEOUT = 240          # seconds per suite; the slowest takes about 18
+TIMEOUT = 900          # seconds per suite: route_abuse sends 11,000 requests, minutes on a busy Windows PC
 
 _COUNTS = re.compile(r"(\d+)\s+passed,\s*(\d+)\s+failed")
 
@@ -137,8 +137,10 @@ def collect(admin_arg: str | None) -> tuple[list[Suite], list[str]]:
 
     admin = find_admin(admin_arg)
     if admin:
+        # The admin panel is its own program, with its own packages: it keeps the PC's
+        # Python even when the app's tests run in the app's environment.
         suites.append(Suite("admin", "admin_test",
-                            [py, str(admin / "backend" / "admin_test.py")],
+                            [getattr(sys, "_base_executable", "") or py, str(admin / "backend" / "admin_test.py")],
                             admin / "backend", True))
     else:
         skipped.append("admin: the admin panel folder was not found (looked in "
@@ -241,6 +243,8 @@ def report(done: list[Suite], skipped: list[str], verbose: bool, wall: float) ->
 
     for s in bad:
         print(f"\n--- {s.group}/{s.name} " + "-" * 40)
+        if s.note:
+            print(f"  {s.note}")
         if verbose:
             print(s.output.rstrip())
         else:
@@ -251,6 +255,21 @@ def report(done: list[Suite], skipped: list[str], verbose: bool, wall: float) ->
     for note in skipped:
         print(f"\nSKIPPED  {note}")
     return len(bad)
+
+
+LOG = REPO / "preflight-log.txt"
+
+
+def save_log(done: list[Suite]) -> None:
+    """Every suite's whole output in one file, and in CI one annotation per failure."""
+    parts = []
+    for s in sorted(done, key=lambda x: (x.ok, x.group, x.name)):
+        parts.append(f"===== {'ok  ' if s.ok else 'FAIL'} {s.group}/{s.name} (exit {s.code}) =====\n{s.output.rstrip()}\n")
+        if not s.ok and os.environ.get("GITHUB_ACTIONS"):
+            why = "%0A".join(line.replace("%", "%25").strip() for line in failing_lines(s))
+            print(f"::error title={s.group}/{s.name}::{why[:3500]}")
+    head = f"python {sys.version.split()[0]} on {sys.platform}, repo {REPO}\n\n"
+    LOG.write_text(head + "\n".join(parts), encoding="utf-8")
 
 
 def main() -> int:
@@ -287,8 +306,10 @@ def main() -> int:
             done.append(s)
 
     failures = report(done, skipped, args.verbose, time.time() - start)
+    save_log(done)
     if failures:
         print(f"\nPREFLIGHT FAILED - {failures} suite(s) failing. Do not build.")
+        print(f"Send this one file:  {LOG}")
         return 1
     if skipped and args.strict:
         print("\nPREFLIGHT FAILED - a group was skipped and --strict is on.")

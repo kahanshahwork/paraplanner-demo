@@ -1,0 +1,3 @@
+# Files are checked out byte for byte, on Windows too. The tests and the kit publisher
+# compare bytes, so a converted line ending reads as an edited file.
+* -text

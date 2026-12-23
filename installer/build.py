@@ -425,7 +425,7 @@ def install_requirements(pydir: Path) -> None:
     step("Installing application dependencies")
     exe = pydir / "python.exe"
     req = REPO / "backend" / "requirements.txt"
-    cmd = [str(exe), "-m", "pip", "install", "-r", str(req),
+    cmd = [str(exe), "-m", "pip", "install", "-r", str(req), "-c", str(req.with_name("constraints.txt")),
            "--no-warn-script-location", "--disable-pip-version-check"]
     out = subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace")
     if out.returncode != 0:

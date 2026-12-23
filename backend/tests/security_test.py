@@ -37,6 +37,14 @@ for stray in ("PP_OPENROUTER_API_KEY", "PP_CONTROL_URL", "PP_RES_URL", "PP_ALLOW
     os.environ.pop(stray, None)
 
 import httpx                                       # noqa: E402
+# Newer Starlette sends the test client's requests with httpx2 when it is installed,
+# and that raises its own InvalidURL.
+INVALID_URL = [httpx.InvalidURL]
+try:
+    import httpx2                                    # noqa: E402
+    INVALID_URL.append(httpx2.InvalidURL)
+except ImportError:
+    pass
 from fastapi.testclient import TestClient          # noqa: E402
 from app.main import app, _FRONTEND                # noqa: E402
 from app.core import security, settings as st      # noqa: E402
@@ -113,7 +121,7 @@ else:
         for client in (anon, lan):
             try:
                 rr = client.get(a)
-            except httpx.InvalidURL:
+            except tuple(INVALID_URL):
                 # "//C:\Users\..." (a Windows path made into a protocol-relative
                 # address) is not a request any browser can send: the HTTP client
                 # refuses it before the app is reached. Nothing to defend against.
@@ -299,9 +307,19 @@ rr = g.post("/api/auth/login", json={"username": "maya", "password": "maya-first
 check("the sixth try is paused (429) -- even with the right password",
       rr.status_code == 429 and "paused" in rr.json()["detail"] and rr.headers.get("retry-after"),
       rr.text)
-t0 = time.perf_counter()
-g.post("/api/auth/login", json={"username": "maya", "password": "x" * 20})
-check("a paused guess costs no password hashing (answers at once)", time.perf_counter() - t0 < 0.15)
+
+def quickest(send, tries=3):
+    """The fastest of a few, so a busy PC (other suites, a virus scanner) is not measured."""
+    times = []
+    for _ in range(tries):
+        t0 = time.perf_counter()
+        send()
+        times.append(time.perf_counter() - t0)
+    return min(times)
+
+
+check("a paused guess costs no password hashing (answers at once)",
+      quickest(lambda: g.post("/api/auth/login", json={"username": "maya", "password": "x" * 20})) < 0.15)
 rr = TestClient(from_ip("10.0.0.10")).post("/api/auth/login",
                                             json={"username": "maya", "password": "maya-first-pw1"})
 check("…but Maya on another PC signs in normally (a guesser cannot lock her out)",
@@ -320,12 +338,8 @@ for i in range(30):
 rr = spray.post("/api/auth/login", json={"username": "owner", "password": "owner-password-1"})
 check("thirty wrong sign-ins across many user IDs pause that PC", rr.status_code == 429, rr.text)
 security.login_guard.reset()
-t0 = time.perf_counter()
-anon.post("/api/auth/login", json={"username": "nobody-here", "password": "whatever-123"})
-t_unknown = time.perf_counter() - t0
-t0 = time.perf_counter()
-anon.post("/api/auth/login", json={"username": "maya", "password": "whatever-123"})
-t_known = time.perf_counter() - t0
+t_unknown = quickest(lambda: anon.post("/api/auth/login", json={"username": "nobody-here", "password": "whatever-123"}))
+t_known = quickest(lambda: anon.post("/api/auth/login", json={"username": "maya", "password": "whatever-123"}))
 check("an unknown user ID takes as long as a wrong password (names cannot be probed)",
       t_unknown > t_known * 0.5, f"{t_unknown:.3f}s vs {t_known:.3f}s")
 security.login_guard.reset()
