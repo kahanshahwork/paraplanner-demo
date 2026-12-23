@@ -76,13 +76,16 @@ ASSESS = json.dumps({"scope": {"stated": "super"}, "goals": [{"goal_id": "g1", "
                                      "can_be_done": {"answer": "yes"}, "in_scope": {"answer": "maybe"}, "verdict": "great",
                                      "goal_fit": [{"goal_id": "g1", "score": 9}, {"goal_id": "g1", "score": 3}]}]})
 
+CHECK = json.dumps({"strategies": [{"name": "Downsizer contribution", "allowed": "undetermined", "reason": "Age is not held.",
+                     "questions": [{"what": "Morgan Example's date of birth.", "from": "The client.", "why": "Eligibility turns on it."}]}]})
+
 sent = []
 
 
 def fake_stream(**kw):
     sent.append(kw["messages"])
     said = kw["messages"][-1]["content"]
-    out = ASSESS if "=== RUN: STRATEGY ASSESSMENT ===" in said else fixes_reply(said) if "=== RUN: PREPARE FIXES ===" in said else REPLY
+    out = CHECK if "=== RUN: STRATEGY CHECK ===" in said else ASSESS if "=== RUN: STRATEGY ASSESSMENT ===" in said else fixes_reply(said) if "=== RUN: PREPARE FIXES ===" in said else REPLY
     for i in range(0, len(out), 37):
         yield {"type": "delta", "text": out[i:i + 37]}
     yield {"type": "done", "text": out, "tokens_in": 10, "tokens_out": 5, "finish_reason": "stop"}
@@ -141,7 +144,18 @@ with TestClient(app) as c:
     check("the draft gets the instructions, the plan and what the adviser said, not old documents",
           all(t in said for t in ("Be brief.", "Downsizer contribution", "Keep the fund.")) and "AN OLD DRAFTED" not in said, said)
     check("a run line typed in a chat is defused", "=== RUN:" not in said)
-    check("assessed options are said, so the draft offers no second set", "Strategy options have been assessed" in said)
+    check("strategies looked at and not taken change nothing in what the draft is asked", "Strategy options have been assessed" not in said)
+    check("the draft is asked for its wording in the same call", drafting.ALSO_WORDING in said)
+    offered = {"strategies": [{"name": "Downsizer contribution", "origin": "suggested"}, {"name": "Keep", "origin": "adviser", "directed": True}]}
+    check("a suggestion taken into the plan is said", drafting.used_suggestion({"steps": [{"strategy": "downsizer contribution"}]}, offered)
+          and not drafting.used_suggestion({"steps": [{"strategy": "Keep"}]}, offered) and not drafting.used_suggestion(None, offered))
+    check("only strategies the notes did not direct are checked again",
+          drafting.added_strategies({"steps": [{"strategy": "Keep"}, {"strategy": "Downsizer contribution"}]}, offered) == ["Downsizer contribution"])
+    wording = drafting.draft_wording("===FIX Balance date===\n===REPLACE===\nold words\n===WITH===\nnew words 77\n===END===\n"
+                                     "===NEED Death benefit nomination===\nWhat: The form.\nWhy: It decides who is paid.\n===FIX Unknown===\n",
+                                     [{"id": "n1", "title": "Balance date"}, {"id": "n2", "title": "Death benefit nomination"}], "old words")
+    check("wording that comes with the draft sits under its matter, and an unheld figure holds it back",
+          wording["n1"]["unheld"] == ["77"] and wording["n2"]["why"] == "It decides who is paid." and list(wording) == ["n1", "n2"], str(wording))
     check("open review questions are handed over so they are not raised again",
           "- Super balance" in drafting.instruction_text("soa", "", None, "", "",
               drafting.review_open({"findings": [{"title": "Super balance", "status": "open"},
@@ -185,6 +199,49 @@ with TestClient(app) as c:
     c.patch(f"{D}/drafts/{did}/issues/{iid}", json={"answer": "30 June 2026"})
     rec = c.put(f"{D}/drafts/{did}/document", json={"text": DOC + "\n\nAdded by hand."}).json()
     check("a hand edit is kept", rec["document"].endswith("Added by hand."))
+
+    print("\n-- the one last pass --")
+    c.patch(f"{D}/drafts/{did}/issues/{iid}", json={"answer": "30 June 2026"})
+    before = c.get(f"{D}/drafts/{did}").json()["document"]
+    c.post(f"{D}/drafts/{did}/prepare", json={"matters": [{"id": iid, "title": "Balance date", "answer": "30 June 2026"},
+                                                          {"id": "need1", "title": "Statement", "answer": "attached"}], "apply": True})
+    rec = wait(c, f"{D}/drafts/{did}", lambda x: x.get("progress"))
+    check("one press puts the inputs in, and what still needs something stays open",
+          "at 30 June 2026" in rec["document"] and rec["fixes"]["need1"]["state"] == "need" and rec["can_undo"], str(rec)[:600])
+    rec = c.post(f"{D}/drafts/{did}/undo").json()
+    check("and it can be undone as one step", rec["document"] == before)
+    check("an input beside a compliance finding is kept, with no run",
+          c.patch(f"{D}/drafts/{did}/issues/cabc123-f1", json={"answer": "Yes"}).json()["answer"] == "Yes")
+
+    print("\n-- comments and custom instructions go with the same press --")
+    n = len(sent)
+    words = "Added by hand."
+    got = c.post(f"{D}/drafts/{did}/comments", json={"text": "Say it plainly.", "quote": words}).json()
+    cm = got["comments"][0]
+    check("a comment is kept on its words, with no run", cm["quote"] == words.strip() and len(sent) == n, str(cm))
+    got = c.put(f"{D}/drafts/{did}/document", json={"text": before.replace(words, "Rewritten by the adviser.")}).json()
+    check("an edit that rewrites the words moves the comment with them",
+          got["comments"][0]["quote"] == "Rewritten by the adviser.", str(got["comments"]))
+    got = c.put(f"{D}/drafts/{did}/comments/uall", json={"text": "Keep it short."}).json()
+    check("instructions for the whole document are kept", got["comments"][-1]["id"] == "uall", str(got["comments"]))
+    got = c.put(f"{D}/drafts/{did}/comments/{cm['id']}", json={"text": ""}).json()
+    check("an emptied comment is removed", [x["id"] for x in got["comments"]] == ["uall"])
+    check("a comment with no words selected is refused",
+          c.post(f"{D}/drafts/{did}/comments", json={"text": "x"}).status_code == 409)
+    c.put(f"{D}/drafts/{did}/document", json={"text": before})
+
+    print("\n-- added strategies are checked, and dropping one drops its questions --")
+    c.post(f"{D}/cases/{k}/strategy/check", json={})
+    got = wait(c, f"{D}/cases/{k}/strategy/check", lambda x: x["state"] == "running")
+    q = got["strategies"][0]["questions"][0]
+    check("the added strategy is checked, with what and why", q["why"] == "Eligibility turns on it." and got["unchecked"] == [], str(got))
+    got = c.put(f"{D}/cases/{k}/strategy/check/{q['id']}", json={"answer": "1 May 1960"}).json()
+    check("an input is kept for the draft", "1 May 1960" in drafting.check_answers(got))
+    kept = c.get(f"{D}/cases/{k}").json()["plan"]
+    c.put(f"{D}/cases/{k}/plan", json={**kept, "steps": []})
+    got = c.get(f"{D}/cases/{k}/strategy/check").json()
+    check("a dropped strategy takes its questions with it", got["strategies"] == [] and drafting.check_answers(got) == "")
+    c.put(f"{D}/cases/{k}/plan", json=kept)
 
     print("\n-- compliance --")
     r = c.post(f"{D}/drafts/{did}/compliance")

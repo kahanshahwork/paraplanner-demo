@@ -22,7 +22,7 @@ export const CopyAll = ({ requests }) => requests.length > 0 && (
 );
 
 /** A box for the fact or the decision that only a person can give. */
-function Answer({ value = "", label, placeholder, busy, onSave }) {
+export function Answer({ value = "", label, placeholder, busy, onSave }) {
   const [text, setText] = useState(value);
   return (
     <div className="fx-answer">
@@ -63,7 +63,15 @@ function Wording({ changes, full }) {
  */
 export default function FixBox({ fix, suggestion, answer, preparing, busy, full = false, onApply, onAnswer, onPrepare }) {
   if (preparing) return <p className="fx-wait">Orin is preparing this.</p>;
-  if (!fix) return onPrepare ? <button type="button" className="btn btn-sm" disabled={busy} onClick={onPrepare}>Prepare the fix</button> : null;
+  if (!fix) {
+    return (
+      <div className="fx">
+        {answer && <p className="fx-done">Your answer is saved: {answer}</p>}
+        {full && !suggestion && onAnswer && <Answer value={answer} label="Save answer" placeholder="Your input, if this needs one" busy={busy} onSave={onAnswer} />}
+        {onPrepare && <button type="button" className="btn btn-sm" disabled={busy} onClick={onPrepare}>Get ready wording</button>}
+      </div>
+    );
+  }
   if (fix.state === "applied") return <p className="fx-done"><Check size={14} aria-hidden="true" />Applied to the document</p>;
   if (fix.state === "ready") {
     return (
@@ -85,7 +93,8 @@ export default function FixBox({ fix, suggestion, answer, preparing, busy, full 
           {fix.form && <><dt>As</dt><dd>{fix.form}</dd></>}
         </dl>
         <CopyButton text={requestText(fix)} />
-        {full && onAnswer && <Answer value={answer} label="Use this answer" placeholder="Paste or type what came back" busy={busy} onSave={onAnswer} />}
+        {answer && <p className="fx-done">Your answer is saved: {answer}</p>}
+        {full && onAnswer && <Answer value={answer} label="Save answer" placeholder="Paste or type what came back" busy={busy} onSave={onAnswer} />}
       </div>
     );
   }
@@ -95,7 +104,8 @@ export default function FixBox({ fix, suggestion, answer, preparing, busy, full 
         <p className="fx-question"><strong>The adviser decides:</strong> {fix.question}</p>
         {fix.why && <p className="fx-why">{fix.why}</p>}
         <CopyButton text={requestText(decisionRequest(fix))} />
-        {full && onAnswer && <Answer value={answer} label="Use this decision" placeholder="Type the adviser's decision" busy={busy} onSave={onAnswer} />}
+        {answer && <p className="fx-done">Your decision is saved: {answer}</p>}
+        {full && onAnswer && <Answer value={answer} label="Save decision" placeholder="Type the adviser's decision" busy={busy} onSave={onAnswer} />}
       </div>
     );
   }
@@ -104,7 +114,7 @@ export default function FixBox({ fix, suggestion, answer, preparing, busy, full 
       <div className="fx">
         <p className="fx-question">The wording states a figure that is not in the file ({fix.unheld.join(", ")}), so it cannot be applied.</p>
         {full && <Wording changes={fix.changes} full />}
-        {full && onAnswer && <Answer value={answer} label="Use this answer" placeholder="Say where the figure comes from, or give the right one" busy={busy} onSave={onAnswer} />}
+        {full && onAnswer && <Answer value={answer} label="Save answer" placeholder="Say where the figure comes from, or give the right one" busy={busy} onSave={onAnswer} />}
       </div>
     );
   }

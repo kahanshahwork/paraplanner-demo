@@ -31,10 +31,13 @@ export function indexText(root) {
   return { text, at };
 }
 
-export function rangeFor(index, quote, doc) {
+export function rangeFor(index, quote, doc, before = "") {
   const want = squash(quote);
   if (want.length < 3) return null;
-  const from = index.text.indexOf(want);
+  // Words that occur more than once are told apart by the words just before them.
+  const lead = squash(before);
+  const led = lead ? index.text.indexOf(lead + want) : -1;
+  const from = led >= 0 ? led + lead.length : index.text.indexOf(want);
   if (from < 0) return null;
   const [startNode, startAt] = index.at[from];
   const [endNode, endAt] = index.at[from + want.length - 1];
@@ -49,7 +52,7 @@ export function rangeFor(index, quote, doc) {
 export function locate(root, index, item) {
   const doc = root.ownerDocument;
   if (item.quote) {
-    const r = rangeFor(index, item.quote, doc);
+    const r = rangeFor(index, item.quote, doc, item.before);
     if (r) return r;
   }
   for (const key of item.keys || []) {

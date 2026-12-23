@@ -14,6 +14,7 @@ import "./annotate.css";
  * The page itself is never edited to draw highlights: they are laid over it.
  */
 export const LEVELS = [
+  { id: "mine", label: "Your comment" },
   { id: "must", label: "Must fix" },
   { id: "good", label: "Good to have" },
   { id: "best", label: "Best practice" },
@@ -22,7 +23,7 @@ export const LEVELS = [
 ];
 const NAME = Object.fromEntries(LEVELS.map((l) => [l.id, l.label]));
 
-export default function Annotated({ items, children, extra = null, version = "", names = null }) {
+export default function Annotated({ items, children, extra = null, version = "", names = null, onComment = null }) {
   const named = useMemo(() => ({ ...NAME, ...names }), [names]);
   const [active, setActive] = useState(null);
   const [off, setOff] = useState(() => new Set());
@@ -31,6 +32,29 @@ export default function Annotated({ items, children, extra = null, version = "",
   const [narrow, setNarrow] = useState(false);
   const box = useRef(null), page = useRef(null), margin = useRef(null);
   const cards = useRef(new Map());
+
+  // Selecting words opens a small box. Ignoring it costs nothing: it goes when the selection does.
+  const [pick, setPick] = useState(null);
+  const [said, setSaid] = useState("");
+  const selected = () => {
+    if (!onComment) return;
+    const sel = window.getSelection(), root = page.current;
+    const quote = String(sel || "").trim();
+    if (quote.length < 3 || !sel.rangeCount || !root.contains(sel.anchorNode) || !root.contains(sel.focusNode)) {
+      if (!said) setPick(null);
+      return;
+    }
+    const range = sel.getRangeAt(0), lead = range.cloneRange();
+    lead.setStart(root, 0);
+    lead.setEnd(range.startContainer, range.startOffset);
+    const at = range.getBoundingClientRect(), base = box.current.getBoundingClientRect();
+    setPick({ quote: quote.slice(0, 1500), before: lead.toString().slice(-60),
+              top: at.bottom - base.top + 6, left: Math.max(0, Math.min(at.left - base.left, base.width - 300)) });
+  };
+  const closePick = () => { setPick(null); setSaid(""); };
+  const keep = async () => {
+    if (await onComment({ quote: pick.quote, before: pick.before, text: said.trim() }) !== false) closePick();
+  };
 
   const shown = useMemo(() => items.filter((i) => !off.has(i.level) && (showDone || !i.done)), [items, off, showDone]);
   const doneCount = items.filter((i) => i.done).length;
@@ -142,7 +166,18 @@ export default function Annotated({ items, children, extra = null, version = "",
         </span>
       </div>
       <div className={`an-frame${narrow ? " narrow" : ""}`} ref={box}>
-        <div className="an-page" ref={page}>{children}</div>
+        <div className="an-page" ref={page} onMouseUp={selected} onKeyUp={selected}>{children}</div>
+        {pick && (
+          <form className="an-new" style={{ top: pick.top, left: pick.left }} onSubmit={(e) => { e.preventDefault(); keep(); }}
+                onKeyDown={(e) => { if (e.key === "Escape") closePick(); }}>
+            <textarea rows={2} value={said} onChange={(e) => setSaid(e.target.value)} aria-label="Comment on the selected words"
+                      placeholder="Add a comment on the selected words" />
+            <div>
+              <button type="submit" className="btn btn-sm btn-primary" disabled={!said.trim()}>Comment</button>
+              <button type="button" className="btn btn-sm" onClick={closePick}>Close</button>
+            </div>
+          </form>
+        )}
         <div className="an-margin" ref={margin} style={narrow ? undefined : { minHeight: layout.height }}>
           {loose.length > 0 && (
             <div className="an-loose">

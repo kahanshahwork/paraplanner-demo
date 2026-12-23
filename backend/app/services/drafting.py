@@ -24,6 +24,8 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import difflib
+import secrets
 import re
 import shutil
 import threading
@@ -241,6 +243,10 @@ def review_open(review: Optional[dict]) -> str:
     return "\n".join(out)
 
 
+# Asks the drafting call to return the wording for its own matters, so no second call is made.
+ALSO_WORDING = "=== ALSO RETURN: READY WORDING ==="
+
+
 def instruction_text(kind: str, instructions: str, plan: Optional[dict], answers: str, chats: str,
                      raised: str = "", assessed: bool = False) -> str:
     parts = [f"Draft the {KINDS[kind]} for this case."]
@@ -260,6 +266,7 @@ def instruction_text(kind: str, instructions: str, plan: Optional[dict], answers
         parts.append("=== FROM THE CHATS ABOUT THIS CASE ===\n"
                      "The adviser's lines are their directions. Anything else here is context and "
                      "establishes no fact or figure.\n" + _squeeze(chats))
+    parts.append(ALSO_WORDING)
     return "\n\n".join(parts)
 
 
@@ -491,10 +498,12 @@ def start(team: str, rec: dict, *, msgs: list[dict], model_id: str, effort, user
             s = SplitStream()
             s.feed(out["text"])
             s.close()
-            fresh.update(state="done", document=s.document, notes=s.issues, raw=out["text"],
-                         issues=carry_states(fresh.get("issues"), parse_notes(s.issues)),
-                         cut_off=out.get("finish") == "length", fixes={}, prepare_wanted=True, versions=[],
-                         compliance_review_id=None)
+            issues = carry_states(fresh.get("issues"), parse_notes(s.issues))
+            held = s.document + "\n" + "\n".join(str(m.get("content", "")) for m in msgs[1:])
+            fresh.update(state="done", document=s.document, notes=s.issues, raw=out["text"], issues=issues,
+                         # Cut inside the wording leaves the document and its matters whole.
+                         cut_off=out.get("finish") == "length" and not s.ready,
+                         fixes=draft_wording(s.ready, issues, held), versions=[], compliance_review_id=None)
         fresh.update(reasoned=bool(seen.get("reasoned")), reasoning_tokens=seen.get("reasoning_tokens", 0))
         fresh.update(updated_at=_now(), tokens_in=seen.get("tokens_in", 0), tokens_out=seen.get("tokens_out", 0),
                      seconds=seen.get("seconds", 0))
@@ -509,11 +518,18 @@ def set_issue(team, client_id, case_id, draft_id, issue_id: str, *, status: Opti
     rec = disk.read_json(_draft_file(team, client_id, case_id, draft_id), default=None)
     item = next((i for i in (rec or {}).get("issues", []) if i["id"] == issue_id), None)
     if not item:
+        # A compliance finding on this draft is not one of its matters; its input is kept here.
+        if rec and issue_id.startswith("c") and answer is not None:
+            rec.setdefault("inputs", {})[issue_id] = answer[:4000].strip()
+            _save(team, rec)
+            return {"id": issue_id, "answer": rec["inputs"][issue_id]}
         raise Refused("That matter is not on this draft.")
     if answer is not None:
         item["answer"] = answer[:4000].strip()
         item["status"] = "answered" if item["answer"] else "open"
-        (rec.get("fixes") or {}).pop(issue_id, None)          # prepared again with the answer
+        # Wording made from the earlier answer is dropped. The request itself stays on screen.
+        if ((rec.get("fixes") or {}).get(issue_id) or {}).get("kind") == "ready":
+            rec["fixes"].pop(issue_id)
     if status is not None:
         if status not in ("open", "answered", "dismissed", "settled"):
             raise Refused("Unknown status.")
@@ -524,8 +540,32 @@ def set_issue(team, client_id, case_id, draft_id, issue_id: str, *, status: Opti
 
 
 # ----------------------------------------------------------------------- fixes ---
+def _label(text: str) -> str:
+    return re.sub(r"\W+", " ", text or "").strip().lower()
+
+
+def draft_wording(ready: str, issues: list[dict], held: str) -> dict:
+    """The wording and requests that came with the draft, each under its matter. One whose
+    label matches no matter is left out; that matter can still be prepared on request."""
+    by_label = {_label(i["title"]): i["id"] for i in issues}
+    out = {}
+    for label, got in parse_fixes(ready or "").items():
+        key = by_label.get(_label(label))
+        if key:
+            out[key] = _checked(got, held)
+    return out
+
+
+def _checked(got: dict, held: str) -> dict:
+    if got["kind"] == "ready":
+        unheld = new_figures(got["changes"], held)
+        if unheld:
+            got["unheld"] = unheld
+    return {**got, "at": _now()}
+
+
 _BLOCK = re.compile(r"^===REPLACE===[ \t]*\n(.*?)\n===WITH===[ \t]*\n(.*?)\n?===END===[ \t]*$", re.S | re.M)
-_SECTION = re.compile(r"^===(FIX|NEED|DECIDE) +([^\s=]+)===[ \t]*$", re.M)
+_SECTION = re.compile(r"^===(FIX|NEED|DECIDE) +(.+?)===[ \t]*$", re.M)
 _LINE = re.compile(r"^\s*(what|from|why|form|question)\s*:\s*(.*)$", re.I)
 _NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
 
@@ -617,12 +657,14 @@ def fix_views(rec: dict) -> dict:
 
 
 def start_fixes(team: str, rec: dict, matters: list[dict], *, msgs: list[dict], model_id: str, effort,
-                user, local: bool, event: str, wait: bool = False) -> None:
+                user, local: bool, event: str, wait: bool = False, apply: bool = False) -> None:
+    """`apply` is the adviser's one press that puts their inputs into the document: what comes
+    back ready, and states no unheld figure, goes in as a single step that can be undone."""
     if rec["state"] != "done":
         raise Refused("There is no finished draft to change.")
     if not matters:
         raise Refused("There is nothing to prepare.")
-    rec.update(preparing=[m["id"] for m in matters], prepare_wanted=False, prepare_error=None)
+    rec.update(preparing=[m["id"] for m in matters], prepare_error=None)
     _save(team, rec)
     key, out = rec["draft_id"], {}
     held = rec["document"] + "\n" + "\n".join(str(m.get("content", "")) for m in msgs[1:])
@@ -642,12 +684,11 @@ def start_fixes(team: str, rec: dict, matters: list[dict], *, msgs: list[dict], 
         else:
             fixes = fresh.setdefault("fixes", {})
             for m in matters:
-                got = out["got"].get(m["id"]) or {"kind": "missed"}
-                if got["kind"] == "ready":
-                    unheld = new_figures(got["changes"], held)
-                    if unheld:
-                        got["unheld"] = unheld
-                fixes[m["id"]] = {**got, "at": _now()}
+                # `from` is the input this was made from, so the same input is not sent twice.
+                fixes[m["id"]] = {**_checked(out["got"].get(m["id"]) or {"kind": "missed"}, held),
+                                  "made_from": m.get("answer") or ""}
+            if apply:
+                _apply(fresh, [m["id"] for m in matters], "Your inputs added")
         fresh["updated_at"] = _now()
         _save(team, fresh)
         record_use(event, team, user, model_id, seen, "fixes")
@@ -671,7 +712,15 @@ def apply_fixes(team, client_id, case_id, draft_id, ids: list[str]) -> dict:
     fixes = (rec or {}).get("fixes") or {}
     if live(draft_id) and not (rec or {}).get("preparing"):
         raise Refused("The document is being written. Wait for it or stop it first.")
-    document, applied = (rec or {}).get("document", ""), []
+    if not rec or not _apply(rec, ids, "Fixes applied"):
+        raise Refused("Nothing could be applied: the words have changed. Prepare the fixes again.")
+    _save(team, rec)
+    return rec
+
+
+def _apply(rec: dict, ids: list[str], why: str) -> list[str]:
+    fixes = rec.get("fixes") or {}
+    document, applied = rec.get("document", ""), []
     for key in ids:
         fix = fixes.get(key)
         if not fix:
@@ -684,11 +733,11 @@ def apply_fixes(team, client_id, case_id, draft_id, ids: list[str]) -> dict:
         elif state == "applied" and not fix.get("applied"):
             applied.append(key)                       # another matter's wording already settled it
     if not applied:
-        raise Refused("Nothing could be applied: the words have changed. Prepare the fixes again.")
+        return []
     # Two matters settled by the same wording close together.
     done = [fixes[k]["changes"] for k in applied]
     applied += [k for k, f in fixes.items() if k not in applied and f.get("changes") in done]
-    _keep(rec, "Fixes applied")
+    _keep(rec, why)
     rec["document"] = document
     for key in applied:
         fixes[key]["applied"] = True
@@ -696,8 +745,7 @@ def apply_fixes(team, client_id, case_id, draft_id, ids: list[str]) -> dict:
         if i["id"] in applied:
             i["status"] = "settled"
     rec["updated_at"] = _now()
-    _save(team, rec)
-    return rec
+    return applied
 
 
 def edit_document(team, client_id, case_id, draft_id, text: str) -> dict:
@@ -711,8 +759,72 @@ def edit_document(team, client_id, case_id, draft_id, text: str) -> dict:
         raise Refused("The document cannot be empty.")
     if text != rec["document"]:
         _keep(rec, "Edited by hand")
+        _keep_comments_placed(rec.get("comments") or [], rec["document"], text)
         rec.update(document=text, updated_at=_now())
         _save(team, rec)
+    return rec
+
+
+def _letters(text: str) -> tuple[str, list[int]]:
+    """A text as its letters and digits only, each knowing where it sat."""
+    at = [i for i, ch in enumerate(text) if ch.isalnum()]
+    return "".join(text[i].lower() for i in at), at
+
+
+def _keep_comments_placed(comments: list[dict], old: str, new: str) -> None:
+    """An edit that rewrites commented words would leave the comment pointing at nothing.
+    It moves to the passage that replaced them."""
+    was, now = _letters(old)[0], _letters(new)[0]
+    before, after = old.split("\n"), new.split("\n")
+    ops = None
+    for c in comments:
+        quote = _letters(c.get("quote", ""))[0]
+        if not quote or quote in now or quote not in was:
+            continue
+        seen, line = 0, 0
+        for line, text in enumerate(before):
+            seen += len(_letters(text)[0])
+            if seen > was.index(quote):
+                break
+        ops = ops or difflib.SequenceMatcher(None, before, after, autojunk=False).get_opcodes()
+        for tag, i1, i2, j1, j2 in ops:
+            if i1 <= line < i2:
+                found = next((x for x in after[min(j1 + line - i1, max(j1, j2 - 1)):] if _letters(x)[0]), "")
+                c.update(quote=re.sub(r"[*_#|>`]", "", found).strip()[:300], before="")
+                break
+
+
+WHOLE = "uall"                       # the custom instructions, which point at no passage
+
+
+def save_comment(team, client_id, case_id, draft_id, comment_id: Optional[str], *, text: str,
+                 quote: str = "", before: str = "") -> dict:
+    """The person's own comment on words they selected. Saved only: it goes to the AI with
+    the one press, and never by itself."""
+    rec = disk.read_json(_draft_file(team, client_id, case_id, draft_id), default=None)
+    if not rec or rec.get("state") != "done":
+        raise Refused("There is no finished draft to comment on.")
+    comments = rec.setdefault("comments", [])
+    held = next((c for c in comments if c["id"] == comment_id), None)
+    if comment_id and not held and comment_id != WHOLE:
+        raise Refused("That comment is not on this draft.")
+    text = text.strip()[:4000]
+    if comment_id == WHOLE and not held:                  # the box for the whole document
+        held = {"id": WHOLE, "quote": "", "before": "", "text": "", "at": _now()}
+        comments.append(held)
+    if held:
+        (rec.get("fixes") or {}).pop(comment_id, None)        # what was made from the old words
+        if text:
+            held["text"] = text
+        else:
+            comments.remove(held)
+    elif text and quote.strip():
+        comments.append({"id": f"u{secrets.token_hex(4)}", "text": text, "quote": quote.strip()[:1500],
+                         "before": before[-80:], "at": _now()})
+    else:
+        raise Refused("Select some words and write the comment.")
+    rec["updated_at"] = _now()
+    _save(team, rec)
     return rec
 
 
@@ -807,6 +919,18 @@ def tidy_strategy(text: str) -> dict:
         for c in s["considerations"]:
             c["facts"] = _list(c.get("facts"))
         s["needs"] = [str(x) for x in _list(s.get("needs"))]
+        s["directed"] = s.get("directed") is True
+        s["readiness"] = s.get("readiness") if s.get("readiness") in ("ready", "depends", "not_allowed") else ""
+        why = s.get("why") if isinstance(s.get("why"), dict) else {}
+        source = why.get("source") if why.get("source") in ("adviser", "documents", "proposed") else "proposed"
+        s["why"] = {"source": source, "text": str(why.get("text") or "")}
+        for k in ("depends_on", "ask_adviser"):
+            s[k] = [str(x) for x in _list(s.get(k))]
+        for k in ("works_if", "ruled_out_if", "amount", "source", "destination"):
+            s[k] = str(s.get(k) or "")
+        for g in s["goal_fit"]:
+            high = g.get("score_high")
+            g["score_high"] = high if isinstance(high, int) and g["score"] is not None and g["score"] < high <= 4 else None
     scope = got.get("scope") if isinstance(got.get("scope"), dict) else {}
     return {"scope": scope, "goals": [g for g in _list(got.get("goals")) if isinstance(g, dict)], "strategies": rows,
             "interactions": [x for x in _list(got.get("interactions")) if isinstance(x, dict)],
@@ -839,4 +963,135 @@ def start_strategy(team: str, client_id: str, case_id: str, *, msgs: list[dict],
 
 
 def stop_strategy(case_id: str) -> bool:
-    return stop(_strategy_key(case_id))
+    stopped = stop(_check_key(case_id))
+    return stop(_strategy_key(case_id)) or stopped
+
+
+# ----------------------------------------------- the check of added strategies ---
+def _check_file(team, client_id, case_id) -> Path:
+    return _case_dir(team, client_id, case_id) / "strategy_check.json"
+
+
+def _check_key(case_id: str) -> str:
+    return f"strategy-check-{case_id}"
+
+
+def _name(text: str) -> str:
+    return " ".join((text or "").lower().split())
+
+
+def added_strategies(plan: dict, result: Optional[dict]) -> list[str]:
+    """Strategies in the adviser's flow that the client's own notes did not direct. Those the
+    notes direct are checked by the initial review, so they are not checked twice."""
+    directed = {_name(s["name"]) for s in (result or {}).get("strategies", []) if s.get("directed")}
+    out, seen = [], set(directed)
+    for step in plan.get("steps") or []:
+        if _name(step["strategy"]) not in seen:
+            seen.add(_name(step["strategy"]))
+            out.append(step["strategy"])
+    return out
+
+
+def get_check(team, client_id, case_id) -> dict:
+    """The check as it stands against the plan: a dropped strategy takes its questions with it."""
+    progress = live(_check_key(case_id))
+    rec = disk.read_json(_check_file(team, client_id, case_id), default=None) or {"state": "none"}
+    if progress:
+        rec["state"], rec["progress"] = "running", progress
+    elif rec.get("state") == "running":
+        rec.update(state="failed", error="The app was closed while this was running. Run it again.")
+    added = added_strategies(get_plan(team, client_id, case_id), get_strategy(team, client_id, case_id).get("result"))
+    wanted = {_name(n) for n in added}
+    kept = [s for s in rec.get("strategies", []) if _name(s["name"]) in wanted]
+    rec["strategies"] = kept
+    rec["unchecked"] = [n for n in added if _name(n) not in {_name(s["name"]) for s in kept}]
+    return rec
+
+
+def check_instruction(names: list[str], answers: str, raised: str) -> str:
+    parts = ["=== RUN: STRATEGY CHECK ===",
+             "=== ADDED STRATEGIES ===\n" + _squeeze("\n".join(f"- {n}" for n in names))]
+    if answers:
+        parts.append("=== ANSWERS GIVEN TO THE INITIAL REVIEW ===\n" + _squeeze(answers))
+    if raised:
+        parts.append("=== QUESTIONS ALREADY PUT ===\n" + _squeeze(raised))
+    return "\n\n".join(parts)
+
+
+def tidy_check(text: str) -> list[dict]:
+    body = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())
+    try:
+        got = json.loads(body[body.find("{"):body.rfind("}") + 1])
+    except ValueError as exc:
+        raise Refused("The check came back in a form that could not be read. Please run it again.") from exc
+    out = []
+    for s in _list(got.get("strategies")):
+        if not isinstance(s, dict) or not s.get("name"):
+            continue
+        questions = []
+        for q in _list(s.get("questions")):
+            if isinstance(q, dict) and q.get("what"):
+                item = {k: str(q.get(k) or "") for k in ("what", "from", "why", "form", "already_asked")}
+                item["id"] = "q" + hashlib.sha1(f"{s['name']}|{item['what']}".encode("utf-8")).hexdigest()[:10]
+                item["answer"] = ""
+                questions.append(item)
+        out.append({"name": str(s["name"]), "allowed": s.get("allowed") if s.get("allowed") in ("yes", "no") else "undetermined",
+                    "reason": str(s.get("reason") or ""), "questions": questions})
+    if not out:
+        raise Refused("The check came back empty. Please run it again.")
+    return out
+
+
+def start_check(team: str, client_id: str, case_id: str, *, msgs: list[dict], model_id: str, effort, user,
+                local: bool, event: str, wait: bool = False) -> None:
+    path = _check_file(team, client_id, case_id)
+    before = disk.read_json(path, default=None) or {}
+    disk.write_json(path, {**before, "state": "running", "error": None})
+    key, out = _check_key(case_id), {}
+
+    def work(token, seen):
+        out["got"] = tidy_check(_ask(key, token, seen, model_id=model_id, effort=effort, msgs=msgs,
+                                     response_json=True))
+
+    def done(seen, error):
+        if not path.parent.is_dir():
+            return
+        if error:
+            rec = {**before, "state": "done" if before.get("strategies") else "failed", "error": error}
+        else:
+            # What the adviser already typed stays with its question.
+            typed = {q["id"]: q["answer"] for s in before.get("strategies", []) for q in s["questions"] if q.get("answer")}
+            for s in out["got"]:
+                for q in s["questions"]:
+                    q["answer"] = typed.get(q["id"], "")
+            rec = {"state": "done", "strategies": out["got"], "at": _now(), "error": None}
+        disk.write_json(path, rec)
+        record_use(event, team, user, model_id, seen, "strategy check")
+
+    _background(key, user, "Checking added strategies", team=team, client_id=client_id, case_id=case_id,
+                local=local, work=work, done=done, wait=wait)
+
+
+def answer_check(team, client_id, case_id, question_id: str, answer: str) -> None:
+    path = _check_file(team, client_id, case_id)
+    rec = disk.read_json(path, default=None) or {}
+    for s in rec.get("strategies", []):
+        for q in s["questions"]:
+            if q["id"] == question_id:
+                q["answer"] = answer[:4000].strip()
+                disk.write_json(path, rec)
+                return
+    raise Refused("That question is not on this case.")
+
+
+def check_answers(check: dict) -> str:
+    """Only for strategies still in the plan: get_check has already dropped the rest."""
+    return "\n".join(f"- Asked: {q['what']}\n  Answered: {q['answer']}"
+                     for s in check.get("strategies", []) for q in s["questions"] if q.get("answer"))
+
+
+def used_suggestion(plan: Optional[dict], result: Optional[dict]) -> bool:
+    """Whether a strategy that was only suggested is in the plan the draft is written to.
+    Looking at suggestions, or taking none, changes nothing about the draft."""
+    offered = {_name(s["name"]) for s in (result or {}).get("strategies", []) if s.get("origin") == "suggested"}
+    return any(_name(step["strategy"]) in offered for step in (plan or {}).get("steps") or [])

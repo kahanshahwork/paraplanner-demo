@@ -147,3 +147,13 @@
 .dr-new { max-width: 960px; margin-inline: auto; }
 .dr-new .sp-layout.alone { max-width: none; }
 .sg { max-width: 960px; margin-inline: auto; }
+.st-section { padding: 12px 16px; margin-bottom: 12px; }
+.st-section > summary { cursor: pointer; }
+.st-take { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.de-bar { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; padding: 8px 0; background: var(--surface, #fff); }
+.de-page [contenteditable] { outline: 1px dashed transparent; border-radius: 3px; }
+.de-page [contenteditable]:hover { outline-color: #c9c4d4; }
+.de-page [contenteditable]:focus { outline: 2px solid #7a2bbf; }
+.de-item { display: flex; gap: 8px; margin: 2px 0; }
+.de-item > div { flex: 1; }
+.de-fixed { font-style: italic; opacity: .65; }
