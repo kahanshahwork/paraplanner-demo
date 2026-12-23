@@ -139,7 +139,7 @@ with TestClient(app) as c:
 
     print("\n-- drafting --")
     did = c.post(f"{D}/drafts", json={"case_id": k, "instructions": "Be brief.", "chat_ids": [chat["chat_id"]]}).json()["draft_id"]
-    rec = wait(c, f"{D}/drafts/{did}", lambda x: x["state"] == "running")
+    rec = wait(c, f"{D}/drafts/{did}", lambda x: x["state"] == "running" or x.get("progress"))
     said = sent[-1][-1]["content"]
     check("the draft gets the instructions, the plan and what the adviser said, not old documents",
           all(t in said for t in ("Be brief.", "Downsizer contribution", "Keep the fund.")) and "AN OLD DRAFTED" not in said, said)

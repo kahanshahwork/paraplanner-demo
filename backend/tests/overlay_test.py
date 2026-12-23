@@ -382,7 +382,7 @@ sock = socket.socket(); sock.bind(("127.0.0.1", 0)); port = sock.getsockname()[1
 os.environ[pets_mod.TOKEN_ENV] = "overlay-test-token"
 srv = uvicorn.Server(uvicorn.Config(real_app, host="127.0.0.1", port=port, log_level="error"))
 th = threading.Thread(target=srv.run, daemon=True); th.start()
-for _ in range(100):
+for _ in range(600):          # a busy Windows PC can take far more than ten seconds
     if srv.started:
         break
     time.sleep(0.1)
