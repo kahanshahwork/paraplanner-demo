@@ -34,7 +34,7 @@ jobs:
         shell: python
         run: |
           import pathlib, re
-          want = re.search(r'APP_VERSION\s*=\s*"([^"]+)"', pathlib.Path("backend/app/version.py").read_text()).group(1)
+          want = re.search(r'APP_VERSION\s*=\s*"([^"]+)"', pathlib.Path("backend/app/version.py").read_text(encoding="utf-8")).group(1)
           for m in pathlib.Path("backend/app/res_local").glob("*/MANIFEST.json"):
               m.write_bytes(re.sub(rb'("kb_version":\s*")[^"]+', lambda g: g.group(1) + want.encode(), m.read_bytes()))
       - run: python preflight.py
