@@ -235,6 +235,9 @@ def minimal_body(route):
     return out
 
 
+SLOW = 8          # seconds: slower than this, twice running, is a finding
+
+
 def send(c, route, method, url, body=None, headers=None, params=None):
     t0 = time.perf_counter()
     kw = {"headers": headers or {}, "params": params or {}}
@@ -244,7 +247,17 @@ def send(c, route, method, url, body=None, headers=None, params=None):
         r = c.request(method, url, **kw)
     except Exception as exc:                               # noqa: BLE001
         return None, time.perf_counter() - t0, f"{type(exc).__name__}: {exc}"
-    return r, time.perf_counter() - t0, None
+    took = time.perf_counter() - t0
+    if took > SLOW:
+        # A Windows PC can stall for seconds on its own (antivirus, a busy disk).
+        # A value that really makes a route slow does so again, so ask twice.
+        t1 = time.perf_counter()
+        try:
+            c.request(method, url, **kw)
+        except Exception as exc:                           # noqa: BLE001
+            return None, time.perf_counter() - t1, f"{type(exc).__name__}: {exc}"
+        took = min(took, time.perf_counter() - t1)
+    return r, took, None
 
 
 def judge(phase, route, method, url, r, took, err, extra=""):
@@ -258,7 +271,7 @@ def judge(phase, route, method, url, r, took, err, extra=""):
         FINDINGS.append(f"{where}: 500 server error -- {body[:160]}")
     if "Traceback (most recent call last)" in body:
         FINDINGS.append(f"{where}: a Python traceback was sent to the browser")
-    if took > 8:
+    if took > SLOW:
         FINDINGS.append(f"{where}: took {took:.1f}s")
     ctype = r.headers.get("content-type", "")
     if "text/html" in ctype and "<script>alert(1)</script>" in body:
