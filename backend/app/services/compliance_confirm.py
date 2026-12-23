@@ -1,8 +1,8 @@
 """Findings that rest on a figure or rule not yet matched to its official text.
 
-The compliance kit marks every dated rule. Such a rule is never shown as settled and never
+The compliance resource marks every dated rule. Such a rule is never shown as settled and never
 makes a finding mandatory by itself: the finding becomes one to confirm, with the official
-place to look. The marks are read from the kit that ran, so a rule matched in a later kit
+place to look. The marks are read from the text that ran, so a rule matched in a later version
 drops out without an app change."""
 from __future__ import annotations
 
@@ -19,14 +19,14 @@ def _field(body: str, name: str) -> str:
     return m.group(1) if m else ""
 
 
-def unsettled(kit: str) -> dict[str, dict]:
-    """id -> {title, places} for every rule or requirement in the kit that needs confirming."""
+def unsettled(text: str) -> dict[str, dict]:
+    """id -> {title, places} for every rule or requirement in the text that needs confirming."""
     try:
         places = json.loads(_SOURCES.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         places = {}
     out = {}
-    for rid, body in _RECORD.findall(kit or ""):
+    for rid, body in _RECORD.findall(text or ""):
         if rid.startswith("DR-"):
             mark = _field(body, "mark")
             if not mark or mark.startswith(("PRIMARY-MATCHED", "PRIMARY-READ (full)")):
@@ -42,9 +42,9 @@ def unsettled(kit: str) -> dict[str, dict]:
     return out
 
 
-def apply(result: dict, kit: str, to_fix: tuple) -> dict:
+def apply(result: dict, text: str, to_fix: tuple) -> dict:
     """Mark the findings in place. A finding to fix that rests on nothing else becomes one to confirm."""
-    held = unsettled(kit)
+    held = unsettled(text)
     ledger = result.get("ledger") if isinstance(result, dict) else None
     for e in ledger if isinstance(ledger, list) else []:
         if not isinstance(e, dict):

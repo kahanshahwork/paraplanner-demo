@@ -26,11 +26,10 @@ import targets  # noqa: E402
 import sync_apps  # noqa: E402
 from app import channel  # noqa: E402
 
-AIQ = "AdviserIQ" in channel.load(DEMO / "backend" / "channel.json").app_name
-SLUG = "adviseriq" if AIQ else "paraiq"
-LIVE = DEMO.parent / ("adviseriq-platform" if AIQ else "paraplanner-platform")
-KB = DEMO.parent / ("adviseriq-knowledgebase" if AIQ else "paraplanner-knowledgebase")
-ISS = "adviseriq.iss" if AIQ else "paraplanner.iss"
+SLUG = "paraiq"
+LIVE = DEMO.parent / "paraplanner-platform"
+KB = DEMO.parent / "paraplanner-knowledgebase"
+ISS = "paraplanner.iss"
 ISCC = r"C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
 
 
@@ -81,7 +80,7 @@ def check_everything():
     if channel.load(DEMO / "backend" / "channel.json").is_live:
         raise Stop("Run this from the DEMO folder.")
     fresh = not (LIVE / "backend" / "app").is_dir()
-    if fresh and not AIQ:
+    if fresh:
         raise Stop(f"The live folder {LIVE} is missing.")
     if not fresh and not channel.load(LIVE / "backend" / "channel.json").is_live:
         raise Stop(f"{LIVE} does not say it is the live app (backend\\channel.json).")
@@ -89,8 +88,7 @@ def check_everything():
         raise Stop(f"The knowledge base folder {KB} is missing.")
     ts = targets.load_targets()
     if "demo" not in ts or "live" not in ts:
-        raise Stop(f"{targets.targets_path()} needs a 'demo' and a 'live' entry, each with url and secret."
-                   + (" AdviserIQ's live Worker is set up with kit-service\\SETUP.md." if AIQ else ""))
+        raise Stop(f"{targets.targets_path()} needs a 'demo' and a 'live' entry, each with url and secret.")
     if ts["demo"].url == ts["live"].url:
         raise Stop("Demo and live are the same Worker address.")
     states = {n: targets.admin_call(ts[n], "GET", "/admin/status") for n in ("demo", "live")}
@@ -136,16 +134,8 @@ def backup_kits(ts, to: Path):
 
 
 # -------------------------------------------------------------------- steps ---
-def move_app(fresh):
-    if fresh:
-        say(f"\n== Creating the live app folder {LIVE}")
-        for rel in sync_apps.list_files(DEMO):
-            if rel != sync_apps.CHANNEL_FILE:
-                (LIVE / rel).parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(DEMO / rel, LIVE / rel)
-        (LIVE / "backend" / "channel.json").write_text(json.dumps(channel.validate(dict(channel.LIVE_DEFAULTS)).as_dict(), indent=2) + "\n", encoding="utf-8")
-    else:
-        run("Copying the demo's code to live", [sys.executable, "sync_apps.py", "promote", "--apply", "--yes", "--skip-tests"])
+def move_app():
+    run("Copying the demo's code to live", [sys.executable, "sync_apps.py", "promote", "--apply", "--yes", "--skip-tests"])
 
 
 def build_app():
@@ -174,15 +164,9 @@ def paste_worker(ts):
 
 def publish(ts, compliance: bool):
     publisher = [sys.executable, "kit-service/publish_kits.py", "--target", "live", "--yes"]
-    if AIQ:
-        sys.path.insert(0, str(DEMO / "kit-service"))
-        import publish_kits
-        names = [n for n in publish_kits.available(publish_kits.kb_dir(str(KB))) if compliance or not is_compliance(n)]
-        run("Publishing the kits to live", publisher + ["--kb", str(KB), "--only", ",".join(names)])
-    else:
-        run("Publishing the kits to live", publisher)
-        if compliance:
-            run("Publishing the compliance kits to live", publisher + ["--compliance", "--kb", str(KB)])
+    run("Publishing the kits to live", publisher)
+    if compliance:
+        run("Publishing the compliance kits to live", publisher + ["--compliance", "--kb", str(KB)])
 
 
 def copy_models(ts, compliance: bool):
@@ -240,7 +224,7 @@ def main(argv=None) -> int:
             raise Stop("Nothing was changed.")
         to = backup(ts, fresh)
         try:
-            move_app(fresh)
+            move_app()
             build_app()                       # all of this before the live Worker is touched
             paste_worker(ts)
             backup_kits(ts, to)
