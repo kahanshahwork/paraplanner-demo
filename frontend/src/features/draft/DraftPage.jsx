@@ -11,6 +11,8 @@ import { exportToWord, safeFilename } from "../rich/exportWord";
 import FixBox, { CopyAll } from "../fixes/FixBox";
 import { openRequests, readyForAll } from "../fixes/fixes";
 import { KIND, STATUS, byGroup, counts, isDone, matterOf, queryPack } from "./drafting";
+import { useAuth } from "../auth/AuthContext";
+import { withAuthority } from "./authority";
 import "./draft.css";
 
 const LEVEL = { must: "Before issue", good: "Worth checking" };
@@ -78,6 +80,7 @@ function Overview({ issues, step, onOpen }) {
 
 export default function DraftPage() {
   const { draftId } = useParams();
+  const { firm } = useAuth();
   const nav = useNavigate();
   const [rec, setRec] = useState(null);
   const [names, setNames] = useState({ client: "", kase: "" });
@@ -152,7 +155,12 @@ export default function DraftPage() {
   const done = rec.state === "done";
   const label = [names.client, names.kase].filter(Boolean).join(", ");
   const word = () => act(async () => {
-    const warnings = await exportToWord(rec.document, `${safeFilename(`${KIND[rec.kind]} - ${label}`) || "Advice"}.docx`, { footerLeft: label });
+    const client = await api.getClient(cid);
+    const adviser = client.advisor_id ? (await api.listAdvisors().catch(() => [])) : [];
+    const list = Array.isArray(adviser) ? adviser : adviser.advisors || [];
+    const whole = withAuthority(rec.document, { kind: rec.kind, client: names.client, licensee: firm || "",
+      adviser: list.find((a) => a.advisor_id === client.advisor_id)?.name || "" });
+    const warnings = await exportToWord(whole, `${safeFilename(`${KIND[rec.kind]} - ${label}`) || "Advice"}.docx`, { footerLeft: label });
     if (warnings.length) tell({ title: "The Word file was made", body: warnings.join(" ") });
   });
   // What only the adviser can answer goes to them in one file, the way the initial review's queries do.
