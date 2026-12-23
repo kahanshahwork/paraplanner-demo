@@ -174,7 +174,9 @@ export default function DraftPage() {
     .concat(comments.map((c) => ({ id: c.id, suggestion: false, done: step.fixes[c.id]?.state === "applied" })));
   const ready = readyForAll(matters, step.fixes);
   const requests = openRequests(matters, step.fixes);
-  const openHere = rec.issues.filter((i) => !isDone(i) && i.kind !== "suggestion").length;
+  // The same count the queries on the document show, so the two can never disagree.
+  const openItems = items.filter((i) => !i.done && !i.answered);
+  const openHere = openItems.length, ideas = openItems.filter((i) => i.level === "idea").length;
   const carried = rec.carried?.length || 0;
   const inputs = waitingInputs(matters, step.fixes, Object.fromEntries(
     [...rec.issues.map((i) => [i.id, i.answer]), ...comments.map((c) => [c.id, c.text])]));
@@ -267,9 +269,9 @@ export default function DraftPage() {
           {rec.prepare_error && <p className="dr-error" role="alert">{rec.prepare_error}</p>}
           {(openHere > 0 || carried > 0) && (
             <div className="dr-total">
-              <p><b>{openHere + carried}</b> {openHere + carried === 1 ? "question" : "questions"} open</p>
+              <p><b>{openHere + carried}</b> {openHere + carried === 1 ? "query" : "queries"} open</p>
               <ul>
-                <li><b>{openHere}</b> about this document</li>
+                <li><b>{openHere}</b> on this draft{ideas > 0 && `, ${ideas} of them ${ideas === 1 ? "a suggestion" : "suggestions"}`}</li>
                 {carried > 0 && <li><Link to={`/clients/${cid}/cases/${kid}/review`}><b>{carried}</b> from the initial review, not answered yet</Link></li>}
               </ul>
             </div>

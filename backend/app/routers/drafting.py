@@ -98,7 +98,7 @@ def setup(case_id: str, user=Depends(current_user)):
     ccm = CCMRepo(team_id).get_current(client_id, case_id)
     review = readiness.get_review(client_id, case_id, team=team_id)
     open_items = [f for part in ("findings", "confirmations") for f in (review or {}).get(part, []) or []
-                  if f.get("status", "open") == "open"]
+                  if f.get("status", "open") == "open" and not f.get("resolution")]
     roa = roa_inputs.load(team_id, client_id, case_id)
     return {"client_id": client_id, "case_id": case_id,
             "picture_version": ccm.get("_version") if ccm else None,
@@ -306,7 +306,7 @@ def get_draft(draft_id: str, user=Depends(current_user)):
     carried = [{"id": f.get("finding_id") or f.get("confirmation_id"),
                 "title": f.get("title") or f.get("asked_as") or "", "blocking": f.get("severity") == "blocking"}
                for coll in ("findings", "confirmations") for f in (review or {}).get(coll, []) or []
-               if f.get("status", "open") == "open"]
+               if f.get("status", "open") == "open" and not f.get("resolution")]
     return {**_public(rec), "carried": carried}
 
 

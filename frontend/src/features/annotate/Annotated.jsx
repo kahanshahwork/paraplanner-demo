@@ -113,8 +113,9 @@ export default function Annotated({ items, children, extra = null, actions = nul
   const [here, setHere] = useState(0);                      // the heading being read
   const box = useRef(null), page = useRef(null), card = useRef(null);
 
-  const open = items.filter((i) => !i.done);
-  const dealt = items.filter((i) => i.done || i.answered).length;
+  // One meaning of "open" for every count on the screen: neither settled nor answered.
+  const open = items.filter((i) => !i.done && !i.answered);
+  const dealt = items.length - open.length;
 
   const measure = useCallback(() => {
     const root = page.current, frame = box.current;
@@ -233,7 +234,7 @@ export default function Annotated({ items, children, extra = null, actions = nul
   );
 
   const counted = Object.entries(open.reduce((c, i) => ({ ...c, [i.level]: (c[i.level] || 0) + 1 }), {}));
-  const listed = ordered.filter((i) => (only === "all" ? true : only === "open" ? !i.done && !i.answered : i.level === only && !i.done));
+  const listed = ordered.filter((i) => (only === "all" ? true : only === "open" ? !i.done && !i.answered : i.level === only && !i.done && !i.answered));
   const groups = byWho(listed, group === "who" ? whoOf : (i) => layout.section[i.id] || "The document as a whole");
 
   return (
@@ -242,9 +243,9 @@ export default function Annotated({ items, children, extra = null, actions = nul
         {!on ? (
           <>
             <span className="an-summary">{items.length
-              ? <><b>{open.length}</b> {noun} open{counted.map(([l, n]) => <span key={l}> · {n} {named[l].toLowerCase()}</span>)}</>
+              ? <><b>{open.length}</b> {noun} open{counted.map(([l, n]) => <span key={l}> · {n} {named[l].toLowerCase()}</span>)}{dealt > 0 && <span> · {dealt} done</span>}</>
               : `No ${noun} on this document.`}</span>
-            {items.length > 0 && <button type="button" className="btn btn-primary an-see" onClick={seeQueries}>See {noun} <b>{open.length || items.length}</b></button>}
+            {items.length > 0 && <button type="button" className="btn btn-primary an-see" onClick={seeQueries}>See {noun} <b>{open.length}</b></button>}
           </>
         ) : (
           <>
@@ -343,7 +344,7 @@ export default function Annotated({ items, children, extra = null, actions = nul
           <div className="an-list">
             <div className="an-filters">
               <span className="an-seg" role="group" aria-label="Which to show">
-                {[["all", `All ${items.length}`], ...counted.map(([l, n]) => [l, `${named[l]} ${n}`]), ["open", `Not answered ${items.filter((i) => !i.done && !i.answered).length}`]]
+                {[["all", `All ${items.length}`], ...counted.map(([l, n]) => [l, `${named[l]} ${n}`]), ["open", `Not answered ${open.length}`]]
                   .map(([id, label]) => <button key={id} type="button" aria-pressed={only === id} onClick={() => setOnly(id)}>{label}</button>)}
               </span>
               <span className="an-seg" role="group" aria-label="Group by">
