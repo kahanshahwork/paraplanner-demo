@@ -19,6 +19,6 @@ foreach ($r in "C:\paraplanner-knowledgebase","C:\adviseriq-knowledgebase","C:\p
   }
 }
 powershell -ExecutionPolicy Bypass -File C:\paraplanner-demo\publish-demo.ps1 -Build
-if ($LASTEXITCODE) { throw "ParaIQ stopped" }
+if ($LASTEXITCODE) { throw "Stopped at the first app" }
 powershell -ExecutionPolicy Bypass -File C:\adviseriq-demo\publish-demo.ps1 -Build
 }

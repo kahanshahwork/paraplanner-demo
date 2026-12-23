@@ -16,6 +16,7 @@ import argparse
 import json
 import shutil
 import subprocess
+import os
 import sys
 import time
 from pathlib import Path
@@ -151,8 +152,10 @@ def match_line_endings():
 
 def build_app():
     match_line_endings()
-    run("Creating the live copy's Python environment", [sys.executable, "-m", "venv", "--clear", ".venv"], LIVE)
-    py = str(LIVE / ".venv" / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python"))
+    # Outside the live folder, which the tests read as source.
+    env_dir = Path(os.environ.get("LOCALAPPDATA") or LIVE.parent) / "build-env" / LIVE.name
+    run("Creating the live copy's Python environment", [sys.executable, "-m", "venv", "--clear", str(env_dir)], LIVE)
+    py = str(env_dir / ("Scripts/python.exe" if sys.platform == "win32" else "bin/python"))
     run("Installing Python packages", [py, "-m", "pip", "install", "-q", "-r", "backend/requirements.txt", "-c", "backend/constraints.txt", "pip-audit==2.10.1"], LIVE)
     run("Installing screen packages", [npm(), "ci"], LIVE / "frontend")
     run("Building the screens", [npm(), "run", "build"], LIVE / "frontend")

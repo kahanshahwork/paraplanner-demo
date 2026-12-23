@@ -99,8 +99,10 @@ if ($Build) {
   Step "Building, preflight and installer"
   # The app's own Python environment, rebuilt each time with the exact tested versions,
   # so nothing else installed on this PC can change what is tested.
-  $py = "$app\.venv\Scripts\python.exe"
-  Run "creating the Python environment" { python -m venv --clear "$app\.venv" }
+  # Kept outside the app folder: the tests read that folder, and installed packages are not the app.
+  $envDir = Join-Path $env:LOCALAPPDATA "build-env\$(Split-Path $app -Leaf)"
+  $py = "$envDir\Scripts\python.exe"
+  Run "creating the Python environment" { python -m venv --clear $envDir }
   Run "Python packages" { & $py -m pip install -q --disable-pip-version-check -r "$app\backend\requirements.txt" -c "$app\backend\constraints.txt" pip-audit==2.10.1 }
   Run "npm ci" { npm --prefix "$app\frontend" ci }
   Run "web build" { npm --prefix "$app\frontend" run build }

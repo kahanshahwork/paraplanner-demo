@@ -118,7 +118,8 @@ def main(base: str):
         publish(folder)
     put(C / "adviseriq-admin/VERSION", VERSION + "\n")
     publish(C / "adviseriq-admin")
-    name = "ParaIQ-targets.json" if PP else "AdviserIQ-targets.json"
+    targets = (REPO / "kit-service/targets.py").read_text(encoding="utf-8")
+    name = re.search(r'Path\.home\(\) / "([^"]+)"', targets).group(1)
     put(Path(os.path.expanduser("~")) / name,
         json.dumps({"demo": {"url": "http://127.0.0.1:8799", "secret": "stand-in-secret"}}))
 
