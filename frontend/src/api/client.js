@@ -244,6 +244,23 @@ export const api = {
   removeRoaDocument: (caseId, docId) => req("DELETE", `/api/roa/cases/${caseId}/documents/${docId}`),
   setRoaCheck: (caseId, body) => req("PUT", `/api/roa/cases/${caseId}/check`, body),
 
+  // a record of advice case made from the case the advice was written on
+  makeRoaCase: (caseId, body) => req("POST", `/api/roa/cases/${caseId}/record-of-advice-case`, body),
+  issued: (caseId) => req("GET", `/api/roa/cases/${caseId}/issued`),
+  addIssued: async (caseId, { document, kind, dated }) => {
+    const fd = new FormData();
+    Object.entries({ document, kind, dated }).forEach(([k, v]) => fd.append(k, v));
+    const res = await fetch(`${BASE}/api/roa/cases/${caseId}/issued`, { method: "POST", body: fd, credentials: "include" });
+    if (!res.ok) throw new Error(await errorText(res));
+    return res.json();
+  },
+  removeIssued: (caseId, issueId) => req("DELETE", `/api/roa/cases/${caseId}/issued/${issueId}`),
+  roaChanges: (caseId) => req("GET", `/api/roa/cases/${caseId}/changes`),
+  markIssued: (draftId, dated) => req("POST", `/api/drafting/drafts/${draftId}/issued`, { dated }),
+  getReasons: (caseId) => req("GET", `/api/drafting/cases/${caseId}/reasons`),
+  runReasons: (caseId, body) => req("POST", `/api/drafting/cases/${caseId}/reasons`, body),
+  acceptReason: (caseId, id, text) => req("PUT", `/api/drafting/cases/${caseId}/reasons/${id}`, { text }),
+
   // chat area
   listChats: () => req("GET", "/api/chat/sessions"),
   createChat: (d) => req("POST", "/api/chat/sessions", d),

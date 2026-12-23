@@ -63,7 +63,7 @@ from app.storage.repositories import CCMRepo
 from app.services.model_router import router as model_router
 from app.services.soa import resolve_case, list_case_models, render_ccm_for_prompt
 from app.services import run_gateway
-from app.services import roa_inputs
+from app.services import roa_case, roa_inputs
 
 chat_router = APIRouter(prefix="/api/chat", tags=["chat"])
 
@@ -484,12 +484,19 @@ def _case_context(case_id: str, team_id: str, purpose: str = "soa") -> tuple[str
     if ccm is None:
         raise HTTPException(409, "this case has no approved client information yet; confirm the facts first")
     block = render_ccm_for_prompt(ccm)
+    marks = roa_case.legend(ccm)
+    if marks:
+        block += "\n\n" + marks
     if purpose == "roa":
         # The earlier advice and the adviser's record ride after the picture.
         try:
             block += "\n\n" + roa_inputs.prompt_block(team_id, resolved["client_id"], case_id)
         except roa_inputs.NotReady as exc:
             raise HTTPException(409, str(exc)) from exc
+        found = roa_case.changes(team_id, resolved["client_id"], case_id)
+        if found:
+            block += ("\n\n===== WHAT DIFFERS FROM THE PICTURE THE EARLIER ADVICE RELIED ON "
+                      "(worked out by the app) =====\n" + roa_case.changes_text(found) + "\n===== END =====")
     res = _resource_or_503(purpose)
     return res, block
 

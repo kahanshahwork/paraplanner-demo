@@ -219,6 +219,16 @@ export default function DraftPage() {
   });
   // What only the adviser can answer goes to them in one file, the way the initial review's queries do.
   const pack = done ? queryPack(rec.issues, label, step.fixes) : "";
+  const issue = async () => {
+    const dated = await ask({ title: "Record this draft as issued", action: "Record",
+      body: "Do this only if the client was given this text as it stands. If it was changed in Word, add the signed copy on the case page instead.",
+      field: { label: "Date on the document", type: "date" } });
+    if (!dated) return;
+    try {
+      await api.markIssued(draftId, dated);
+      await tell({ title: "Recorded", body: "A record of advice case made from this one will start from it." });
+    } catch (e) { setError(String(e.message || e)); }
+  };
   const sendQueries = () => act(() => exportToWord(pack, `${safeFilename(`Adviser queries - ${label}`) || "Adviser queries"}.docx`, { footerLeft: label }));
   const check = () => act(async () => {
     const r = await api.checkDraftCompliance(draftId);
@@ -244,6 +254,7 @@ export default function DraftPage() {
           {done && rec.can_undo && <button type="button" className="btn" onClick={() => act(() => api.undoDraft(draftId))} disabled={busy || moving}><Undo2 size={16} aria-hidden="true" />Undo</button>}
           {done && rec.compliance_review_id && !rec.compliance_stale && <Link className="btn" to={`/compliance/${rec.compliance_review_id}`}><ShieldCheck size={16} aria-hidden="true" />Compliance findings</Link>}
           {done && (!rec.compliance_review_id || rec.compliance_stale) && <button type="button" className="btn" onClick={check} disabled={busy || moving}><ShieldCheck size={16} aria-hidden="true" />{rec.compliance_review_id ? "Check compliance again" : "Check compliance"}</button>}
+          {done && !moving && <button type="button" className="btn" onClick={issue} disabled={busy}>Record as issued</button>}
           {!moving && <RowMenu label="More for this draft" items={[
             ...(pack ? [{ label: "Queries for the adviser", icon: FileDown, onSelect: sendQueries }] : []),
             { label: "Delete draft", icon: Trash2, danger: true, onSelect: remove },

@@ -50,6 +50,19 @@ EXTEND_INSTRUCTION = (
 )
 
 
+# The same run for a picture carried from earlier advice (roa_case marks it). Method is the
+# kit's (C.13); this only says which run it is.
+DATED_INSTRUCTION = (
+    "Below are an EXISTING PICTURE carried from earlier advice to this client, marked with the "
+    "date each item was last known, and NEW DOCUMENTS that arrived since. Produce the single "
+    "COMPLETE JSON client picture per the output spec, bringing it up to date exactly as the "
+    "resource's rules for a dated update (C.13) and its guards require. Keep every existing id; "
+    "the adviser's own work comes back exactly as it arrived.\n\n"
+    "COMPLETENESS IS STILL MANDATORY for the new documents (Guard G10). Return ONLY the JSON "
+    "object, and the whole picture, not only what is new."
+)
+
+
 def strip_internal(ccm: dict) -> dict:
     """The picture as the model should see it: no bookkeeping the app added when
     it was saved (_version, _saved_at …)."""

@@ -129,6 +129,18 @@ def fake_control_post(path, body=None, timeout=15):
 telemetry.control_post = fake_control_post                          # type: ignore[assignment]
 
 
+def _use_channel(pubkey_hex: str) -> None:
+    """Write the channel file and wait until the app reads that key back. On a Windows
+    runner the read straight after a write has returned the blank built-in default."""
+    for _ in range(50):
+        _write_channel(pubkey_hex)
+        channel.reset_for_tests()
+        if channel.current().removal_pubkey == pubkey_hex:
+            return
+        time.sleep(0.1)
+    raise SystemExit("the test's channel file was never read back")
+
+
 def reset(connected=True, status=200, removal="UNSET", raises=None):
     global _control_raises
     REMOVE_CALLS.clear()
@@ -157,8 +169,7 @@ def clear_notice() -> None:
 print("\nnothing happens until the channel is given a key")
 # --------------------------------------------------------------------------- #
 
-channel.reset_for_tests()
-_write_channel("")
+_use_channel("")
 reset(connected=True, removal=None)
 r = removal.check_once()
 check("the feature says it is off", r["detail"].startswith("off (no removal_pubkey"), True, r["detail"])
@@ -169,8 +180,7 @@ check("no Windows action is reached", REMOVE_CALLS == [])
 print("\nnor until this install is connected to a supplier")
 # --------------------------------------------------------------------------- #
 
-channel.reset_for_tests()
-_write_channel(PUB_HEX)
+_use_channel(PUB_HEX)
 reset(connected=False, removal=None)
 r = removal.check_once()
 check("it says it is not connected", r["detail"].startswith("off (not connected"), True, r["detail"])
@@ -180,8 +190,7 @@ check("no Windows action is reached", REMOVE_CALLS == [])
 print("\na well-formed, correctly signed order is carried out")
 # --------------------------------------------------------------------------- #
 
-channel.reset_for_tests()
-_write_channel(PUB_HEX)
+_use_channel(PUB_HEX)
 payload, sig, order = make()
 clear_notice()
 reset(connected=True, removal={"payload": payload, "sig": sig})

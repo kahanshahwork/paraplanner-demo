@@ -47,6 +47,9 @@ export default function Extraction() {
   // Every extraction this case has had, newest first, and how the next one runs.
   const [runs, setRuns] = useState([]);
   const [mode, setMode] = useState(null);         // "add" | "fresh" | null = not chosen yet
+  const [linked, setLinked] = useState(false);
+  useEffect(() => { api.getCase(clientId, caseId).then((c) => setLinked(!!c.parent_case_id)).catch(() => {}); },
+    [clientId, caseId]);
   // The adviser's own note for the NEXT run. Sent with it, kept on its record and
   // shown beside it in the history. Emptied when a run finishes so the next run
   // starts blank: a note sent twice by accident would read as if it were meant.
@@ -442,7 +445,8 @@ export default function Extraction() {
   // The suggestion, never the decision: with a picture and unread documents the
   // likely wish is to add them; otherwise a fresh picture. The person can switch.
   const suggested = hasPicture && newIds.length > 0 ? "add" : "fresh";
-  const effectiveMode = !hasPicture ? "fresh" : (mode || suggested);
+  // A case made from an earlier one only ever adds to the copied picture.
+  const effectiveMode = linked ? "add" : !hasPicture ? "fresh" : (mode || suggested);
   const adding = effectiveMode === "add";
   const onlyNew = () => persist(new Set(newIds));
 
@@ -732,13 +736,13 @@ export default function Extraction() {
                   <span>Read only the selected documents and fold what they say into the picture you already have. Anything you have checked, answered or settled stays as you left it.</span>
                 </div>
               </label>
-              <label className={"mode-opt" + (!adding ? " on" : "")}>
+              {!linked && <label className={"mode-opt" + (!adding ? " on" : "")}>
                 <input type="radio" name="mode" checked={!adding} onChange={() => setMode("fresh")} />
                 <div>
                   <strong>Start a fresh picture</strong>
                   <span>Read the selected documents as a new picture from scratch. The earlier picture stays in the history.</span>
                 </div>
-              </label>
+              </label>}
               {adding && selectedRead.length > 0 && (
                 <p className="mode-hint warn">
                   {selectedRead.length === 1

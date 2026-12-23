@@ -17,6 +17,7 @@ import math
 import mimetypes
 
 from app.services.comprehension_res import comprehension_system_prompt
+from app.services import roa_case
 from app.services import extension
 from app.services import run_instruction
 from app.services import ccm_tables
@@ -233,7 +234,8 @@ def _user_content(rendered, provider: str, base_ccm: dict | None,
         if note:
             content.append({"type": "text", "text": note})
     else:
-        content = [{"type": "text", "text": extension.EXTEND_INSTRUCTION}]
+        content = [{"type": "text", "text": extension.DATED_INSTRUCTION if roa_case.legend(base_ccm)
+                    else extension.EXTEND_INSTRUCTION}]
         if note:
             content.append({"type": "text", "text": note})
         content += [{"type": "text", "text": extension.existing_picture_text(base_ccm)},
@@ -241,6 +243,17 @@ def _user_content(rendered, provider: str, base_ccm: dict | None,
     for rf in rendered.files:
         content.extend(_file_to_parts(rf, provider))
     return content
+
+
+def _merge(base_ccm: dict, proposed: dict) -> tuple[dict, dict]:
+    """The update checked against what went in, with the carried marks worked out."""
+    out, report = extension.reconcile(base_ccm, proposed)
+    if roa_case.legend(base_ccm):
+        out = roa_case.marks_after_update(base_ccm, out, proposed)
+        for item in report["items"]:
+            if item["type"] == "value_changed":
+                item["note"] = "Changed since the earlier advice. Check the new figure."
+    return out, report
 
 
 def _provider_of(model_id: str) -> str:
@@ -379,7 +392,7 @@ def run_extraction(
         return outcome
 
     if base_ccm is not None:
-        ccm, report = extension.reconcile(base_ccm, ccm)
+        ccm, report = _merge(base_ccm, ccm)
         outcome.merge_report = report
     # The whole workbooks go beside the picture, after the model's answer — it
     # neither sees nor writes them (services/ccm_tables.py).
@@ -497,7 +510,7 @@ def stream_extraction(rendered, model_id: str, max_tokens: int | None = None,
 
     report = None
     if base_ccm is not None:
-        ccm, report = extension.reconcile(base_ccm, ccm)
+        ccm, report = _merge(base_ccm, ccm)
     ccm, tables_report = ccm_tables.attach(ccm, rendered, base_ccm)
     yield {"type": "complete", "ok": True, "ccm": ccm,
            "merge_report": report,

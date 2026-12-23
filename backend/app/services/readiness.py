@@ -26,6 +26,7 @@ import uuid
 from app.core.config import DEFAULT_FIRM, MODEL_REGISTRY
 from app.storage import paths, disk
 from app.storage.repositories import CCMRepo, ExtractionRepo
+from app.services import roa_case, roa_inputs
 from app.services.readiness_res import readiness_system_prompt, res_info
 from app.services.res_client import res_meta
 from app.services.readiness_res import RES_NAME as RES_NAME_READINESS
@@ -253,6 +254,29 @@ def _validate(parsed: dict) -> dict:
     return parsed
 
 
+def _newer_update(client_id: str, case_id: str, team: str, approved: dict) -> bool:
+    """A case made from an earlier one starts approved, so new documents read since then are
+    what needs reviewing."""
+    if not roa_case.linked(team, client_id, case_id):
+        return False
+    from app.services import run_history
+    good = run_history.latest_good_extraction(team, client_id, case_id)
+    return bool(good) and (good.get("saved_at") or "") > (approved.get("_saved_at") or "")
+
+
+def _record_of_advice_run(client_id: str, case_id: str, team: str, ccm: dict) -> str:
+    """For a case made from an earlier one: the earlier advice, what differs, and the run line."""
+    if not roa_case.linked(team, client_id, case_id):
+        return ""
+    base = roa_case.base_of(team, client_id, case_id)
+    parts = [roa_case.legend(ccm), roa_inputs.earlier_block(team, client_id, case_id)]
+    if base:
+        parts.append("===== WHAT DIFFERS SINCE THE EARLIER ADVICE (worked out by the app) =====\n"
+                     + roa_case.changes_text(roa_case.compare(base, ccm)) + "\n===== END =====")
+    parts.append("=== RUN: RECORD OF ADVICE ===")
+    return "\n\n" + "\n\n".join(p for p in parts if p)
+
+
 def _resolve_ccm(client_id: str, case_id: str, team: str, firm: str) -> tuple[dict | None, str, int, str | None]:
     """The picture to review: the approved CCM if one exists, else the draft the
     extraction pass produced.
@@ -265,7 +289,7 @@ def _resolve_ccm(client_id: str, case_id: str, team: str, firm: str) -> tuple[di
     find a picture to review.
     """
     ccm = CCMRepo(team, firm).get_current(client_id, case_id)
-    if ccm is not None:
+    if ccm is not None and not _newer_update(client_id, case_id, team, ccm):
         return ccm, "ccm", CCMRepo(team, firm).get_version(client_id, case_id), None
     # THE NEWEST EXTRACTION THAT PRODUCED A PICTURE, not simply the newest one. A
     # failed or stopped re-extraction replaces extraction.json, so reading that file
@@ -402,7 +426,8 @@ def _stream_review_inner(client_id: str, case_id: str, model_id: str,
 
     # The picture, then (if the adviser wrote one) their note — sized together, so
     # a note can never be what tips a review over the model's limit unseen.
-    ccm_text = _render_ccm(ccm) + (run_instruction.for_review(instruction) or "")
+    ccm_text = (_render_ccm(ccm) + _record_of_advice_run(client_id, case_id, team, ccm)
+                + (run_instruction.for_review(instruction) or ""))
     ship = _fit_check(ccm_text, model_id)
     if "error" in ship:
         yield {"type": "error", "reason": "too_large", "error": ship["error"], "sizing": ship,

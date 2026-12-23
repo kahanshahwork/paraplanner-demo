@@ -7,6 +7,7 @@ import BackLink from "../../components/BackLink";
 import RoaPanel from "../chat/RoaPanel";
 import { KIND } from "./drafting";
 import StrategyPlan from "./StrategyPlan";
+import Reasons from "./Reasons";
 import SidePanel, { Tile } from "./SidePanel";
 import "./draft.css";
 
@@ -117,6 +118,7 @@ export default function NewDraft() {
             <p className="dr-dim">Set out the adviser's strategies and their order, and ask Orin to assess them and others. The choice stays the adviser's. Skip this and Orin works from the case.</p>
             <StrategyPlan key={caseId} caseId={caseId} kind={kind} initial={info.plan} chatIds={[...picked]} open={panel === "strategy"}
                           onStatus={setAssess} onSaved={(plan) => setInfo((i) => ({ ...i, plan }))} />
+            {panel === "strategy" && <Reasons key={`${caseId}-reasons`} caseId={caseId} kind={kind} />}
             {planned ? <label className="dr-inline"><input type="checkbox" checked={usePlan} onChange={(e) => setUsePlan(e.target.checked)} />Write the draft to this plan</label> : null}
           </SidePanel>
           <SidePanel title="Chats about this case" open={panel === "chats"} onClose={() => setPanel("")}>

@@ -157,3 +157,7 @@
 .de-item { display: flex; gap: 8px; margin: 2px 0; }
 .de-item > div { flex: 1; }
 .de-fixed { font-style: italic; opacity: .65; }
+
+.dr-reasons ul { list-style: none; padding: 0; margin: 8px 0; }
+.dr-reasons li { margin-bottom: 12px; }
+.dr-reasons textarea { width: 100%; box-sizing: border-box; }

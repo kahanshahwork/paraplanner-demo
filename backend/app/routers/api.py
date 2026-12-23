@@ -16,6 +16,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, field_validator
 from typing import Optional
 
+from app.services import roa_case
 from app.models.domain import ClientCreate, CaseCreate, ClientStatus
 from app.routers.auth import current_user
 from app.services import auth as auth_svc
@@ -273,6 +274,8 @@ def save_ccm(client_id: str, case_id: str, body: CCMSave, team: Optional[str] = 
     if not _cases(user, team).get(client_id, case_id):
         raise HTTPException(404, "case not found")
     ccm = canonical_tables_for_save(_team_of(user, team), client_id, case_id, body.ccm)
+    if roa_case.linked(_team_of(user, team), client_id, case_id):
+        ccm = roa_case.marks_on_save(_ccm(user, team).get_current(client_id, case_id), ccm)
     version = _ccm(user, team).save(client_id, case_id, ccm)
     return {"version": version}
 

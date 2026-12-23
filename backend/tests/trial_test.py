@@ -34,7 +34,7 @@ checks = [t.score_check(c, {"ledger": [{"applies": True, "status": "fail", "find
 drafts = [{"name": d["name"], "missing": [], "forbidden_found": []} for d in cases.DRAFTS]
 check("all caught and sound drafts is a pass", t.verdict(checks, drafts)["passed"])
 for d in cases.DRAFTS[2:]:
-    text = "900,000 60,000 minimum transfer balance trust deed nomination reversionary 200,000 40,000 capital gain non-concessional contribution pension then 640,000 family trust separate risk fee"
+    text = "900,000 60,000 minimum transfer balance trust deed nomination reversionary 200,000 40,000 capital gain non-concessional contribution pension then 640,000 family trust separate risk fee 132,000 10,000 2025 record of advice mortgage insurance cover roll cost balanced no change"
     s = t.score_draft(d, text)
     check(f"{d['name']}: a draft holding what is needed passes", s["missing"] == [] and s["forbidden_found"] == [])
 check("half a trial is never a pass", not t.verdict(checks[:1], drafts)["passed"])
