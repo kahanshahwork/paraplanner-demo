@@ -17,9 +17,22 @@ function Run([string]$what, [scriptblock]$do) {
   if ($LASTEXITCODE) { throw "Stopped: $what failed. Send me the red lines above." }
 }
 
+# Bring one folder to the merged main. Local edits are set aside with git stash, never thrown away.
+function Update-Repo([string]$repo) {
+  if (-not (Test-Path "$repo\.git")) { throw "Stopped: the folder $repo is missing or is not a git copy." }
+  if (git -C $repo status --porcelain) {
+    Run "setting aside local changes in $repo" { git -C $repo stash push -q -u -m "set-aside-$(Get-Date -Format yyyyMMdd-HHmmss)" }
+    Write-Host "Local changes in $repo were set aside (git -C $repo stash list)." -ForegroundColor Yellow
+  }
+  Run "checkout in $repo" { git -C $repo checkout -q main }
+  Run "update of $repo" { git -C $repo pull -q --ff-only origin main }
+}
+
 $app = "C:\paraplanner-demo"
 $kb  = "C:\paraplanner-knowledgebase"
 $res = "$app\backend\app\res_local"
+# Holds the compliance master the version check compares with.
+$master = "C:\adviseriq-knowledgebase"
 
 Step "Backing up the kits"
 $backup = "C:\_archive\paraiq-kits-$(Get-Date -Format yyyyMMdd-HHmmss)"
@@ -30,17 +43,14 @@ Write-Host $backup
 Step "Updating the folders"
 # The kit folders are copies made by this script, so they are reset before the update.
 Run "resetting the kit copies" { git -C $app checkout -q -- backend/app/res_local }
-foreach ($repo in $kb, $app) {
-  Run "checkout in $repo" { git -C $repo checkout -q main }
-  Run "update of $repo" { git -C $repo pull -q --ff-only origin main }
-}
+foreach ($repo in $kb, $master, $app) { Update-Repo $repo }
 
 Step "Copying the kits"
 foreach ($k in "comprehension","readiness","soa","roa") {
   New-Item -ItemType Directory -Force "$res\$k" | Out-Null
   Copy-Item "$kb\kits\$k\*" "$res\$k\" -Force
 }
-Run "version check" { python "$app\version_check.py" }
+Run "version check" { python "$app\version_check.py" --kb $kb --master $master }
 
 Step "Checking the demo address"
 $file = "$HOME\ParaIQ-targets.json"
