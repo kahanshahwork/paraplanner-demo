@@ -28,4 +28,13 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force backend/app/res_local/roa | Out-Null
           Copy-Item backend/app/res_local/soa/* backend/app/res_local/roa/ -Force
+      - name: Stamp the kit copies with the app's version
+        # This public repository holds older kit copies on purpose. On the owner's PC
+        # the current ones are copied in from the private knowledge base before the tests.
+        shell: python
+        run: |
+          import pathlib, re
+          want = re.search(r'APP_VERSION\s*=\s*"([^"]+)"', pathlib.Path("backend/app/version.py").read_text()).group(1)
+          for m in pathlib.Path("backend/app/res_local").glob("*/MANIFEST.json"):
+              m.write_bytes(re.sub(rb'("kb_version":\s*")[^"]+', lambda g: g.group(1) + want.encode(), m.read_bytes()))
       - run: python preflight.py
