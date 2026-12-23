@@ -9,7 +9,8 @@ import "./annotate.css";
  * read the same way.
  *
  * `items`: { id, level: "must"|"good"|"best"|"idea", title, line, quote?, keys?, heading?,
- *            done?, tag?, body }  — `body` is what shows when a comment is opened.
+ *            done?, tag?, quick?, body }  — `quick` is the next step, shown without opening;
+ *            `body` is what shows when a comment is opened.
  * The page itself is never edited to draw highlights: they are laid over it.
  */
 export const LEVELS = [
@@ -109,8 +110,9 @@ export default function Annotated({ items, children, extra = null, version = "",
               onClick={() => (active === item.id ? setActive(null) : open(item.id, "card"))}>
         <span className="an-tags"><span className="an-tag">{named[item.level]}</span>{item.tag && <span className="an-status">{item.tag}</span>}</span>
         <strong>{item.title}</strong>
-        {active !== item.id && item.line && <span className="an-line">{item.line}</span>}
+        {active !== item.id && !item.quick && item.line && <span className="an-line">{item.line}</span>}
       </button>
+      {active !== item.id && item.quick && <div className="an-quick">{item.quick}</div>}
       {active === item.id && <div className="an-body">{item.body}</div>}
     </article>
   );

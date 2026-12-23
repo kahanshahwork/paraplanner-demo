@@ -1,5 +1,5 @@
 import { RowMenu } from "../../components/ui";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { FileDown, Pencil, ShieldCheck, Sparkles, Trash2, Undo2 } from "lucide-react";
 import { api } from "../../api/client";
@@ -8,6 +8,8 @@ import Working from "../../components/Working";
 import Annotated from "../annotate/Annotated";
 import RichMessage from "../rich/RichMessage";
 import { exportToWord, safeFilename } from "../rich/exportWord";
+import FixBox, { CopyAll } from "../fixes/FixBox";
+import { openRequests, readyForAll } from "../fixes/fixes";
 import { KIND, STATUS, byGroup, counts, isDone, matterOf, queryPack } from "./drafting";
 import "./draft.css";
 
@@ -15,33 +17,34 @@ const LEVEL = { must: "Before issue", good: "Worth checking" };
 const TONE = { must: "red", good: "amber" };
 const NAMES = { must: "Before issue", good: "Worth checking", idea: "Suggestion" };
 
-/** One matter, opened: what is wrong, how to settle it, and the box to answer in. */
-function Matter({ i, onSave }) {
-  const [answer, setAnswer] = useState(i.answer || "");
-  useEffect(() => setAnswer(i.answer || ""), [i.answer]);
+/** The next step for one matter of the adviser notes. */
+function Step({ i, step, full }) {
+  if (i.status === "dismissed") return null;
+  return (
+    <FixBox fix={step.fixes[i.id]} suggestion={i.kind === "suggestion"} answer={i.answer || ""} full={full}
+            preparing={step.preparing.includes(i.id)} busy={step.busy}
+            onApply={() => step.apply([i.id])} onAnswer={(answer) => step.save(i, { answer })}
+            onPrepare={isDone(i) ? null : () => step.prepare([i])} />
+  );
+}
+
+/** One matter, opened: what is wrong and the next step. */
+function Matter({ i, step }) {
   return (
     <>
-      <h4>What the matter is</h4><p>{i.what}</p>
-      {i.do && <><h4>How to settle it</h4><p>{i.do}</p></>}
-      {!isDone(i) && (
-        <>
-          <h4>Adviser's answer or your direction</h4>
-          <textarea rows={2} value={answer} onChange={(e) => setAnswer(e.target.value)}
-                    placeholder="Type the fact or the decision. It is applied when you choose to apply answers." />
-        </>
-      )}
+      <Step i={i} step={step} full />
+      <h4>What was found</h4><p>{i.what}</p>
+      {i.do && !step.fixes[i.id] && <><h4>How to settle it</h4><p>{i.do}</p></>}
       <div className="an-actions">
-        {!isDone(i) && <button type="button" className="btn btn-sm btn-primary" disabled={answer.trim() === (i.answer || "")} onClick={() => onSave(i, { answer })}>Keep answer</button>}
-        {!isDone(i) && !i.answer && i.do && <button type="button" className="btn btn-sm" onClick={() => onSave(i, { answer: "Make the correction described." })}>Ask Orin to fix it</button>}
-        {!isDone(i) ? <button type="button" className="btn btn-sm" onClick={() => onSave(i, { status: "dismissed" })}>Set aside</button>
-          : <button type="button" className="btn btn-sm" onClick={() => onSave(i, { status: i.answer ? "answered" : "open" })}>Reopen</button>}
+        {!isDone(i) ? <button type="button" className="btn btn-sm" onClick={() => step.save(i, { status: "dismissed" })}>Set aside</button>
+          : i.status === "dismissed" && <button type="button" className="btn btn-sm" onClick={() => step.save(i, { status: i.answer ? "answered" : "open" })}>Reopen</button>}
       </div>
     </>
   );
 }
 
 /** The adviser notes as a short table, group by group, before any reading of the whole. */
-function Overview({ issues, onOpen }) {
+function Overview({ issues, step, onOpen }) {
   const c = counts(issues);
   return (
     <div className="ov">
@@ -58,42 +61,18 @@ function Overview({ issues, onOpen }) {
               <tr key={i.id} className={isDone(i) ? "done" : ""}>
                 <td className="ov-level"><em className={`dr-pill ${i.kind === "suggestion" ? "violet" : TONE[i.level]}`}>{i.kind === "suggestion" ? "Suggestion" : LEVEL[i.level]}</em></td>
                 <td><button type="button" className="dr-link" onClick={() => onOpen(i)}>{i.title}</button><span>{i.what}</span></td>
-                <td className="ov-do">{i.do}</td>
-                <td><em className="dr-pill">{STATUS[i.status]}</em></td>
+                <td className="ov-do">{isDone(i) ? <em className="dr-pill">{STATUS[i.status]}</em> : step.fixes[i.id] || step.preparing.includes(i.id)
+                  ? <Step i={i} step={step} />
+                  : <>{i.do}<br /><Step i={i} step={step} /></>}
+                  {["need", "decide", "figure"].includes(step.fixes[i.id]?.state) && !isDone(i)
+                    && <button type="button" className="dr-link" onClick={() => onOpen(i)}>Answer it</button>}
+                </td>
               </tr>
             ))}</tbody>
           </table>
         </section>
       ))}
     </div>
-  );
-}
-
-/** What a revision proposes, passage by passage, before anything moves. */
-function Proposal({ revision, onApply, busy }) {
-  const usable = revision.changes.filter((c) => c.applies);
-  const [pick, setPick] = useState(() => new Set(usable.map((c) => c.index)));
-  return (
-    <section className="dr-card pr">
-      <h2>Proposed changes</h2>
-      <p className="dr-dim">Only these passages would change. Nothing has moved yet.</p>
-      {revision.changes.map((c) => (
-        <div key={c.index} className="pr-change">
-          <label className="dr-inline"><input type="checkbox" disabled={!c.applies} checked={pick.has(c.index)}
-            onChange={() => setPick((s) => { const n = new Set(s); if (n.has(c.index)) n.delete(c.index); else n.add(c.index); return n; })} />
-            {c.applies ? `Change ${c.index + 1}` : `Change ${c.index + 1} cannot be applied. ${c.why_not}`}</label>
-          <div className="pr-sides">
-            <div className="pr-old"><h4>Now</h4><RichMessage text={c.old} /></div>
-            <div className="pr-new"><h4>Proposed</h4>{c.new ? <RichMessage text={c.new} /> : <p><em>Removed</em></p>}</div>
-          </div>
-        </div>
-      ))}
-      {revision.unsettled.length > 0 && <><h4>Could not be settled</h4><ul>{revision.unsettled.map((u, i) => <li key={i}>{u}</li>)}</ul></>}
-      <div className="dr-actions">
-        <button type="button" className="btn btn-primary" disabled={busy || !pick.size} onClick={() => onApply([...pick])}>Apply {pick.size} {pick.size === 1 ? "change" : "changes"}</button>
-        <button type="button" className="btn" disabled={busy} onClick={() => onApply([])}>Discard</button>
-      </div>
-    </section>
   );
 }
 
@@ -127,27 +106,57 @@ export default function DraftPage() {
   const saveIssue = useCallback(async (i, patch) => {
     try {
       const updated = await api.patchDraftIssue(draftId, i.id, patch);
-      setRec((r) => ({ ...r, issues: r.issues.map((x) => (x.id === i.id ? updated : x)) }));
+      setRec((r) => {
+        const fixes = { ...r.fixes };
+        if (patch.answer !== undefined) delete fixes[i.id];
+        return { ...r, fixes, prepare_error: null, issues: r.issues.map((x) => (x.id === i.id ? updated : x)) };
+      });
     } catch (e) { setError(String(e.message || e)); }
   }, [draftId]);
 
-  const items = useMemo(() => (rec?.issues || []).map((i) => ({
+  const prepare = useCallback(async (list) => {
+    setError("");
+    try { await api.prepareDraftFixes(draftId, list.map(matterOf)); }
+    catch (e) { setError(String(e.message || e)); }
+    await load();
+  }, [draftId, load]);
+  // New drafts have every matter made ready; a new answer has its own matter made ready.
+  // Once for each set, so a run that brings nothing back is not asked for again.
+  const asked = useRef("");
+  useEffect(() => {
+    if (rec?.state !== "done" || rec.progress || rec.prepare_error) return;
+    const todo = rec.issues.filter((i) => !isDone(i) && !rec.fixes?.[i.id] && (rec.prepare_wanted || i.status === "answered"));
+    const key = todo.map((i) => `${i.id}:${i.answer || ""}`).join("|");
+    if (!todo.length || asked.current === `${draftId}|${key}`) return;
+    asked.current = `${draftId}|${key}`;
+    prepare(todo);
+  }, [rec, draftId, prepare]);
+
+  const step = {
+    fixes: rec?.fixes || {}, preparing: (rec?.progress && rec.preparing) || [], busy,
+    save: saveIssue, prepare,
+    apply: (ids) => act(() => api.applyDraftFixes(draftId, ids)),
+  };
+  const items = (rec?.issues || []).map((i) => ({
     id: i.id, level: i.kind === "suggestion" ? "idea" : i.level, title: i.title, line: i.what,
     quote: i.quote, heading: i.heading, done: isDone(i), tag: i.status === "open" ? "" : STATUS[i.status],
-    body: <Matter i={i} onSave={saveIssue} />,
-  })), [rec?.issues, saveIssue]);
+    quick: !isDone(i) && (step.fixes[i.id] || step.preparing.includes(i.id)) ? <Step i={i} step={step} /> : null,
+    body: <Matter i={i} step={step} />,
+  }));
 
   if (!rec) return error ? <p className="dr-error" role="alert">This draft could not be opened. {error}</p> : <p className="dr-dim">Opening…</p>;
-  const answered = rec.issues.filter((i) => i.status === "answered");
+  const matters = rec.issues.map((i) => ({ id: i.id, suggestion: i.kind === "suggestion", done: isDone(i) }));
+  const ready = readyForAll(matters, step.fixes);
+  const requests = openRequests(matters, step.fixes);
+  const unprepared = rec.issues.filter((i) => !isDone(i) && !step.fixes[i.id]);
   const done = rec.state === "done";
   const label = [names.client, names.kase].filter(Boolean).join(", ");
   const word = () => act(async () => {
     const warnings = await exportToWord(rec.document, `${safeFilename(`${KIND[rec.kind]} - ${label}`) || "Advice"}.docx`, { footerLeft: label });
     if (warnings.length) tell({ title: "The Word file was made", body: warnings.join(" ") });
   });
-  const apply = () => act(() => api.reviseDraft(draftId, answered.map(matterOf)));
   // What only the adviser can answer goes to them in one file, the way the initial review's queries do.
-  const pack = done ? queryPack(rec.issues, label) : "";
+  const pack = done ? queryPack(rec.issues, label, step.fixes) : "";
   const sendQueries = () => act(() => exportToWord(pack, `${safeFilename(`Adviser queries - ${label}`) || "Adviser queries"}.docx`, { footerLeft: label }));
   const check = () => act(async () => {
     const r = await api.checkDraftCompliance(draftId);
@@ -202,17 +211,17 @@ export default function DraftPage() {
         <>
           {rec.cut_off && <p className="dr-error">This draft reached the length limit before it finished. Check the end of it, and make a new draft if something is missing.</p>}
           {rec.compliance_stale && <p className="dr-note">The document has changed since it was checked for compliance.</p>}
-          {rec.revision_error && <p className="dr-error" role="alert">{rec.revision_error}</p>}
-          {rec.skipped_changes > 0 && <p className="dr-note">{rec.skipped_changes} proposed changes no longer matched the document and were left out.</p>}
+          {rec.prepare_error && <p className="dr-error" role="alert">{rec.prepare_error}</p>}
           {rec.progress && (
-            <section className="dr-card"><h2>Writing the changes</h2><Working task={rec.kind} />
-              <button type="button" className="btn btn-sm" onClick={() => act(() => api.stopDraft(draftId))}>Stop</button></section>
+            <div className="dr-applybar"><span>Orin is preparing the wording and the requests. The document does not change until you apply.</span>
+              <button type="button" className="btn btn-sm" onClick={() => act(() => api.stopDraft(draftId))}>Stop</button></div>
           )}
-          {rec.revision && <Proposal key={rec.revision.at} revision={rec.revision} busy={busy} onApply={(a) => act(() => api.settleRevision(draftId, a))} />}
-          {answered.length > 0 && !rec.revision && !rec.progress && (
+          {!rec.progress && (ready.length > 0 || requests.length > 0 || unprepared.length > 0) && (
             <div className="dr-applybar">
-              <span><b>{answered.length}</b> {answered.length === 1 ? "answer is" : "answers are"} ready. Only the passages they touch are rewritten.</span>
-              <button type="button" className="btn btn-primary" onClick={apply} disabled={busy}><Sparkles size={16} aria-hidden="true" />Apply to the document</button>
+              <span>{ready.length > 0 && <><b>{ready.length}</b> ready to apply. </>}{requests.length > 0 && <><b>{requests.length}</b> waiting on someone else.</>}</span>
+              {unprepared.length > 0 && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => prepare(unprepared)}>Prepare fixes ({unprepared.length})</button>}
+              <CopyAll requests={requests} />
+              {ready.length > 0 && <button type="button" className="btn btn-primary" disabled={busy} onClick={() => step.apply(ready)}><Sparkles size={16} aria-hidden="true" />Apply all {ready.length}</button>}
             </div>
           )}
           {rec.carried?.length > 0 && (
@@ -224,7 +233,7 @@ export default function DraftPage() {
               <button key={id} type="button" aria-pressed={view === id} onClick={() => { setView(id); setEditing(null); }}>{text}</button>
             ))}
           </div>
-          {view === "overview" && <Overview issues={rec.issues} onOpen={() => setView("document")} />}
+          {view === "overview" && <Overview issues={rec.issues} step={step} onOpen={() => setView("document")} />}
           {view === "document" && (editing === null
             ? <Annotated items={items} version={rec.document} names={NAMES}><div className="markdown"><RichMessage text={rec.document} /></div></Annotated>
             : (

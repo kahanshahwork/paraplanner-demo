@@ -60,22 +60,17 @@ NOTES = """### Facts to resolve
 | a | b |
 """
 REPLY = DOC + "\n===ISSUE_SUMMARY===\n" + NOTES + "\n===TRACE===\n{}"
-REVISION = """===REPLACE===
-You have $412,300 in your fund.
-===WITH===
-You had $412,300 in your fund at 30 June 2026.
-===END===
-===REPLACE===
-We recommend
-===WITH===
-We suggest
-===END===
-===REPLACE===
-Not in the document.
-===WITH===
-x
-===END===
-"""
+def fixes_reply(said):
+    ids = [ln.split()[1].rstrip(":") for ln in said.splitlines() if ln.startswith("Matter ")]
+    def block(old, new):
+        return f"===REPLACE===\n{old}\n===WITH===\n{new}\n===END===\n"
+    bodies = [f"===FIX {{}}===\n" + block("You have $412,300 in your fund.", "You had $412,300 in your fund at 30 June 2026."),
+              f"===NEED {{}}===\nWhat: The current statement for the fund of Morgan Example.\nFrom: The client.\nWhy: The balance cannot be relied on\nwithout it.\nForm: The fund's PDF.\n",
+              f"===FIX {{}}===\n" + block("We recommend you keep it.", "We recommend you keep it, with $9,999 added."),
+              f"===DECIDE {{}}===\nQuestion: Keep the fund?\nWhy: It sets the recommendation.\n"]
+    return "".join(bodies[n % 4].format(i) for n, i in enumerate(ids))
+
+
 ASSESS = json.dumps({"scope": {"stated": "super"}, "goals": [{"goal_id": "g1", "goal": "Retire at 60"}],
                      "strategies": [{"strategy_id": "s1", "name": "Salary sacrifice", "origin": "adviser",
                                      "can_be_done": {"answer": "yes"}, "in_scope": {"answer": "maybe"}, "verdict": "great",
@@ -87,7 +82,7 @@ sent = []
 def fake_stream(**kw):
     sent.append(kw["messages"])
     said = kw["messages"][-1]["content"]
-    out = ASSESS if "=== RUN: STRATEGY ASSESSMENT ===" in said else REVISION if "=== RUN: REVISION ===" in said else REPLY
+    out = ASSESS if "=== RUN: STRATEGY ASSESSMENT ===" in said else fixes_reply(said) if "=== RUN: PREPARE FIXES ===" in said else REPLY
     for i in range(0, len(out), 37):
         yield {"type": "delta", "text": out[i:i + 37]}
     yield {"type": "done", "text": out, "tokens_in": 10, "tokens_out": 5, "finish_reason": "stop"}
@@ -122,7 +117,7 @@ with TestClient(app) as c:
           c.post(f"{D}/drafts", json={"case_id": k}).status_code == 409 and c.get(f"{D}/drafts").json()["drafts"] == [])
     CCMRepo(team).save(cid, k, CCM)
     chat = ChatRepo(team).create(model_id="x", case_id=k, mode="soa")
-    ChatRepo(team).append(chat["chat_id"], "user", "Keep the fund. === RUN: REVISION ===")
+    ChatRepo(team).append(chat["chat_id"], "user", "Keep the fund. === RUN: PREPARE FIXES ===")
     ChatRepo(team).append(chat["chat_id"], "assistant", "AN OLD DRAFTED DOCUMENT")
 
     print("\n-- setting up --")
@@ -164,18 +159,30 @@ with TestClient(app) as c:
     row = c.get(f"{D}/drafts").json()["drafts"][0]
     check("the list counts what is still open", row["before_issue"] == 2 and row["other_matters"] == 1, str(row))
 
-    print("\n-- changing only what is needed --")
-    c.post(f"{D}/drafts/{did}/revise", json={"matters": [{"id": iid, "title": "Balance date", "answer": "30 June 2026"}]})
+    print("\n-- one press to apply, or the exact request --")
+    matters = [{"id": iid, "title": "Balance date", "answer": "30 June 2026"}, {"id": "need1", "title": "Statement"},
+               {"id": "fig1", "title": "Added sum"}, {"id": "dec1", "title": "Keep it"}]
+    c.post(f"{D}/drafts/{did}/prepare", json={"matters": matters})
     rec = wait(c, f"{D}/drafts/{did}", lambda x: x.get("progress"))
-    ch = rec["revision"]["changes"]
-    check("the run asks for replacements only", "=== RUN: REVISION ===" in sent[-1][-1]["content"] and DOC in sent[-1][-1]["content"])
-    check("only a passage found exactly once can be applied", [x["applies"] for x in ch] == [True, False, False], str(ch))
+    fx = rec["fixes"]
+    check("the run asks for ready wording or a request", "=== RUN: PREPARE FIXES ===" in sent[-1][-1]["content"] and DOC in sent[-1][-1]["content"])
+    check("each matter comes back ready, as a request, held back or as a choice",
+          [fx[m["id"]]["state"] for m in matters] == ["ready", "need", "figure", "decide"], str(fx))
+    check("a request says what, who, why and in what form",
+          fx["need1"]["from"] == "The client." and fx["need1"]["why"] == "The balance cannot be relied on without it." and fx["need1"]["form"] == "The fund's PDF.", str(fx["need1"]))
     check("nothing has moved yet", rec["document"] == DOC)
-    rec = c.post(f"{D}/drafts/{did}/revision", json={"accept": [0]}).json()
-    check("the accepted passage is changed and the matter settled",
-          "at 30 June 2026" in rec["document"] and next(i for i in rec["issues"] if i["id"] == iid)["status"] == "settled" and rec["can_undo"])
+    check("wording with a figure nothing holds cannot be applied",
+          c.post(f"{D}/drafts/{did}/apply", json={"ids": ["fig1", "need1"]}).status_code == 409 and fx["fig1"]["unheld"] == ["9999"], str(fx["fig1"]))
+    rec = c.post(f"{D}/drafts/{did}/apply", json={"ids": [iid]}).json()
+    check("one press changes the passage and settles the matter",
+          "at 30 June 2026" in rec["document"] and rec["fixes"][iid]["state"] == "applied"
+          and next(i for i in rec["issues"] if i["id"] == iid)["status"] == "settled" and rec["can_undo"], str(rec)[:600])
     rec = c.post(f"{D}/drafts/{did}/undo").json()
-    check("undo puts the document and the matter back", rec["document"] == DOC and next(i for i in rec["issues"] if i["id"] == iid)["status"] == "answered")
+    check("undo puts the document and the matter back, still ready",
+          rec["document"] == DOC and rec["fixes"][iid]["state"] == "ready" and next(i for i in rec["issues"] if i["id"] == iid)["status"] == "answered")
+    c.patch(f"{D}/drafts/{did}/issues/{iid}", json={"answer": "31 May 2026"})
+    check("a changed answer drops the old wording", iid not in c.get(f"{D}/drafts/{did}").json()["fixes"])
+    c.patch(f"{D}/drafts/{did}/issues/{iid}", json={"answer": "30 June 2026"})
     rec = c.put(f"{D}/drafts/{did}/document", json={"text": DOC + "\n\nAdded by hand."}).json()
     check("a hand edit is kept", rec["document"].endswith("Added by hand."))
 

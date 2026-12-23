@@ -14,8 +14,10 @@ the background: it takes minutes and the person may leave the page.
 NOTHING HERE HOLDS ADVICE KNOWLEDGE. The kit is the system message; this file only says
 which run is being asked for and hands over what the person chose.
 
-A CHANGE NEVER REDRAFTS THE DOCUMENT. A revision run returns replacement passages only,
-they are shown before anything moves, and each must match the document exactly once.
+A CHANGE NEVER REDRAFTS THE DOCUMENT. A fixes run returns, for each matter, replacement
+passages, a request for what is missing or a choice for the adviser. Nothing moves until a
+matter is applied, and only where its passages are found exactly once and it states no
+figure that nothing held states.
 """
 from __future__ import annotations
 
@@ -107,11 +109,11 @@ def get(team: str, client_id: str, case_id: str, draft_id: str) -> Optional[dict
         return None
     if progress:
         rec["progress"] = progress
-    elif rec.get("state") == "running" or rec.get("revising"):
+    elif rec.get("state") == "running" or rec.get("preparing"):
         if rec.get("state") == "running":
             rec.update(state="failed", error="The app was closed while this draft was being written. Write it again.")
-        if rec.pop("revising", None):
-            rec["revision_error"] = "The app was closed while the changes were being written. Ask for them again."
+        if rec.pop("preparing", None):
+            rec["prepare_error"] = "The app was closed while the fixes were being prepared."
     return rec
 
 
@@ -455,7 +457,7 @@ def create(team: str, client_id: str, case_id: str, *, kind: str, instructions: 
     rec = {"draft_id": did, "client_id": client_id, "case_id": case_id, "kind": kind, "state": "ready",
            "created_at": _now(), "by": by, "user_id": user_id, "instructions": instructions[:MAX_TEXT],
            "chat_ids": chat_ids[:50], "plan": get_plan(team, client_id, case_id) if use_plan else None,
-           "document": "", "notes": "", "issues": [], "versions": [], "revision": None,
+           "document": "", "notes": "", "issues": [], "versions": [], "fixes": {},
            "compliance_review_id": None, "error": None}
     _save(team, rec)
     return rec
@@ -483,7 +485,7 @@ def start(team: str, rec: dict, *, msgs: list[dict], model_id: str, effort, user
             s.close()
             fresh.update(state="done", document=s.document, notes=s.issues, raw=out["text"],
                          issues=carry_states(fresh.get("issues"), parse_notes(s.issues)),
-                         cut_off=out.get("finish") == "length", revision=None, versions=[],
+                         cut_off=out.get("finish") == "length", fixes={}, prepare_wanted=True, versions=[],
                          compliance_review_id=None)
         fresh.update(updated_at=_now(), tokens_in=seen.get("tokens_in", 0), tokens_out=seen.get("tokens_out", 0),
                      seconds=seen.get("seconds", 0))
@@ -502,6 +504,7 @@ def set_issue(team, client_id, case_id, draft_id, issue_id: str, *, status: Opti
     if answer is not None:
         item["answer"] = answer[:4000].strip()
         item["status"] = "answered" if item["answer"] else "open"
+        (rec.get("fixes") or {}).pop(issue_id, None)          # prepared again with the answer
     if status is not None:
         if status not in ("open", "answered", "dismissed", "settled"):
             raise Refused("Unknown status.")
@@ -511,110 +514,179 @@ def set_issue(team, client_id, case_id, draft_id, issue_id: str, *, status: Opti
     return item
 
 
-# -------------------------------------------------------------------- revision ---
+# ----------------------------------------------------------------------- fixes ---
 _BLOCK = re.compile(r"^===REPLACE===[ \t]*\n(.*?)\n===WITH===[ \t]*\n(.*?)\n?===END===[ \t]*$", re.S | re.M)
+_SECTION = re.compile(r"^===(FIX|NEED|DECIDE) +([^\s=]+)===[ \t]*$", re.M)
+_LINE = re.compile(r"^\s*(what|from|why|form|question)\s*:\s*(.*)$", re.I)
+_NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
 
 
-def revision_instruction(document: str, matters: list[dict]) -> str:
+def fix_instruction(document: str, matters: list[dict]) -> str:
     lines = []
     for m in matters:
         lines.append(f"Matter {m['id']}: {m.get('title') or ''}")
+        if m.get("group"):
+            lines.append(f"  Group: {m['group']}")
         if m.get("what"):
-            lines.append(f"  What is wrong: {m['what']}")
+            lines.append(f"  What was found: {m['what']}")
         if m.get("where"):
             lines.append(f"  Where: {m['where']}")
         if m.get("how"):
             lines.append(f"  Correction called for: {m['how']}")
         if m.get("answer"):
             lines.append(f"  The adviser's answer: {m['answer']}")
-    return ("=== RUN: REVISION ===\n\n=== MATTERS TO SETTLE ===\n" + _squeeze("\n".join(lines))
+    return ("=== RUN: PREPARE FIXES ===\n\n=== MATTERS TO MAKE READY ===\n" + _squeeze("\n".join(lines))
             + "\n\n=== CURRENT DOCUMENT ===\n" + _squeeze(document) + "\n=== END OF CURRENT DOCUMENT ===")
 
 
-def parse_revision(document: str, text: str) -> dict:
-    """The replacement blocks, each marked with whether it can be applied: its passage
-    must be in the document exactly once. Nothing is guessed."""
-    head, _, tail = text.partition("===UNSETTLED===")
-    changes = []
-    for i, m in enumerate(_BLOCK.finditer(head.replace("\r\n", "\n"))):
-        old, new = m.group(1), m.group(2)
-        found = document.count(old) if old else 0
-        changes.append({"index": i, "old": old, "new": new, "applies": found == 1,
-                        "why_not": "" if found == 1 else
-                                   "The passage was not found as written." if found == 0 else
-                                   "The passage occurs more than once."})
-    unsettled = [ln.lstrip("-•* ").strip() for ln in tail.splitlines() if ln.strip()]
-    return {"changes": changes, "unsettled": unsettled}
+def _labelled(body: str) -> dict:
+    out, last = {}, None
+    for line in body.splitlines():
+        m = _LINE.match(line)
+        if m:
+            last = m.group(1).lower()
+            out[last] = m.group(2).strip()
+        elif last and line.strip():
+            out[last] = f"{out[last]} {line.strip()}".strip()
+    return out
 
 
-def start_revision(team: str, rec: dict, matters: list[dict], *, msgs: list[dict], model_id: str, effort,
-                   user, local: bool, event: str, wait: bool = False) -> None:
+def parse_fixes(text: str) -> dict:
+    """One entry per matter: the wording, the request or the choice. A section that does
+    not hold what its kind needs is left out, so nothing half-made is offered."""
+    text = text.replace("\r\n", "\n")
+    marks, out = list(_SECTION.finditer(text)), {}
+    for i, m in enumerate(marks):
+        kind, key = m.group(1), m.group(2)
+        body = text[m.end():marks[i + 1].start() if i + 1 < len(marks) else len(text)]
+        if kind == "FIX":
+            changes = [{"old": b.group(1), "new": b.group(2)} for b in _BLOCK.finditer(body) if b.group(1)]
+            if changes:
+                out[key] = {"kind": "ready", "changes": changes}
+        else:
+            got = _labelled(body)
+            if kind == "NEED" and got.get("what"):
+                out[key] = {"kind": "need", **{k: got.get(k, "") for k in ("what", "from", "why", "form")}}
+            elif kind == "DECIDE" and got.get("question"):
+                out[key] = {"kind": "decide", "question": got["question"], "why": got.get("why", "")}
+    return out
+
+
+def _numbers(text: str) -> set[str]:
+    out = set()
+    for n in _NUMBER.findall(text or ""):
+        n = n.replace(",", "")
+        if "." in n:
+            n = n.rstrip("0").rstrip(".")
+        out.add(n.lstrip("0") or "0")
+    return out
+
+
+def new_figures(changes: list[dict], held: str) -> list[str]:
+    """Numbers the new wording states that nothing held states. Such wording is never
+    applied in one click."""
+    written = "\n".join(c["new"] for c in changes)
+    written = re.sub(r"(?m)^\s*(?:#+\s*)?\d+[.)]\s", "", written)         # list and heading numbering
+    return sorted(_numbers(written) - _numbers(held))
+
+
+def fix_state(document: str, fix: dict) -> str:
+    """Where one prepared matter stands against the document as it is now."""
+    if fix.get("kind") != "ready":
+        return fix.get("kind") or "missed"
+    changes = fix["changes"]
+    if fix.get("applied") or all(c["new"] and c["old"] in c["new"] and c["new"] in document for c in changes):
+        return "applied"
+    if fix.get("unheld"):
+        return "figure"
+    return "ready" if all(document.count(c["old"]) == 1 for c in changes) else "stale"
+
+
+def fix_views(rec: dict) -> dict:
+    document = rec.get("document", "")
+    return {k: {**f, "state": fix_state(document, f)} for k, f in (rec.get("fixes") or {}).items()}
+
+
+def start_fixes(team: str, rec: dict, matters: list[dict], *, msgs: list[dict], model_id: str, effort,
+                user, local: bool, event: str, wait: bool = False) -> None:
     if rec["state"] != "done":
         raise Refused("There is no finished draft to change.")
     if not matters:
-        raise Refused("Answer or choose at least one matter first.")
-    rec.update(revising=True, revision=None, revision_error=None)
+        raise Refused("There is nothing to prepare.")
+    rec.update(preparing=[m["id"] for m in matters], prepare_wanted=False, prepare_error=None)
     _save(team, rec)
-    key, out, base = rec["draft_id"], {}, rec["document"]
+    key, out = rec["draft_id"], {}
+    held = rec["document"] + "\n" + "\n".join(str(m.get("content", "")) for m in msgs[1:])
 
     def work(token, seen):
-        out["text"] = _ask(key, token, seen, model_id=model_id, effort=effort, msgs=msgs)
-        got = parse_revision(base, out["text"])
-        if not got["changes"] and not got["unsettled"]:
-            raise Refused("No changes came back in a form that could be applied. Please try again.")
-        out["got"] = got
+        out["got"] = parse_fixes(_ask(key, token, seen, model_id=model_id, effort=effort, msgs=msgs))
+        if not any(m["id"] in out["got"] for m in matters):
+            raise Refused("Nothing came back in a form that could be used. Please try again.")
 
     def done(seen, error):
         fresh = disk.read_json(_draft_file(team, rec["client_id"], rec["case_id"], key), default=None)
         if not isinstance(fresh, dict):
             return
-        fresh.pop("revising", None)
+        fresh.pop("preparing", None)
         if error:
-            fresh["revision_error"] = None if seen.get("error") == "cancelled" else error
+            fresh["prepare_error"] = "Preparing was stopped." if seen.get("error") == "cancelled" else error
         else:
-            fresh["revision"] = {**out["got"], "matters": [m["id"] for m in matters], "at": _now()}
+            fixes = fresh.setdefault("fixes", {})
+            for m in matters:
+                got = out["got"].get(m["id"]) or {"kind": "missed"}
+                if got["kind"] == "ready":
+                    unheld = new_figures(got["changes"], held)
+                    if unheld:
+                        got["unheld"] = unheld
+                fixes[m["id"]] = {**got, "at": _now()}
         fresh["updated_at"] = _now()
         _save(team, fresh)
-        record_use(event, team, user, model_id, seen, "revision")
+        record_use(event, team, user, model_id, seen, "fixes")
 
-    _background(key, user, "Draft changes", team=team, client_id=rec["client_id"], case_id=rec["case_id"],
+    _background(key, user, "Preparing fixes", team=team, client_id=rec["client_id"], case_id=rec["case_id"],
                 local=local, work=work, done=done, wait=wait)
 
 
 def _keep(rec: dict, why: str) -> None:
     rec["versions"] = (rec.get("versions") or [])[-(KEEP_VERSIONS - 1):] + [
         {"at": _now(), "why": why, "document": rec["document"],
-         "statuses": {i["id"]: i.get("status", "open") for i in rec.get("issues", [])}}]
+         "statuses": {i["id"]: i.get("status", "open") for i in rec.get("issues", [])},
+         "applied": [k for k, f in (rec.get("fixes") or {}).items() if f.get("applied")]}]
     rec["compliance_stale"] = bool(rec.get("compliance_review_id"))
 
 
-def apply_revision(team, client_id, case_id, draft_id, accept: Optional[list[int]]) -> dict:
-    """Apply the chosen blocks, one after another, each only if it still matches once."""
+def apply_fixes(team, client_id, case_id, draft_id, ids: list[str]) -> dict:
+    """Apply the chosen matters one after another, each only if all of its passages are
+    still in the document exactly once. One press is one step to undo."""
     rec = disk.read_json(_draft_file(team, client_id, case_id, draft_id), default=None)
-    rev = (rec or {}).get("revision")
-    if not rev:
-        raise Refused("There are no proposed changes on this draft.")
-    if accept:
-        document, skipped, applied = rec["document"], [], 0
-        for c in rev["changes"]:
-            if c["index"] not in accept:
-                continue
-            if document.count(c["old"]) != 1:
-                skipped.append(c["index"])
-                continue
-            document = document.replace(c["old"], c["new"], 1)
-            applied += 1
-        if applied:
-            _keep(rec, "Proposed changes applied")
-            rec["document"] = document
-            usable = [c["index"] for c in rev["changes"] if c["applies"]]
-            unsettled = " ".join(rev["unsettled"])
-            if set(usable) <= set(accept) and not skipped:
-                for i in rec["issues"]:
-                    if i["id"] in rev["matters"] and i["id"] not in unsettled:
-                        i["status"] = "settled"
-        rec["skipped_changes"] = len(skipped)
-    rec.update(revision=None, updated_at=_now())
+    fixes = (rec or {}).get("fixes") or {}
+    if live(draft_id) and not (rec or {}).get("preparing"):
+        raise Refused("The document is being written. Wait for it or stop it first.")
+    document, applied = (rec or {}).get("document", ""), []
+    for key in ids:
+        fix = fixes.get(key)
+        if not fix:
+            continue
+        state = fix_state(document, fix)
+        if state == "ready":
+            for c in fix["changes"]:
+                document = document.replace(c["old"], c["new"], 1)
+            applied.append(key)
+        elif state == "applied" and not fix.get("applied"):
+            applied.append(key)                       # another matter's wording already settled it
+    if not applied:
+        raise Refused("Nothing could be applied: the words have changed. Prepare the fixes again.")
+    # Two matters settled by the same wording close together.
+    done = [fixes[k]["changes"] for k in applied]
+    applied += [k for k, f in fixes.items() if k not in applied and f.get("changes") in done]
+    _keep(rec, "Fixes applied")
+    rec["document"] = document
+    for key in applied:
+        fixes[key]["applied"] = True
+    for i in rec.get("issues", []):
+        if i["id"] in applied:
+            i["status"] = "settled"
+    rec["updated_at"] = _now()
     _save(team, rec)
     return rec
 
@@ -630,7 +702,7 @@ def edit_document(team, client_id, case_id, draft_id, text: str) -> dict:
         raise Refused("The document cannot be empty.")
     if text != rec["document"]:
         _keep(rec, "Edited by hand")
-        rec.update(document=text, updated_at=_now(), revision=None)
+        rec.update(document=text, updated_at=_now())
         _save(team, rec)
     return rec
 
@@ -643,7 +715,9 @@ def undo(team, client_id, case_id, draft_id) -> dict:
     rec["document"] = last["document"]
     for i in rec.get("issues", []):
         i["status"] = last["statuses"].get(i["id"], i.get("status", "open"))
-    rec.update(updated_at=_now(), revision=None, compliance_stale=bool(rec.get("compliance_review_id")))
+    for k, f in (rec.get("fixes") or {}).items():
+        f["applied"] = k in last.get("applied", [])
+    rec.update(updated_at=_now(), compliance_stale=bool(rec.get("compliance_review_id")))
     _save(team, rec)
     return rec
 

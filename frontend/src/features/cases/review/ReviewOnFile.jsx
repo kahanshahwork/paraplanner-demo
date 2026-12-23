@@ -2,9 +2,12 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../../api/client";
 import Annotated from "../../annotate/Annotated";
+import { CopyAll, CopyButton } from "../../fixes/FixBox";
+import { requestText, reviewRequest } from "../../fixes/fixes";
 import { byOwner, docName, narrativeKind, narrativeText, scopeNames, showValue, sourceText, statusOf, subjectName } from "../record";
 import { reviewItems } from "./onFile";
 import "./onFile.css";
+import "../../fixes/fixes.css";
 
 const NAMES = { must: "Blocking", good: "Check", idea: "Strategy the facts point to" };
 
@@ -36,7 +39,46 @@ function Answer({ item, onPatch }) {
   );
 }
 
-function body(item, onPatch, clientId, caseId) {
+/** One press puts the strategy on the case's list to be compared when options are assessed. */
+function AddStrategy({ name, caseId }) {
+  const [state, setState] = useState("");
+  const add = async () => {
+    setState("busy");
+    try {
+      const plan = (await api.draftSetup(caseId)).plan || {};
+      const considered = plan.considered || [];
+      if (!considered.includes(name)) await api.savePlan(caseId, { ...plan, considered: [...considered, name] });
+      setState("added");
+    } catch { setState("failed"); }
+  };
+  if (state === "added") return <p className="fx-done">Added to the strategies to compare.</p>;
+  return (
+    <>
+      <button type="button" className="btn btn-sm btn-primary" disabled={state === "busy"} onClick={add}>Add to strategy options</button>
+      {state === "failed" && <p role="alert">That could not be added. Try again.</p>}
+    </>
+  );
+}
+
+/** What to ask for, from whom and why, ready to send. */
+function Request({ f }) {
+  const r = reviewRequest(f);
+  return (
+    <div className="fx">
+      <dl className="fx-need">
+        <dt>Needed</dt><dd>{r.what}</dd>
+        {r.from && <><dt>From</dt><dd>{r.from}</dd></>}
+        {r.why && <><dt>Why</dt><dd>{r.why}</dd></>}
+        {r.form && <><dt>As</dt><dd>{r.form}</dd></>}
+      </dl>
+      <CopyButton text={requestText(r)} />
+    </div>
+  );
+}
+
+const waiting = (i) => i.source === "finding" && !i.done && i.raw.query;
+
+function body(item, onPatch, caseId) {
   const r = item.raw;
   if (item.source === "candidate") {
     return (
@@ -44,18 +86,19 @@ function body(item, onPatch, clientId, caseId) {
         <p>An observation from the client's own facts, not a recommendation.</p>
         {r.unheld_items?.length > 0 && <><h4>Not held</h4><ul>{r.unheld_items.map((m, i) => <li key={i}>{m}</li>)}</ul></>}
         <div className="an-actions">
-          <Link className="btn btn-sm" to={`/drafts/new?kind=soa&case=${caseId}`}>Compare it in strategy options</Link>
+          <AddStrategy name={item.title} caseId={caseId} />
+          <Link className="btn btn-sm" to={`/drafts/new?kind=soa&case=${caseId}`}>Compare now</Link>
         </div>
       </>
     );
   }
   return (
     <>
-      {(r.missing_items?.length > 0 || r.detail || r.means) && <h4>What the matter is</h4>}
+      {r.query && !item.done && <Request f={r} />}
+      {(r.missing_items?.length > 0 || r.detail || r.means) && <h4>What is not held</h4>}
       {r.missing_items?.length > 0 && <ul>{r.missing_items.map((m, i) => <li key={i}>{m}</li>)}</ul>}
       {(r.detail || r.means) && <p>{r.detail || r.means}</p>}
       {r.holds?.length > 0 && <><h4>What the file holds</h4><ul>{r.holds.map((h, i) => <li key={i}>{h}</li>)}</ul></>}
-      {r.query && <><h4>The question</h4><p>{r.query}</p></>}
       <Answer item={item} onPatch={onPatch} />
     </>
   );
@@ -119,12 +162,16 @@ export default function ReviewOnFile({ clientId, caseId, review, onPatch, showDi
     api.getVerifySource(clientId, caseId, review.ccm_source === "draft" ? "draft" : undefined)
       .then((r) => setCcm(r.ccm)).catch(() => setCcm(null));
   }, [clientId, caseId, review.review_id, review.ccm_source]);
-  const items = useMemo(() => reviewItems(review, { showDismissed }).map((i) => ({ ...i, body: body(i, onPatch, clientId, caseId) })),
-    [review, showDismissed, onPatch, clientId, caseId]);
+  const items = useMemo(() => reviewItems(review, { showDismissed }).map((i) => ({
+    ...i, body: body(i, onPatch, caseId),
+    quick: waiting(i) ? <Request f={i.raw} />
+      : i.source === "candidate" ? <AddStrategy name={i.title} caseId={caseId} /> : null,
+  })), [review, showDismissed, onPatch, caseId]);
+  const requests = reviewItems(review).filter(waiting).map((i) => reviewRequest(i.raw));
   if (ccm === undefined) return <p className="muted">Opening the client file…</p>;
   if (!ccm) return <p className="muted">The client file could not be opened. Use the list view.</p>;
   return (
-    <Annotated items={items} names={NAMES} version={review.review_id}>
+    <Annotated items={items} names={NAMES} version={review.review_id} extra={<CopyAll requests={requests} />}>
       <ClientFile ccm={ccm} />
     </Annotated>
   );

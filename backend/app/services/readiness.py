@@ -219,6 +219,8 @@ def _validate(parsed: dict) -> dict:
                           else "conflicts" if f["kind"] == "conflict" else "unclear")
         f.setdefault("status", "open")
         f.setdefault("query", "")
+        for key in ("from", "why", "form"):
+            f[key] = str(f.get(key) or "")
         f.setdefault("refers_to", {"parameters": [], "narratives": [], "observations": []})
 
         # new shape: the detail lives in lists, not prose

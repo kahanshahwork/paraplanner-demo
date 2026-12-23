@@ -106,7 +106,6 @@
 
 /* the findings on the advice itself */
 .od-plain { white-space: pre-wrap; line-height: 1.6; }
-.od-pick { display: flex; gap: 8px; align-items: center; margin-top: 10px; font-weight: 600; }
 
 .cp-about summary { cursor: pointer; font-size: .82rem; color: var(--text-dim, #676e71); }
 .cp-sub { font-size: .86rem; }

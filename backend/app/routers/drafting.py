@@ -58,6 +58,7 @@ def _public(rec: dict) -> dict:
     """What the screen gets: the trace and the raw reply stay on the host."""
     out = {k: v for k, v in rec.items() if k not in ("raw", "versions")}
     out["can_undo"] = bool(rec.get("versions"))
+    out["fixes"] = drafting.fix_views(rec)
     return out
 
 
@@ -258,39 +259,41 @@ class Matter(BaseModel):
     where: str = Field("", max_length=2000)
     how: str = Field("", max_length=4000)
     answer: str = Field("", max_length=4000)
+    group: str = Field("", max_length=200)
 
 
-class Revise(BaseModel):
+class Prepare(BaseModel):
     matters: list[Matter] = Field(max_length=100)
 
 
-@drafting_router.post("/drafts/{draft_id}/revise")
-def revise(draft_id: str, body: Revise, request: Request, user=Depends(current_user)):
+@drafting_router.post("/drafts/{draft_id}/prepare")
+def prepare(draft_id: str, body: Prepare, request: Request, user=Depends(current_user)):
+    """The exact wording, or the exact request, for each matter. Nothing in the document moves."""
     team_id, _, case_id, rec = _draft(user, draft_id)
     if rec.get("progress"):
-        raise HTTPException(409, "Changes are already being written.")
+        raise HTTPException(409, "This draft is busy. Wait for it to finish.")
     system, block = _case_context(case_id, team_id, rec["kind"])
     model, effort, event = _model(rec["kind"])
     matters = [m.model_dump() for m in body.matters]
-    instruction = drafting.revision_instruction(rec.get("document", ""), matters)
+    instruction = drafting.fix_instruction(rec.get("document", ""), matters)
     try:
-        drafting.start_revision(team_id, rec, matters, msgs=drafting.messages(system, block, instruction),
-                                model_id=model, effort=effort, user=user,
-                                local=activity.request_is_local(request), event=event)
+        drafting.start_fixes(team_id, rec, matters, msgs=drafting.messages(system, block, instruction),
+                             model_id=model, effort=effort, user=user,
+                             local=activity.request_is_local(request), event=event)
     except drafting.Refused as exc:
         raise _refuse(exc) from exc
     return {"ok": True}
 
 
-class Accept(BaseModel):
-    accept: list[int] = Field(default_factory=list, max_length=500)
+class Apply(BaseModel):
+    ids: list[str] = Field(max_length=200)
 
 
-@drafting_router.post("/drafts/{draft_id}/revision")
-def settle_revision(draft_id: str, body: Accept, user=Depends(current_user)):
+@drafting_router.post("/drafts/{draft_id}/apply")
+def apply(draft_id: str, body: Apply, user=Depends(current_user)):
     team_id, client_id, case_id, _ = _draft(user, draft_id)
     try:
-        return _public(drafting.apply_revision(team_id, client_id, case_id, draft_id, body.accept))
+        return _public(drafting.apply_fixes(team_id, client_id, case_id, draft_id, body.ids))
     except drafting.Refused as exc:
         raise _refuse(exc) from exc
 

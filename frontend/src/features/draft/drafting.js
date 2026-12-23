@@ -34,7 +34,7 @@ export function byGroup(issues) {
 
 /** What goes to a revision run for one matter. */
 export const matterOf = (i) => ({ id: i.id, title: i.title, what: i.what || "", where: i.quote || i.heading || "",
-                                  how: i.do || "", answer: i.answer || "" });
+                                  how: i.do || "", answer: i.answer || "", group: i.group || "" });
 
 export const VERDICT = {
   suits: { label: "Suits", tone: "green" },
@@ -59,16 +59,27 @@ export const emptyStep = () => Object.fromEntries(STEP_FIELDS.map(([k]) => [k, "
 export const nextStep = (steps) => ({ ...emptyStep(), source: steps.at(-1)?.destination || "" });
 
 /** The open matters as a note to the adviser, group by group, each with room to answer. */
-export function queryPack(issues, title) {
+export function queryPack(issues, title, fixes = {}) {
   const L = [`# Queries on the draft: ${title}`, "", "Please answer under each numbered item and return this file.", ""];
   let n = 0;
-  for (const g of byGroup(issues.filter((i) => !isDone(i) && i.kind !== "suggestion"))) {
+  // A matter whose wording is ready needs nothing from the adviser.
+  for (const g of byGroup(issues.filter((i) => !isDone(i) && i.kind !== "suggestion" && !["ready", "applied"].includes(fixes[i.id]?.state)))) {
     L.push(`## ${g.name}`, "");
     for (const i of g.items) {
       n += 1;
-      L.push(`### ${n}. ${i.title}`, "", i.what, "");
-      if (i.quote) L.push(`In the draft: “${i.quote}”`, "");
-      if (i.do) L.push(`**How to settle it:** ${i.do}`, "");
+      const f = fixes[i.id];
+      if (f?.state === "need") {
+        L.push(`### ${n}. ${i.title}`, "", `**Needed:** ${f.what}`, "");
+        if (f.why) L.push(`**Why:** ${f.why}`, "");
+        if (f.form) L.push(`**Please send:** ${f.form}`, "");
+      } else if (f?.state === "decide") {
+        L.push(`### ${n}. ${i.title}`, "", `**Your decision:** ${f.question}`, "");
+        if (f.why) L.push(`**What turns on it:** ${f.why}`, "");
+      } else {
+        L.push(`### ${n}. ${i.title}`, "", i.what, "");
+        if (i.quote) L.push(`In the draft: “${i.quote}”`, "");
+        if (i.do) L.push(`**How to settle it:** ${i.do}`, "");
+      }
       L.push("**Answer:**", "");
     }
   }

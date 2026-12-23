@@ -53,10 +53,6 @@
 .ov-table .ov-level { width: 120px; } .ov-table .ov-do { width: 34%; color: var(--text-soft, #4f5659); }
 .ov-table tr.done { opacity: .55; }
 
-.pr-change { border-top: 1px solid var(--border, #e7e7e3); padding: 8px 0; }
-.pr-sides { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px; margin-top: 6px; }
-.pr-old, .pr-new { border-radius: 8px; padding: 6px 12px; overflow-wrap: anywhere; }
-.pr-old { background: var(--red-soft, #fbeae8); } .pr-new { background: var(--green-soft, #e4f3ea); }
 .pr h4 { margin: 4px 0; font-size: .72rem; text-transform: uppercase; color: var(--text-dim, #676e71); }
 
 .st h3 { font-size: .95rem; margin: 16px 0 6px; }
