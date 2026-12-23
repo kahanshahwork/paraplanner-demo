@@ -26,6 +26,10 @@ function Update-Repo([string]$repo) {
   }
   Run "checkout in $repo" { git -C $repo checkout -q main }
   Run "update of $repo" { git -C $repo pull -q --ff-only origin main }
+  # An earlier checkout may have turned line endings into Windows ones. Write those files again.
+  if (git -C $repo ls-files --eol | Select-String '^i/lf\s+w/crlf') {
+    Run "rewriting the files in $repo" { git -C $repo rm -r -q --cached . ; git -C $repo reset -q --hard }
+  }
 }
 
 $app = "C:\paraplanner-demo"
@@ -93,6 +97,7 @@ Step "Checking the result"
 
 if ($Build) {
   Step "Building, preflight and installer"
+  Run "Python packages" { python -m pip install -q -r "$app\backend\requirements.txt" }
   Run "npm ci" { npm --prefix "$app\frontend" ci }
   Run "web build" { npm --prefix "$app\frontend" run build }
   Push-Location $app

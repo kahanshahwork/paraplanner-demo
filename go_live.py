@@ -141,7 +141,17 @@ def move_app():
     run("Copying the demo's code to live", [sys.executable, "sync_apps.py", "promote", "--apply", "--yes", "--skip-tests"])
 
 
+def match_line_endings():
+    """The live folder keeps the tested files' line endings; Git on Windows may have changed them."""
+    for rel in sync_apps.list_files(LIVE):
+        f = LIVE / rel
+        if f.suffix.lower() in sync_apps.TEXT_SUFFIXES - {".ps1"} and b"\r\n" in (data := f.read_bytes()):
+            f.write_bytes(data.replace(b"\r\n", b"\n"))
+
+
 def build_app():
+    match_line_endings()
+    run("Installing Python packages", [sys.executable, "-m", "pip", "install", "-q", "-r", "backend/requirements.txt"], LIVE)
     run("Installing screen packages", [npm(), "ci"], LIVE / "frontend")
     run("Building the screens", [npm(), "run", "build"], LIVE / "frontend")
     run("Testing the live copy", [sys.executable, "preflight.py"], LIVE)

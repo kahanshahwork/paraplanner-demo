@@ -468,7 +468,8 @@ def cmd_seed(args, out=print) -> int:
     if dest.exists() and any(dest.iterdir()):
         raise SyncError(f"{dest} already exists and is not empty. Seed only creates a new "
                         f"folder; move or rename the old one first.")
-    if dest.resolve() == HERE or HERE in dest.resolve().parents:
+    # Both sides resolved: Windows spells one folder two ways (RUNNER~1 and its long name).
+    if dest.resolve() == HERE.resolve() or HERE.resolve() in dest.resolve().parents:
         raise SyncError("The demo folder cannot be inside the live folder.")
 
     demo_channel = _channel.validate(dict(_channel.DEMO_DEFAULTS))
