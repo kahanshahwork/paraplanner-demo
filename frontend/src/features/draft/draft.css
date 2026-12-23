@@ -141,3 +141,9 @@
 @media (max-width: 900px) { .sp-layout { grid-template-columns: minmax(0, 1fr); } .sp-rail { position: static; } }
 /* Saved step values must read as values, over the general input colour. */
 .dr .st-fields label input { color: var(--text, #1c2123) !important; }
+
+/* Pages sit in the middle of the space there is, with the menu shown or hidden. */
+.dr:has(.annotated) { max-width: 1364px; }
+.dr-new { max-width: 960px; margin-inline: auto; }
+.dr-new .sp-layout.alone { max-width: none; }
+.sg { max-width: 960px; margin-inline: auto; }

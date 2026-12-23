@@ -9,6 +9,7 @@ import Modal from "../../components/Modal";
 import Working from "../../components/Working";
 import Confirm from "./Confirm";
 import { Empty, Notice, PageHead, RowMenu, Skeleton } from "../../components/ui";
+import BackLink from "../../components/BackLink";
 import { useAuth } from "../auth/AuthContext";
 import { count } from "../clients/status";
 import { exportToWord, safeFilename } from "../rich/exportWord";
@@ -275,7 +276,8 @@ export default function ReviewPage() {
   };
 
   return (
-    <>
+    <div className="cp-page">
+      <BackLink to="/compliance" label="Compliance" />
       <PageHead title={rec.documents[0].name.replace(/\.(md|docx|pdf|txt|xlsx|csv)$/i, "")}
                 sub={<><Link className="link" to={`/clients/${cid}/cases/${kid}`}>{names.kase || "The advice"}</Link>, {names.client}. {done ? "Reviewed" : "Added"} {whenShort(rec.finished_at || rec.created_at)} by {rec.by}.</>}>
         {done && <button type="button" className="btn btn-primary" disabled={busy} onClick={word}><Download size={16} aria-hidden="true" />Report in Word</button>}
@@ -323,6 +325,6 @@ export default function ReviewPage() {
           {rec.res_version ? `Checked against the law held in version ${rec.res_version}, as at ${dateOf(`${rec.as_at}T00:00:00`)}.` : ""}
         </p>
       </section>
-    </>
+    </div>
   );
 }

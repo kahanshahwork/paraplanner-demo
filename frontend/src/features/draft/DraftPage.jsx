@@ -4,6 +4,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { FileDown, Pencil, ShieldCheck, Sparkles, Trash2, Undo2 } from "lucide-react";
 import { api } from "../../api/client";
 import { ask, tell } from "../../lib/ask";
+import BackLink from "../../components/BackLink";
 import Working from "../../components/Working";
 import ReasoningPulse from "../../components/ReasoningPulse";
 import Annotated from "../annotate/Annotated";
@@ -187,7 +188,7 @@ export default function DraftPage() {
     <div className="dr">
       <header className="dr-head">
         <div>
-          <p className="dr-crumb"><Link to="/drafts">SoA and RoA</Link></p>
+          <BackLink to="/drafts" label="SoA and RoA" />
           <h1>{KIND[rec.kind]}</h1>
           <p><Link to={`/clients/${cid}/cases/${kid}`}>{label || "The case"}</Link>, by {rec.by}</p>
         </div>

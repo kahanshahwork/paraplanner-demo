@@ -24,7 +24,7 @@
 .an-nav { border: 1px solid var(--border-strong, #d3d4cf); background: var(--surface, #fff); border-radius: 8px; width: 30px; height: 30px;
   display: inline-grid; place-items: center; cursor: pointer; color: inherit; }
 
-.an-frame { position: relative; display: grid; grid-template-columns: minmax(0, 880px) minmax(300px, 440px); justify-content: center; column-gap: 44px; align-items: start; padding-top: 14px; }
+.an-frame { position: relative; display: grid; grid-template-columns: minmax(0, 880px) clamp(360px, 36%, 440px); justify-content: center; column-gap: 44px; align-items: start; padding-top: 14px; }
 .an-frame.narrow { grid-template-columns: minmax(0, 1fr); row-gap: 16px; }
 .an-page { background: var(--surface, #fff); border: 1px solid var(--border, #e7e7e3); border-radius: 12px;
   padding: 36px 44px; box-shadow: 0 1px 3px rgba(0,0,0,.05); overflow-wrap: break-word; min-width: 0; }

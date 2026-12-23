@@ -1,0 +1,3 @@
+.back-link { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; margin-bottom: 10px;
+  border: 1px solid var(--border-strong, #d3d4cf); border-radius: 9px; background: var(--surface, #fff); font-size: 13.5px; font-weight: 600; }
+.back-link:hover { border-color: var(--accent, #0b6670); }

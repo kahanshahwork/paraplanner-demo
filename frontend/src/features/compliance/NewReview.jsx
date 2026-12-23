@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { FileText, FolderOpen, ListChecks, Paperclip, Upload, X } from "lucide-react";
 import { api } from "../../api/client";
 import { useCrumbs } from "../../components/crumbs";
+import BackLink from "../../components/BackLink";
 import { PageHead } from "../../components/ui";
 import SidePanel, { Tile } from "../draft/SidePanel";
 import "../draft/draft.css";
@@ -81,11 +82,11 @@ export default function NewReview() {
     return () => { live = false; };
   }, [client, kase]);
 
-  const take = (list, types, use) => {
+  const take = (list, types, then) => {
     const good = list.filter((f) => typed(f, types));
     const wrong = list.find((f) => !typed(f, types));
     setError(wrong ? `“${wrong.name}” cannot be read here. Use ${types === DOC_TYPES ? "Word (.docx) or PDF" : "Word (.docx), PDF, Excel (.xlsx) or text"}.` : "");
-    if (good.length) use(good);
+    if (good.length) then(good);
   };
   const uploads = from === "uploads";
   const missing = uploads && !newName.trim() ? "Type the client's name." : uploads && !advisor ? "Choose the adviser." : !uploads && (!client || !kase) ? "Choose the client and the advice." : !doc ? "Add the document to check."
@@ -124,6 +125,7 @@ export default function NewReview() {
 
   return (
     <div className="cr">
+      <BackLink to="/compliance" label="Compliance" />
       <PageHead title="New review" sub="It takes several minutes. You can leave the page and come back." />
 
       <section>

@@ -27,6 +27,7 @@ import PetClicks from "./features/pets/PetClicks";
 import DraftList from "./features/draft/DraftList";
 import NewDraft from "./features/draft/NewDraft";
 import DraftPage from "./features/draft/DraftPage";
+import StrategyPage from "./features/draft/StrategyPage";
 import ComplianceList from "./features/compliance/ComplianceList";
 import NewReview from "./features/compliance/NewReview";
 import ReviewPage from "./features/compliance/ReviewPage";
@@ -78,6 +79,7 @@ function Gate() {
           <Route path="/drafts" element={<div className="ported"><DraftList /></div>} />
           <Route path="/drafts/new" element={<div className="ported"><NewDraft /></div>} />
           <Route path="/drafts/:draftId" element={<div className="ported"><DraftPage /></div>} />
+          <Route path="/strategy" element={<div className="ported"><StrategyPage /></div>} />
           <Route path="/compliance" element={<div className="ported"><ComplianceList /></div>} />
           <Route path="/compliance/new" element={<div className="ported"><NewReview /></div>} />
           <Route path="/compliance/:reviewId" element={<div className="ported"><ReviewPage /></div>} />
@@ -117,6 +119,9 @@ function ChannelBadge() {
   useEffect(() => {
     document.title = channel === "live" ? "ParaIQ" : `ParaIQ ${label}`;
   }, [channel, label]);
+  useEffect(() => {
+    document.body.classList.toggle("has-badge", channel !== "live");
+  }, [channel]);
   if (channel === "live") return null;
   return (
     <div role="status" aria-label={`${label} environment`}
