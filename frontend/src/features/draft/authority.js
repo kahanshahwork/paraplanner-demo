@@ -18,7 +18,7 @@ export function authorityToProceed({ kind, client = "", adviser = "", licensee =
   const signature = (name) => [name ? `**${name}:**` : `Client name: ${BLANK}`, `Signature: ${BLANK}`, `Date: ${BLANK}`];
   return [
     "# Authority to Proceed",
-    "This section contains important information. Please read the declaration below carefully before signing.",
+    "Please check each statement here before you sign, and ask us about anything that is unclear.",
     "Select one:",
     `☐ The details about ${names.length > 1 ? "us" : "me"} in this ${doc} are right. Where a product is recommended, ${i} ${have} been given its disclosure statement. ${I} want to go ahead with the advice.`,
     `☐ ${I} want to change the advice as written below. ${I} understand that advice changed this way may not suit ${my} circumstances.`,
