@@ -5,18 +5,11 @@
 
 .working {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 14px;
-  padding: 40px 24px;
-  min-height: 180px;
-  text-align: center;
+  gap: 12px;
+  padding: 10px 0;
+  min-height: 36px;
 }
-
-/* Inside a bordered panel the padding is already there; don't double it. */
-.card .working,
-.rv-section .working { padding: 28px 16px; min-height: 140px; }
 
 .working-dots { display: flex; gap: 6px; }
 .working-dots span {
@@ -32,23 +25,10 @@
   35%           { transform: translateY(-5px); opacity: 1;   }
 }
 
-.working-line {
-  margin: 0;
-  max-width: 34ch;
-  font-size: 14px;
-  line-height: 1.5;
-  color: var(--text-soft);
-  /* Faded out, swapped, faded back in. A line that snaps between texts reads
-     as a glitch rather than as progress. */
-  opacity: 0;
-  transform: translateY(3px);
-  transition: opacity .26s ease, transform .26s ease;
-}
-.working-line.is-in { opacity: 1; transform: none; }
+.working-line { margin: 0; font-size: 14px; color: var(--text-soft); }
+.working-sr { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-/* Somebody who has asked not to see motion gets the words without the movement.
-   The message is the point; the animation is decoration. */
+/* Somebody who has asked not to see motion gets still dots. */
 @media (prefers-reduced-motion: reduce) {
   .working-dots span { animation: none; opacity: .6; }
-  .working-line { transition: none; opacity: 1; transform: none; }
 }

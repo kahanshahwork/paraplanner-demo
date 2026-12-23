@@ -4,6 +4,7 @@ import { timeOf, longDateOf, hourOf } from "../../lib/datetime";
 import { api } from "../../api/client";
 import { useAuth } from "../../features/auth/AuthContext";
 import Sidebar from "./Sidebar";
+import { Menu } from "lucide-react";
 import Orin from "../Orin";
 import "./layout.css";
 
@@ -83,11 +84,21 @@ export default function AppLayout() {
   const name = user?.display_name || user?.username || "";
   const now = useNow();
   const today = longDateOf(now);
+  // Remembered on this computer, so it stays as the person left it.
+  const [menu, setMenu] = useState(() => { try { return localStorage.getItem("pp.menu") !== "0"; } catch { return true; } });
+  const toggleMenu = () => setMenu((m) => {
+    try { localStorage.setItem("pp.menu", m ? "0" : "1"); } catch { /* a private window: not remembered */ }
+    return !m;
+  });
   return (
     <div className="app">
-      <Sidebar />
+      {menu && <Sidebar />}
       <div className="main">
         <header className="topbar">
+          <button type="button" className="menu-toggle" onClick={toggleMenu} aria-expanded={menu}
+                  aria-label={menu ? "Hide the menu" : "Show the menu"} title={menu ? "Hide the menu" : "Show the menu"}>
+            <Menu size={20} aria-hidden="true" />
+          </button>
           {/* Orin sits with the greeting rather than the greeting sitting
               alone. The mood follows the hour: awake through the working day,
               sleepy late on. It costs nothing and it makes the top of every

@@ -298,7 +298,7 @@ export default function Review() {
               be hidden by live.think, so it disappeared the moment reasoning
               started — which is the moment the wait really begins. Reasoning is
               not the review; the first OUTPUT token ends the wait. */}
-          {running && !live.out && <Working task="review" />}
+          {running && !live.out && !live.thinkSince && <Working />}
 
           {/* The model's reasoning is never shown — only that it is happening. */}
           {running && live.thinkSince && !live.out && (

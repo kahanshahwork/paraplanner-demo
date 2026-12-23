@@ -56,6 +56,8 @@ export default function Annotated({ items, children, extra = null, version = "",
       want.push({ id: item.id, want: marks[item.id][0].top, height: cards.current.get(item.id)?.offsetHeight || 72 });
     }
     const loose = margin.current?.querySelector(".an-loose")?.offsetHeight || 0;
+    // The room above the first comment, filled with a list of them all.
+    const gap = want.length ? Math.min(...want.map((w) => w.want)) - loose : 0;
     for (const w of want) w.want = Math.max(w.want, loose ? loose + 12 : 0);
     const { tops, height } = stack(want);
     const lines = {};
@@ -69,7 +71,7 @@ export default function Annotated({ items, children, extra = null, version = "",
         lines[id] = `M ${x1} ${y1} Q ${x1 + 1} ${under} ${x1 + 6} ${under} L ${edge + 4} ${under} C ${edge + 22} ${under}, ${card - 22} ${y2}, ${card - 3} ${y2}`;
       }
     }
-    setLayout({ marks, tops, height, lines, placed });
+    setLayout({ marks, tops, height, lines, placed, gap });
   }, [shown]);
 
   useLayoutEffect(() => { measure(); }, [measure, active, version]);
@@ -96,7 +98,9 @@ export default function Annotated({ items, children, extra = null, version = "",
   const step = (d) => {
     if (!order.length) return;
     const i = order.findIndex((x) => x.id === active);
-    const next = order[(i + d + order.length) % order.length] || order[0];
+    jump(order[(i + d + order.length) % order.length] || order[0]);
+  };
+  const jump = (next) => {
     setActive(next.id);
     requestAnimationFrame(() => (box.current?.querySelector(`[data-mark="${next.id}"]`) || cards.current.get(next.id))
       ?.scrollIntoView({ block: "center", behavior: "smooth" }));
@@ -145,6 +149,15 @@ export default function Annotated({ items, children, extra = null, version = "",
               <p className="an-loosehead">About the document as a whole</p>
               {loose.map((i) => card(i))}
             </div>
+          )}
+          {!narrow && layout.gap > 200 && (
+            <ul className="an-index" style={{ maxHeight: layout.gap - 24 }} aria-label="All comments">
+              {order.filter((i) => layout.placed[i.id]).map((i) => (
+                <li key={i.id} className={`an-${i.level}`}>
+                  <button type="button" onClick={() => jump(i)}><i aria-hidden="true" />{i.title}</button>
+                </li>
+              ))}
+            </ul>
           )}
           {shown.filter((i) => layout.placed[i.id]).map((i) => card(i, narrow ? undefined : { position: "absolute", top: layout.tops[i.id] ?? 0 }))}
           {!shown.length && <p className="an-none">Nothing to show here.</p>}

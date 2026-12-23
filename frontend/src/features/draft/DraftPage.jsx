@@ -5,6 +5,7 @@ import { FileDown, Pencil, ShieldCheck, Sparkles, Trash2, Undo2 } from "lucide-r
 import { api } from "../../api/client";
 import { ask, tell } from "../../lib/ask";
 import Working from "../../components/Working";
+import ReasoningPulse from "../../components/ReasoningPulse";
 import Annotated from "../annotate/Annotated";
 import RichMessage from "../rich/RichMessage";
 import { exportToWord, safeFilename } from "../rich/exportWord";
@@ -16,7 +17,7 @@ import { withAuthority } from "./authority";
 import "./draft.css";
 
 const LEVEL = { must: "Before issue", good: "Worth checking" };
-const TONE = { must: "red", good: "amber" };
+const TONE = { must: "red", good: "blue" };
 const NAMES = { must: "Before issue", good: "Worth checking", idea: "Suggestion" };
 
 /** The next step for one matter of the adviser notes. */
@@ -51,7 +52,7 @@ function Overview({ issues, step, onOpen }) {
   return (
     <div className="ov">
       <div className="dr-counts">
-        {[["red", c.must, "to settle before issue"], ["amber", c.good + c.best, "worth checking"], ["violet", c.idea, c.idea === 1 ? "suggestion" : "suggestions"], ["green", c.done, "settled or set aside"]]
+        {[["red", c.must, "to settle before issue"], ["blue", c.good + c.best, "worth checking"], ["violet", c.idea, c.idea === 1 ? "suggestion" : "suggestions"], ["green", c.done, "settled or set aside"]]
           .filter(([, count]) => count > 0).map(([tone, count, text]) => <em key={tone} className={`dr-pill ${tone}`}>{count} {text}</em>)}
       </div>
       {!issues.length && <p className="dr-dim">No separate matters were listed with this draft. Read the full notes.</p>}
@@ -88,6 +89,12 @@ export default function DraftPage() {
   const [editing, setEditing] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Timed on this computer's clock: the one serving the app may not agree with it.
+  const think = useRef({ since: 0, seen: 0, at: 0 });
+  if (rec?.progress?.stage === "reasoning") {
+    if (!think.current.since) think.current.since = Date.now();
+    if (think.current.seen !== rec.progress.think_at) Object.assign(think.current, { seen: rec.progress.think_at, at: Date.now() });
+  } else think.current = { since: 0, seen: 0, at: 0 };
 
   const load = useCallback(() => api.getDraft(draftId).then((r) => { setRec(r); setError(""); })
     .catch((e) => setError(String(e.message || e))), [draftId]);
@@ -199,11 +206,13 @@ export default function DraftPage() {
       {error && <p className="dr-error" role="alert">{error}</p>}
 
       {rec.state === "running" && (
-        <section className="dr-card">
-          <h2>{rec.progress?.stage === "notes" ? "The document is written. Now listing the matters to settle." : "Writing the draft"}</h2>
-          <Working task={rec.kind} />
-          <p className="dr-dim">You can leave this page; it carries on.</p>
-          <button type="button" className="btn" onClick={() => act(() => api.stopDraft(draftId))}>Stop</button>
+        <section className="dr-card dr-run">
+          <div className="dr-runhead">
+            <h2>{rec.progress?.stage === "notes" ? "The document is written. Now listing the matters to settle." : "Writing the draft"}</h2>
+            {think.current.since ? <ReasoningPulse since={think.current.since} lastAt={think.current.at} /> : <Working />}
+            <span className="dr-dim">You can leave this page; it carries on.</span>
+            <button type="button" className="btn btn-sm" onClick={() => act(() => api.stopDraft(draftId))}>Stop</button>
+          </div>
           {rec.progress?.preview && <div className="dr-preview markdown"><RichMessage text={rec.progress.preview} streaming /></div>}
         </section>
       )}
@@ -217,6 +226,11 @@ export default function DraftPage() {
 
       {done && (
         <>
+          {typeof rec.reasoned === "boolean" && (
+            <p className="dr-dim">{rec.reasoned || rec.reasoning_tokens
+              ? `Orin reasoned before writing this${rec.reasoning_tokens ? ` (${rec.reasoning_tokens.toLocaleString()} reasoning tokens)` : ""}.`
+              : "The model sent no sign of reasoning for this draft. Check the reasoning effort for this task in the admin panel."}</p>
+          )}
           {rec.cut_off && <p className="dr-error">This draft reached the length limit before it finished. Check the end of it, and make a new draft if something is missing.</p>}
           {rec.compliance_stale && <p className="dr-note">The document has changed since it was checked for compliance.</p>}
           {rec.prepare_error && <p className="dr-error" role="alert">{rec.prepare_error}</p>}

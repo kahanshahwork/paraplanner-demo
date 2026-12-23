@@ -404,6 +404,7 @@ def _ask(key: str, token, seen: dict, *, model_id: str, effort: Optional[str], m
          split: bool = False, **extra) -> str:
     """One model call, streamed, with progress. Returns everything the model wrote."""
     text, splitter = "", SplitStream() if split else None
+    since = 0
     shown = []
     _progress(key, stage="thinking")
     for ev in router.stream(model_id=model_id, messages=msgs, max_tokens=None, temperature=0.0,
@@ -412,7 +413,14 @@ def _ask(key: str, token, seen: dict, *, model_id: str, effort: Optional[str], m
             seen["error"] = "cancelled"
             raise Refused("Stopped before it finished.")
         kind = ev.get("type")
-        if kind == "delta":
+        if kind == "reasoning":
+            # That it is reasoning, never what. The screen animates only on this.
+            seen["reasoned"] = True
+            if not text:
+                now = int(time.time() * 1000)
+                since = since or now
+                _progress(key, stage="reasoning", think_since=since, think_at=now)
+        elif kind == "delta":
             text += ev.get("text", "")
             if splitter:
                 shown.append(splitter.feed(ev.get("text", "")))
@@ -487,6 +495,7 @@ def start(team: str, rec: dict, *, msgs: list[dict], model_id: str, effort, user
                          issues=carry_states(fresh.get("issues"), parse_notes(s.issues)),
                          cut_off=out.get("finish") == "length", fixes={}, prepare_wanted=True, versions=[],
                          compliance_review_id=None)
+        fresh.update(reasoned=bool(seen.get("reasoned")), reasoning_tokens=seen.get("reasoning_tokens", 0))
         fresh.update(updated_at=_now(), tokens_in=seen.get("tokens_in", 0), tokens_out=seen.get("tokens_out", 0),
                      seconds=seen.get("seconds", 0))
         _save(team, fresh)
