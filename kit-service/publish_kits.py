@@ -17,10 +17,11 @@ With two Workers (demo and live) name the one you mean, from ParaIQ-targets.json
     python publish_kits.py --target demo      # try it on the demo Worker first
     python publish_kits.py --target live      # then the one clients use (asks first)
 
-The two compliance kits come from the knowledge base folder, not from this repo, and
-can only be looked at for now: the ParaIQ service does not take them yet.
+The two compliance kits come from the knowledge base folder, not from this repo, and are
+published on their own. Look first, then publish.
 
     python publish_kits.py --compliance --dry-run
+    python publish_kits.py --compliance --target demo
 
 Uploading goes over plain HTTPS to the Worker's admin endpoint — no wrangler,
 no npm, no login. Set two environment variables once:
@@ -81,6 +82,9 @@ SPECS = {
     "soa": {
         "files": None,      # discovered below, in layer order
     },
+    "roa": {
+        "files": None,      # likewise. Copied in from the knowledge base, never committed
+    },
 }
 
 INDEX_BANNER = (
@@ -91,15 +95,18 @@ INDEX_BANNER = (
 )
 
 
-def _soa_files() -> list[str]:
-    """The six SoA layer files, in layer order.
+def _layer_files(kit: str) -> list[str]:
+    """The six layer files of a writer kit, in layer order.
 
     Sorted by the leading layer number rather than by name, so layer10 would
     not sort between layer1 and layer2 if the kit ever grows that far.
     """
+    folder = KITS_DIR / kit
+    if not folder.is_dir():
+        raise SystemExit(f"MISSING: {folder} — copy kits\\{kit} from the knowledge base. "
+                         f"Refusing to publish without it.")
     found = sorted(
-        (p for p in (KITS_DIR / "soa").iterdir()
-         if p.is_file() and p.name.startswith("layer")),
+        (p for p in folder.iterdir() if p.is_file() and p.name.startswith("layer")),
         key=lambda p: int("".join(c for c in p.name.split("_")[0] if c.isdigit()) or 0),
     )
     return [p.name for p in found]
@@ -108,7 +115,7 @@ def _soa_files() -> list[str]:
 def assemble(name: str) -> tuple[str, list[str]]:
     """Return (assembled_text, files_used) for one kit."""
     spec = SPECS[name]
-    files = spec["files"] or _soa_files()
+    files = spec["files"] or _layer_files(name)
     kit_dir = KITS_DIR / name
 
     parts: list[str] = []
@@ -224,8 +231,9 @@ def publish_one(name: str, url: str, secret: str) -> dict:
     return result["meta"]
 
 
-def show_compliance(kb: Path, out: Path | None) -> None:
-    """Assemble the compliance kits from the knowledge base and report them."""
+def compliance(kb: Path, out: Path | None, send: tuple[str, str, str] | None) -> None:
+    """Assemble the compliance kits from the knowledge base, report them, and publish
+    them when `send` names a Worker (address, secret, what to call it)."""
     print(f"Assembling from {kb / 'kits'}\n")
     built = []
     for name in compliance_kits.NAMES:       # assemble both first: all or nothing
@@ -233,6 +241,9 @@ def show_compliance(kb: Path, out: Path | None) -> None:
             built.append((name, *compliance_kits.assemble(kb, name)))
         except compliance_kits.KitError as exc:
             raise SystemExit(f"REFUSED: {exc}")
+    if send:
+        print(f"Publishing to {send[2]}\n")
+    stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
     for name, text, files, m in built:
         data = text.encode("utf-8")
         print(f"{name}")
@@ -243,8 +254,17 @@ def show_compliance(kb: Path, out: Path | None) -> None:
         if out:
             out.mkdir(parents=True, exist_ok=True)
             (out / f"{name}.txt").write_bytes(data)
+        if send:
+            digest, version = hashlib.sha256(data).hexdigest(), str(m.get("kb_version") or "")
+            meta = {"version": f"{version}-{stamp}-{digest[:8]}", "kit_version": version, "sha256": digest,
+                    "files": files, "bytes": len(data), "published_at": datetime.now(timezone.utc).isoformat()}
+            server_sha = upload(name, text, meta, send[0], send[1]).get("meta", {}).get("sha256")
+            if server_sha != digest:
+                raise SystemExit(f"  MISMATCH: server stored {server_sha}, we sent {digest}. Investigate before using.")
+            print("  published, checksum confirmed by the server")
         print()
-    print("Dry run — nothing uploaded.")
+    if not send:
+        print("Dry run — nothing uploaded.")
 
 
 def main() -> None:
@@ -259,17 +279,11 @@ def main() -> None:
     ap.add_argument("--yes", action="store_true",
                     help="skip the typed confirmation for a protected target")
     ap.add_argument("--compliance", action="store_true",
-                    help="the two compliance kits instead (dry run only for now)")
+                    help="the two compliance kits instead, from the knowledge base folder")
     ap.add_argument("--kb", type=Path,
                     default=os.environ.get("PARAIQ_KB_DIR") or r"C:\paraplanner-knowledgebase",
                     help="knowledge base folder, for --compliance")
     args = ap.parse_args()
-
-    if args.compliance:
-        if not args.dry_run:
-            raise SystemExit("The ParaIQ service does not take compliance kits yet. "
-                             "Nothing was published. Add --dry-run to look at them.")
-        return show_compliance(Path(args.kb), args.out)
 
     url, secret, label = ADMIN_URL, ADMIN_SECRET, ADMIN_URL or "(no address set)"
     if args.target:
@@ -279,8 +293,10 @@ def main() -> None:
             raise SystemExit(str(exc))
         url, secret, label = tgt.url, tgt.secret, f"{tgt.name} ({tgt.url})"
         if not args.dry_run and not targets.confirm_protected(
-                tgt, "About to publish all three kits.", args.yes):
+                tgt, "About to publish the two compliance kits." if args.compliance else "About to publish all four kits.", args.yes):
             raise SystemExit("Stopped. Nothing was published.")
+    if args.compliance:
+        return compliance(Path(args.kb), args.out, None if args.dry_run else (url, secret, label))
 
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
     print(f"Assembling from {KITS_DIR}\n")

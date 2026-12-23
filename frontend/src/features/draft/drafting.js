@@ -1,0 +1,87 @@
+/**
+ * The words and the sorting for the SoA and RoA section, and the turning of each source's
+ * matters into comments. No screen and no network, so it is tested on its own.
+ */
+export const KIND = { soa: "Statement of Advice", roa: "Record of Advice" };
+export const STATUS = { open: "Open", answered: "Answer ready", dismissed: "Set aside", settled: "Settled" };
+export const isDone = (i) => i.status === "settled" || i.status === "dismissed";
+
+/** Plain headings for the groups the writer files its matters under. */
+export const groupName = (g) => String(g || "Other").replace(/\s*[—–-]\s*not in the document.*$/i, "");
+
+export function counts(issues) {
+  const c = { must: 0, good: 0, best: 0, idea: 0, answered: 0, done: 0 };
+  for (const i of issues) {
+    if (isDone(i)) { c.done += 1; continue; }
+    c[i.kind === "suggestion" ? "idea" : i.level] += 1;
+    if (i.status === "answered") c.answered += 1;
+  }
+  return c;
+}
+
+/** Matters grouped for the overview, what must be settled first. */
+export function byGroup(issues) {
+  const rank = { must: 0, good: 1, best: 2 };
+  const groups = new Map();
+  for (const i of issues) {
+    const g = groupName(i.group);
+    if (!groups.has(g)) groups.set(g, []);
+    groups.get(g).push(i);
+  }
+  return [...groups].map(([name, items]) => ({ name, items: items.sort((a, b) => rank[a.level] - rank[b.level]) }))
+    .sort((a, b) => rank[a.items[0].level] - rank[b.items[0].level]);
+}
+
+/** What goes to a revision run for one matter. */
+export const matterOf = (i) => ({ id: i.id, title: i.title, what: i.what || "", where: i.quote || i.heading || "",
+                                  how: i.do || "", answer: i.answer || "", group: i.group || "" });
+
+export const VERDICT = {
+  suits: { label: "Suits", tone: "green" },
+  suits_with_changes: { label: "Suits with changes", tone: "amber" },
+  does_not_suit: { label: "Does not suit", tone: "red" },
+  cannot_be_done: { label: "Cannot be done", tone: "red" },
+  facts_needed: { label: "Facts needed", tone: "gray" },
+};
+export const SCORE = ["Works against it", "No change", "Helps a little", "Helps clearly", "Meets it"];
+export const ANSWER = { yes: { label: "Yes", tone: "green" }, no: { label: "No", tone: "red" }, undetermined: { label: "Not settled", tone: "amber" } };
+
+export const STEP_FIELDS = [
+  ["strategy", "Strategy", "What is done in this step"],
+  ["amount", "Amount", "How much"],
+  ["source", "Money comes from", "Where the money is now"],
+  ["destination", "Money goes to", "Where it ends up"],
+  ["timing", "When", "Date, age or event"],
+  ["note", "Note", "Anything else Orin should keep to"],
+];
+export const emptyStep = () => Object.fromEntries(STEP_FIELDS.map(([k]) => [k, ""]));
+/** A new step assumes nothing about the one before it. */
+export const nextStep = () => emptyStep();
+
+/** The open matters as a note to the adviser, group by group, each with room to answer. */
+export function queryPack(issues, title, fixes = {}) {
+  const L = [`# Queries on the draft: ${title}`, "", "Please answer under each numbered item and return this file.", ""];
+  let n = 0;
+  // A matter whose wording is ready needs nothing from the adviser.
+  for (const g of byGroup(issues.filter((i) => !isDone(i) && i.kind !== "suggestion" && !["ready", "applied"].includes(fixes[i.id]?.state)))) {
+    L.push(`## ${g.name}`, "");
+    for (const i of g.items) {
+      n += 1;
+      const f = fixes[i.id];
+      if (f?.state === "need") {
+        L.push(`### ${n}. ${i.title}`, "", `**Needed:** ${f.what}`, "");
+        if (f.why) L.push(`**Why:** ${f.why}`, "");
+        if (f.form) L.push(`**Please send:** ${f.form}`, "");
+      } else if (f?.state === "decide") {
+        L.push(`### ${n}. ${i.title}`, "", `**Your decision:** ${f.question}`, "");
+        if (f.why) L.push(`**What turns on it:** ${f.why}`, "");
+      } else {
+        L.push(`### ${n}. ${i.title}`, "", i.what, "");
+        if (i.quote) L.push(`In the draft: “${i.quote}”`, "");
+        if (i.do) L.push(`**How to settle it:** ${i.do}`, "");
+      }
+      L.push("**Answer:**", "");
+    }
+  }
+  return n ? L.join("\n") : "";
+}

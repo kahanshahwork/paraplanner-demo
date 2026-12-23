@@ -57,7 +57,7 @@ from app.services import model_router as mr             # noqa: E402
 from app.storage.chat_store import ChatRepo             # noqa: E402
 
 chat_mod._known_model = lambda mid: True
-chat_mod._case_context = lambda case_id, team_id: ("RES", "CCM")
+chat_mod._case_context = lambda case_id, team_id, purpose="soa": ("RES", "CCM")
 seen_messages = []
 EVENTS = []                                   # the last turn's events, in order
 

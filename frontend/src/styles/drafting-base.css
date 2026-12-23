@@ -1,0 +1,129 @@
+/* Written by the port from AdviserIQ: the base styles the SoA and RoA and compliance
+   screens rely on. Everything is scoped to .ported, so no existing screen changes. */
+:root {
+  --bg-soft: #efefec;
+  --surface-solid: #ffffff;
+  --surface-2: #fafaf8;
+  --side: #f0f0ec;
+  --line: #e7e7e3;
+  --muted: #676e71;
+  --ink: #1b1f21;
+  --brand: var(--accent);
+  --brand-soft: var(--accent-soft);
+  --focus: 0 0 0 3px rgba(10,10,12,.18);
+  --hover: rgba(27, 31, 33, .045);
+  --warn: #8a5512;
+  --warn-soft: #fbf0dc;
+  --red-line: #efcbc7;
+  --danger: #a8362f;
+  --sev-critical: #a8362f;
+  --sev-critical-soft: #fbeae8;
+  --sev-material: #8a5512;
+  --sev-material-soft: #fbf0dc;
+  --sev-minor: #235f8a;
+  --sev-minor-soft: #e6f0f7;
+  --sev-pass: #22704a;
+  --sev-pass-soft: #e4f3ea;
+  --tint-1: #d6ebea;
+  --tint-1-ink: #0b5059;
+  --tint-2: #dbe8f5;
+  --tint-2-ink: #1f4f78;
+  --tint-3: #fbe3cf;
+  --tint-3-ink: #7a4310;
+  --tint-4: #f7dcdc;
+  --tint-4-ink: #87323a;
+  --tint-5: #e3ecd2;
+  --tint-5-ink: #47591c;
+  --tint-6: #f6e9bd;
+  --tint-6-ink: #665010;
+  --shadow-pop: 0 1px 2px rgba(27, 31, 33, .08), 0 16px 40px -12px rgba(27, 31, 33, .24);
+  --font-display: var(--font);
+  --mono: ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace;
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-md: 14.5px;
+  --fs-lg: 17px;
+  --fs-xl: 21px;
+  --fs-2xl: 30px;
+  --ease-out: cubic-bezier(.23, 1, .32, 1);
+  --t-fast: .14s;
+  --t-mid: .22s;
+  --page: 1120px;
+  --topline-h: 60px;
+}
+.ported h1, .ported h2, .ported h3, .ported h4 {letter-spacing: -.012em; line-height: 1.25; text-wrap: balance;}
+.ported button {font-family: inherit; cursor: pointer;}
+.ported input[type="checkbox"], .ported input[type="radio"] {accent-color: var(--accent);}
+.ported .icon {flex: 0 0 auto; display: block;}
+.ported .card {background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);}
+.ported .card-plain {background: var(--surface-solid);}
+.ported .btn {display: inline-flex; align-items: center; justify-content: center; gap: 7px; white-space: nowrap; min-height: 38px; padding: 0 15px; border-radius: var(--radius-sm); font-size: 14px; font-weight: 600; border: 1px solid var(--border-strong); background: var(--surface); color: var(--text); transition: background var(--t-fast) ease, border-color var(--t-fast) ease, transform var(--t-fast) var(--ease-out);}
+.ported .btn:hover {background: var(--surface-2); border-color: #bfc1bb;}
+.ported .btn:active:not(:disabled) {transform: scale(.975);}
+.ported .btn-primary {background: var(--accent); border-color: var(--accent); color: #fff;}
+.ported .btn-primary:hover {background: var(--accent-hover); border-color: var(--accent-hover);}
+.ported .btn-danger {color: var(--red); border-color: var(--red-line); background: var(--surface);}
+.ported .btn-danger:hover {background: var(--red-soft); border-color: var(--red-line);}
+.ported .btn-danger-solid {color: #fff; border-color: var(--red); background: var(--red);}
+.ported .btn-danger-solid:hover {background: #8f2c26; border-color: #8f2c26;}
+.ported .btn-ghost {border-color: transparent; background: transparent; color: var(--text-soft);}
+.ported .btn-ghost:hover {background: var(--hover); border-color: transparent;}
+.ported .btn-sm {min-height: 32px; padding: 0 11px; font-size: 13px; border-radius: 8px;}
+.ported .btn[disabled], .ported .btn:disabled {opacity: .5; cursor: not-allowed;}
+.ported .btn-primary[disabled], .ported .btn-primary:disabled {opacity: 1; background: var(--bg-soft); border-color: var(--bg-soft); color: var(--text-dim);}
+.ported .icon-btn {display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--text-dim); transition: background var(--t-fast) ease, color var(--t-fast) ease;}
+.ported .icon-btn:hover, .ported .icon-btn[aria-expanded="true"] {background: var(--hover); color: var(--text);}
+.ported .link {border: 0; background: none; padding: 0; font: inherit; font-weight: 600; color: var(--brand); text-decoration: underline; text-decoration-color: rgba(11, 102, 112, .35); text-underline-offset: 3px;}
+.ported .link:hover {text-decoration-color: currentColor;}
+.ported .badge {display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; white-space: nowrap; border-radius: 7px; font-size: 12.5px; font-weight: 600; line-height: 1.55;}
+.ported .badge-green {background: var(--green-soft); color: var(--green);}
+.ported .badge-amber {background: var(--amber-soft); color: var(--amber);}
+.ported .badge-blue {background: var(--info-soft); color: var(--info);}
+.ported .badge-gray {background: var(--bg-soft); color: var(--text-soft);}
+.ported .badge-red {background: var(--red-soft); color: var(--red);}
+.ported .input {width: 100%; min-height: 40px; padding: 9px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); font-size: 14.5px; font-family: inherit; background: var(--surface); color: var(--text); transition: border-color var(--t-fast) ease, box-shadow var(--t-fast) ease;}
+.ported .input:hover:not(:disabled) {border-color: #b9bbb5;}
+.ported .input:focus {outline: none; border-color: var(--brand); box-shadow: var(--focus);}
+.ported .input::placeholder {color: var(--text-dim);}
+.ported .label {font-size: 13px; font-weight: 600; color: var(--text); margin-bottom: 6px; display: block;}
+.ported .muted {color: var(--text-dim);}
+.ported .num {font-variant-numeric: tabular-nums;}
+.ported .spacer {flex: 1;}
+.ported .sr-only {position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;}
+.ported .sev {display: inline-flex; align-items: center; padding: 2px 9px; border-radius: 7px; font-size: 12.5px; font-weight: 700; white-space: nowrap;}
+.ported .sev-critical {color: var(--sev-critical); background: var(--sev-critical-soft);}
+.ported .sev-material {color: var(--sev-material); background: var(--sev-material-soft);}
+.ported .sev-minor {color: var(--sev-minor); background: var(--sev-minor-soft);}
+.ported .sev-pass {color: var(--sev-pass); background: var(--sev-pass-soft);}
+.ported .crumbs {min-width: 0;}
+.ported .crumbs ol {display: flex; align-items: center; margin: 0; padding: 0; list-style: none; min-width: 0;}
+.ported .crumbs li {display: flex; align-items: center; min-width: 0; color: var(--text-dim); font-size: 14px;}
+.ported .crumbs li svg {flex: 0 0 auto;}
+.ported .crumbs a {padding: 5px 7px; border-radius: 7px; font-weight: 500; color: var(--text-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px; transition: background var(--t-fast) ease;}
+.ported .crumbs a:hover {background: var(--hover); color: var(--text);}
+.ported .seg {display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; margin-bottom: 14px; border-radius: 11px; background: var(--bg-soft);}
+.ported .seg button {height: 32px; padding: 0 13px; border: 0; border-radius: 8px; background: none; color: var(--text-soft); font-size: 14px; font-weight: 500; transition: background var(--t-fast) ease;}
+.ported .seg button .num {margin-left: 3px; color: var(--text-dim);}
+.ported .seg button:hover:not([aria-pressed="true"]):not(:disabled) {background: var(--hover);}
+.ported .seg button[aria-pressed="true"], .ported .seg button[aria-selected="true"] {background: var(--surface); color: var(--text); font-weight: 600; box-shadow: var(--shadow-card);}
+.ported .seg button:disabled {opacity: .55; cursor: default;}
+@keyframes modal-in { from { opacity: 0; transform: translateY(8px) scale(.975); } }
+@keyframes fade-in { from { opacity: 0; } }
+.ported .field {margin-bottom: 16px;}
+.ported .field-row {display: flex; flex-wrap: wrap; gap: 0 14px;}
+.ported .field-row > .field {flex: 1 1 150px;}
+.ported .field-error {margin: 0 0 14px; padding: 10px 12px; border-radius: 9px; background: var(--red-soft); color: var(--red); font-size: 14px;}
+@media (max-width: 860px) {
+.ported .crumbs li:not(:last-child) {display: none;}
+.ported .crumbs a {max-width: 210px;}
+.ported .page-title {font-size: 26px;}
+}
+.ported .field-hint {margin: 6px 0 0; font-size: 13.5px; color: var(--text-dim); max-width: 66ch;}
+.ported .tabs {display: flex; gap: 26px; margin-bottom: 28px; border-bottom: 1px solid var(--border); overflow-x: auto;}
+.ported .tabs a {flex: 0 0 auto; margin-bottom: -1px; padding: 10px 1px 11px; border-bottom: 2px solid transparent; color: var(--text-soft); font-size: 15px; font-weight: 500; transition: color var(--t-fast) ease;}
+.ported .tabs a:hover {color: var(--text);}
+.ported .tabs a[aria-current] {border-color: var(--accent); color: var(--text); font-weight: 600;}
+@media (max-width: 620px) {
+.ported .tabs {gap: 20px;}
+}
+.ported .an-bar { top: 84px; }

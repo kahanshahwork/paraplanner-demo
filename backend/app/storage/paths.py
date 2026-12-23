@@ -87,6 +87,14 @@ def case_dir(firm: str, team: str, client_id: str, case_id: str) -> Path:
     return cases_dir(firm, team, client_id) / _seg(case_id, "case")
 
 
+def compliance_dir(firm: str, team: str, client_id: str, case_id: str, review_id: str | None = None) -> Path:
+    """Compliance reviews of this advice: one folder a review, with its own copy of the
+    documents it judged, beside acknowledged.json. Inside the case, so a backup carries
+    them and deleting the case takes them."""
+    base = case_dir(firm, team, client_id, case_id) / "compliance"
+    return base / _seg(review_id, "review") if review_id else base
+
+
 def case_meta(firm: str, team: str, client_id: str, case_id: str) -> Path:
     return case_dir(firm, team, client_id, case_id) / "meta.json"
 

@@ -102,7 +102,7 @@ class FakeWorker:
                 p = self.path
                 if p == "/admin/status":
                     kits = {n: outer.kits.get(n, {"published": False})
-                            for n in ("comprehension", "readiness", "soa")}
+                            for n in ("comprehension", "readiness", "soa", "roa")}
                     body = {"kits": kits, "tokens": [{"firm": "SECRET FIRM"}]}
                     if outer.build:
                         body["worker_build"] = outer.build
@@ -249,10 +249,10 @@ live.models = {**MODELS, "soa": {"model": "z-ai/glm-5.1", "effort": "high"}}
 live.providers = {}
 live.rates = {"soa": {"input": 9.0, "output": 9.0, "cached": 9.0}, "currency": "USD"}
 live.release = {"app_version": "0.7.5", "notes": "old", "updated_at": "t"}
-for n in ("comprehension", "readiness", "soa"):
+for n in ("comprehension", "readiness", "soa", "roa"):
     publish_kits.publish_one(n, demo.url, "demo-secret")
 check("publish_one stores each kit on the target and confirms the checksum",
-      sorted(demo.kits) == ["comprehension", "readiness", "soa"] and not live.kits)
+      sorted(demo.kits) == ["comprehension", "readiness", "roa", "soa"] and not live.kits)
 local = publish_kits.local_digests()
 check("what the demo holds equals what the kit files assemble to",
       all(demo.kits[n]["sha256"] == local[n] for n in local))
@@ -353,7 +353,7 @@ demo.kits.clear(); live.kits.clear(); demo.writes.clear(); live.writes.clear()
 r = subprocess.run([sys.executable, str(HERE / "publish_kits.py"), "--target", "demo"],
                    capture_output=True, text=True, env=env, timeout=120)
 check("--target demo publishes to the demo Worker only",
-      r.returncode == 0 and len(demo.kits) == 3 and not live.kits, detail=r.stdout[-300:] + r.stderr[-300:])
+      r.returncode == 0 and len(demo.kits) == 4 and not live.kits, detail=r.stdout[-300:] + r.stderr[-300:])
 
 r = subprocess.run([sys.executable, str(HERE / "publish_kits.py"), "--target", "live"],
                    capture_output=True, text=True, env=env, input="no\n", timeout=120)
@@ -362,7 +362,7 @@ check("--target live asks first, and 'no' publishes nothing",
 
 r = subprocess.run([sys.executable, str(HERE / "publish_kits.py"), "--target", "live", "--yes"],
                    capture_output=True, text=True, env=env, timeout=120)
-check("--yes publishes to live", r.returncode == 0 and len(live.kits) == 3, detail=r.stdout[-300:] + r.stderr[-300:])
+check("--yes publishes to live", r.returncode == 0 and len(live.kits) == 4, detail=r.stdout[-300:] + r.stderr[-300:])
 
 r = subprocess.run([sys.executable, str(HERE / "publish_kits.py"), "--target", "nope"],
                    capture_output=True, text=True, env=env, timeout=60)

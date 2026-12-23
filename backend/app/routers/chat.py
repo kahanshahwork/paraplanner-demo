@@ -62,7 +62,8 @@ from app.storage.chat_store import ChatRepo
 from app.storage.repositories import CCMRepo
 from app.services.model_router import router as model_router
 from app.services.soa import resolve_case, list_case_models, render_ccm_for_prompt
-from app.services.soa_res import soa_system_prompt
+from app.services import run_gateway
+from app.services import roa_inputs
 
 chat_router = APIRouter(prefix="/api/chat", tags=["chat"])
 
@@ -162,16 +163,53 @@ def _with_client(chats: list[dict], team_id: str) -> list[dict]:
     return chats
 
 
+MODES = ("general", "soa", "roa", "compliance")
+# The modes that draft a client document against a case: a case is required, and the
+# reply is split into the document, the adviser notes and the trace.
+DRAFTING = ("soa", "roa")
+
+
+def _mode_of(chat: dict) -> str:
+    """general | soa | roa | compliance. Chats saved before ParaIQ carry no mode: a
+    bound case meant the SoA kit then, so it still does."""
+    m = chat.get("mode")
+    # A general chat with a case bound cannot exist through the API (see
+    # _check_mode); if the file says so anyway, the case wins, as it always did.
+    if m == "general" and chat.get("case_id"):
+        return "soa"
+    if m in MODES:
+        return m
+    return "soa" if chat.get("case_id") else "general"
+
+
+def _task_of(chat: dict) -> str:
+    """The model-assignment task a chat runs under. Each mode has its own, because
+    their costs and their kits are nothing alike."""
+    from app.services import task_models as _tm
+    return {"soa": _tm.SOA, "roa": _tm.ROA, "compliance": _tm.COMPLIANCE_CHAT}.get(_mode_of(chat), _tm.CHAT)
+
+
+def _event_of(chat: dict) -> str:
+    """The telemetry event name. Distinct names, no schema change (see the note
+    where the turn is recorded)."""
+    return {"soa": "soa.chat", "roa": "roa.chat", "compliance": "compliance.chat"}.get(_mode_of(chat), "chat.message")
+
+
+def _purpose_of(chat: dict) -> str:
+    """The run_gateway purpose: which kit this chat reads."""
+    return {"compliance": "compliance_chat", "roa": "roa"}.get(_mode_of(chat), "soa")
+
+
 def _model_or_503(chat: dict, fallback, user=None, team_id=None) -> str:
     """The model assigned to this chat's task. With none assigned the person is told
     so, and the supplier is told too, instead of a run going to some built-in model."""
     from app.services import task_models as _tm
     try:
-        return _tm.require_model(_tm.SOA if chat.get("case_id") else _tm.CHAT, fallback)
+        return _tm.require_model(_task_of(chat), fallback)
     except _tm.NotAssigned as exc:
         try:
             from app.services import telemetry
-            telemetry.record("soa.chat" if chat.get("case_id") else "chat.message",
+            telemetry.record(_event_of(chat),
                              team_id=team_id, user_id=getattr(user, "user_id", None),
                              role=getattr(user, "role", None), ok=False, error=str(exc),
                              meta={"front": "AI", "cat": "route"})
@@ -183,6 +221,20 @@ def _model_or_503(chat: dict, fallback, user=None, team_id=None) -> str:
 class SessionCreate(BaseModel):
     model_id: str = SOA_REASONING_MODEL
     case_id: Optional[str] = None
+    mode: Optional[str] = Field(None, max_length=20)   # general | soa | roa | compliance
+
+
+def _check_mode(mode: str, case_id: Optional[str]) -> None:
+    """The combinations that make sense. soa IS the case-bound kit, so it needs a
+    case; general is the plain chat, so it has none; compliance may have either."""
+    if mode not in MODES:
+        raise HTTPException(400, f"mode must be one of: {', '.join(MODES)}")
+    if mode == "soa" and not case_id:
+        raise HTTPException(400, "an SoA chat needs a case")
+    if mode == "roa" and not case_id:
+        raise HTTPException(400, "a record of advice chat needs a case")
+    if mode == "general" and case_id:
+        raise HTTPException(400, "a general chat has no case; use SoA or compliance mode to attach one")
 
 
 @chat_router.post("/sessions")
@@ -197,8 +249,11 @@ def create_session(body: SessionCreate, user=Depends(current_user), team: Option
     # browser sends is ignored.
     from app.services import task_models as _tm
     from app.core.config import DEFAULT_EXTRACTION_MODEL
-    assigned = _model_or_503({"case_id": body.case_id}, DEFAULT_EXTRACTION_MODEL, user, team_id)
-    return ChatRepo(team_id).create(model_id=assigned, case_id=body.case_id)
+    mode = body.mode or ("soa" if body.case_id else "general")
+    _check_mode(mode, body.case_id)
+    assigned = _model_or_503({"case_id": body.case_id, "mode": mode},
+                             DEFAULT_EXTRACTION_MODEL, user, team_id)
+    return ChatRepo(team_id).create(model_id=assigned, case_id=body.case_id, mode=mode)
 
 
 @chat_router.get("/sessions/{chat_id}")
@@ -215,6 +270,7 @@ class SessionPatch(BaseModel):
     model_id: Optional[str] = Field(None, max_length=200)
     case_id: Optional[str] = Field(None, max_length=64)       # send "" to unbind
     reasoning_effort: Optional[str] = Field(None, max_length=20)
+    mode: Optional[str] = Field(None, max_length=20)
 
 
 @chat_router.patch("/sessions/{chat_id}")
@@ -232,7 +288,27 @@ def patch_session(chat_id: str, body: SessionPatch, user=Depends(current_user), 
         if cid and not resolve_case(cid, team_id):
             raise HTTPException(404, "case not found or has no CCM")
         patch["case_id"] = cid
-    chat = ChatRepo(team_id).update(chat_id, patch)
+    repo = ChatRepo(team_id)
+    current = repo.get(chat_id)
+    if not current:
+        raise HTTPException(404, "chat not found")
+    # The mode after this patch. Binding a case to a general chat makes it an SoA
+    # chat and unbinding the case of an SoA chat makes it general, as it always
+    # did; a compliance chat stays compliance either way. An explicit mode wins.
+    cur_mode = _mode_of(current)
+    new_case = patch["case_id"] if "case_id" in patch else current.get("case_id")
+    if body.mode is not None:
+        new_mode = body.mode
+    elif cur_mode == "general" and new_case:
+        new_mode = "soa"
+    elif cur_mode in DRAFTING and not new_case:
+        new_mode = "general"
+    else:
+        new_mode = cur_mode
+    _check_mode(new_mode, new_case)
+    if new_mode != current.get("mode"):
+        patch["mode"] = new_mode
+    chat = repo.update(chat_id, patch)
     if not chat:
         raise HTTPException(404, "chat not found")
     return chat
@@ -386,7 +462,7 @@ def chat_cases(user=Depends(current_user), team: Optional[str] = None):
 
 
 # ------------------------------------------------------- prompt assembly -----
-def _case_context(case_id: str, team_id: str) -> tuple[str, str]:
+def _case_context(case_id: str, team_id: str, purpose: str = "soa") -> tuple[str, str]:
     """(kit, ccm_block) for a bound case. Raises HTTPException if unusable.
 
     THE KIT FETCH CAN FAIL, AND IT USED TO FAIL AS A 500. soa_system_prompt()
@@ -403,17 +479,31 @@ def _case_context(case_id: str, team_id: str) -> tuple[str, str]:
     """
     resolved = resolve_case(case_id, team_id)
     if not resolved:
-        raise HTTPException(404, "the bound case no longer exists")
+        raise HTTPException(404, "the case this chat was about no longer exists")
     ccm = CCMRepo(team_id).get_current(resolved["client_id"], case_id)
     if ccm is None:
-        raise HTTPException(409, "the bound case has no approved CCM")
+        raise HTTPException(409, "this case has no approved client information yet; confirm the facts first")
+    block = render_ccm_for_prompt(ccm)
+    if purpose == "roa":
+        # The earlier advice and the adviser's record ride after the picture.
+        try:
+            block += "\n\n" + roa_inputs.prompt_block(team_id, resolved["client_id"], case_id)
+        except roa_inputs.NotReady as exc:
+            raise HTTPException(409, str(exc)) from exc
+    res = _resource_or_503(purpose)
+    return res, block
+
+
+def _resource_or_503(purpose: str) -> str:
+    """The kit for this purpose, through the run gateway (the one place that
+    decides where kit text comes from). Failure is told in words, not a trace."""
+    what = ("compliance" if purpose.startswith("compliance")
+            else "record of advice" if purpose == "roa" else "SoA")
     try:
-        res = soa_system_prompt()
+        return run_gateway.system_prompt(purpose)
     except Exception as exc:                        # noqa: BLE001
         raise HTTPException(
-            503, f"the SoA resource is unavailable, so a case-bound chat cannot run: "
-                 f"{exc}") from exc
-    return res, render_ccm_for_prompt(ccm)
+            503, f"the {what} resource is unavailable, so this chat cannot run: {exc}") from exc
 
 
 def _said(m: dict) -> str:
@@ -436,12 +526,19 @@ def _build_messages(chat: dict, new_message: str,
         history = [{"role": m["role"], "content": _said(m)}
                    for m in chat.get("messages", [])]
 
+    # A compliance chat with no case is the kit and the conversation, nothing else.
+    if _mode_of(chat) == "compliance" and not chat.get("case_id"):
+        messages = [{"role": "system", "content": _resource_or_503("compliance_chat")}]
+        messages.extend(history)
+        messages.append({"role": "user", "content": new_message})
+        return messages
+
     if chat.get("case_id"):
         # Shape matched to the terminal runner that works: kit WHOLE as the
         # system message, then the CCM and the instruction together in ONE user
         # turn. No synthetic assistant acknowledgement — the runner has none,
         # and an invented turn is context the model has to reconcile.
-        res, ccm_block = _case_context(chat["case_id"], team_id)
+        res, ccm_block = _case_context(chat["case_id"], team_id, _purpose_of(chat))
         messages = [{"role": "system", "content": res}]
         turns = history + [{"role": "user", "content": new_message}]
         first_user = next((i for i, m in enumerate(turns) if m["role"] == "user"), None)
@@ -473,14 +570,23 @@ def context_estimate(chat_id: str, user=Depends(current_user), team: Optional[st
     if not chat:
         raise HTTPException(404, "chat not found")
     cfg = _model_cfg(chat["model_id"])
+    if _mode_of(chat) == "compliance" and not chat.get("case_id"):
+        res = _resource_or_503("compliance_chat")
+        history = sum(_est_tokens(_said(m)) for m in chat.get("messages", []))
+        return {"case_bound": False, "mode": "compliance",
+                "res_tokens": _est_tokens(res), "ccm_tokens": 0,
+                "history_tokens": history,
+                "prompt_tokens": _est_tokens(res) + history,
+                "model_label": cfg["label"], **_room_report(chat, team_id)}
     if not chat.get("case_id"):
-        return {"case_bound": False, "prompt_tokens": 0,
+        return {"case_bound": False, "mode": _mode_of(chat), "prompt_tokens": 0,
                 "model_label": cfg["label"]}
-    res, ccm_block = _case_context(chat["case_id"], team_id)
+    res, ccm_block = _case_context(chat["case_id"], team_id, _purpose_of(chat))
     history = sum(_est_tokens(_said(m)) for m in chat.get("messages", []))
     prompt = _est_tokens(res) + _est_tokens(ccm_block) + history
     return {
         "case_bound": True,
+        "mode": _mode_of(chat),
         "res_tokens": _est_tokens(res),
         "ccm_tokens": _est_tokens(ccm_block),
         "history_tokens": history,
@@ -505,8 +611,7 @@ def _room_report(chat: dict, team_id: str) -> dict:
                                  ROOM_FLOOR_TOKENS)
     from app.services import task_models as _tm
 
-    model_id = _tm.model_for(_tm.SOA if chat.get("case_id") else _tm.CHAT,
-                             chat.get("model_id"))
+    model_id = _tm.model_for(_task_of(chat), chat.get("model_id"))
     try:
         messages = _build_messages(chat, "", team_id=team_id)
         provider = _mr._provider_of(model_id)
@@ -539,7 +644,7 @@ def _refuse_if_full(chat: dict, team_id: str) -> None:
     if report.get("full"):
         left = report.get("room_left", 0)
         raise HTTPException(413, (
-            f"This conversation has filled the model's window — about "
+            f"This conversation has reached its length limit. About "
             f"{left:,} tokens are left, which is not enough for an answer. "
             f"Nothing has been lost. Ask for a summary of this chat, then "
             f"start a new chat on the same case and paste it in."))
@@ -574,7 +679,7 @@ def _run(chat_id: str, chat: dict, model_id: str, messages: list[dict],
     # exists at all: it was defaulting to "auto", which is sent as nothing, so
     # the setting appeared to do nothing no matter what anyone chose.
     from app.services import task_models as _tm
-    _task = _tm.SOA if chat.get("case_id") else _tm.CHAT
+    _task = _task_of(chat)
     effort = _tm.effort_for(_task)
     if persist_user is not None:
         ChatRepo(team_id).append(chat_id, "user", persist_user)
@@ -597,7 +702,9 @@ def _run(chat_id: str, chat: dict, model_id: str, messages: list[dict],
     # happens on the wire so the person watching never sees a separator or the
     # trace scroll past. An unbound chat has no artefacts and is untouched.
     from app.services.artefact_split import SplitStream, split_text
-    _bound_chat = bool(chat.get("case_id"))
+    # Only a drafted advice document is split into document / notes / trace. A compliance
+    # answer is the answer, shown whole.
+    _bound_chat = _mode_of(chat) in DRAFTING
 
     def event_gen():
         full = []
@@ -722,7 +829,7 @@ def _run(chat_id: str, chat: dict, model_id: str, messages: list[dict],
         _render_issues = _render_lint(_stored) if text else None
         if _render_issues:
             import logging as _logging
-            _logging.getLogger("paraiq.render").warning(
+            _logging.getLogger("paraplanner.render").warning(
                 "reply needed table/figure repair: %s (chat %s)", _render_issues, chat_id)
         # A cancelled reply is SAVED, marked as cut short. Discarding it would
         # lose work the firm has already paid for, and the partial answer is
@@ -757,17 +864,16 @@ def _run(chat_id: str, chat: dict, model_id: str, messages: list[dict],
         # separates them with no schema change and no migration. Bound chat IS
         # the SoA drafting path — stream_soa() in soa.py is dead code, nothing
         # calls it — so the name says soa rather than inventing a third category.
-        _bound = bool(chat.get("case_id"))
+        _bound = _mode_of(chat) != "general"
         _res_version = None
         if _bound:
             try:
-                from app.services.res_client import res_meta
-                _res_version = res_meta("soa").get("version")
+                _res_version = run_gateway.stamp(_purpose_of(chat)).get("version")
             except Exception:                   # noqa: BLE001
                 pass                            # metadata must never fail a turn
 
         telemetry.record(
-            "soa.chat" if _bound else "chat.message",
+            _event_of(chat),
             team_id=team_id,
             user_id=user.user_id, role=user.role,
             model=model_id,
@@ -906,7 +1012,7 @@ def diagnose(chat_id: str, user=Depends(current_user), team: Optional[str] = Non
         raise HTTPException(400, "attach a case first — this diagnoses the case-bound path")
 
     model_id = chat["model_id"]
-    res, ccm_block = _case_context(chat["case_id"], team_id)
+    res, ccm_block = _case_context(chat["case_id"], team_id, _purpose_of(chat))
     ping = "Reply with the single word: ok"
 
     steps = [

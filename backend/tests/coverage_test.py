@@ -179,13 +179,13 @@ def run(client):
 
     real_known = chat_mod._known_model
     real_stream = mr.router.stream
-    real_soa_res = chat_mod.soa_system_prompt
+    real_soa_res = chat_mod.run_gateway.system_prompt
     chat_mod._known_model = lambda mid: True
     # The kit is stubbed too. There are no local kits and no kit service here, so
     # a bound turn correctly refuses with 503 — which is the fix verified just
     # above, and also means the bound branch never runs. A stub kit lets the
     # branch execute; it is not the thing under test.
-    chat_mod.soa_system_prompt = lambda: "STUB SOA RES"
+    chat_mod.run_gateway.system_prompt = lambda purpose: "STUB SOA RES"
 
     def fake_stream(**kwargs):
         # Shape copied from what model_router actually yields: a "done" event
@@ -250,7 +250,7 @@ def run(client):
         # actual code path rather than the stub.
         chat_mod._known_model = real_known
         mr.router.stream = real_stream
-        chat_mod.soa_system_prompt = real_soa_res
+        chat_mod.run_gateway.system_prompt = real_soa_res
 
     print("\n-- an unavailable resource is a 503, not a 500 --------------------")
     # With the stub removed there is no kit, which is exactly a firm whose

@@ -44,6 +44,13 @@ const LINES = {
     "Checking twice. Trust issues are useful.",
     "Almost through. You may resume your coffee.",
   ],
+  compliance: [
+    "Reading the document from start to finish…",
+    "Looking for each requirement in turn…",
+    "Tracing figures back to the client information…",
+    "Reading the footnotes, because somebody should…",
+    "Still going. Long documents are long.",
+  ],
   soa: [
     "Reading the case notes…",
     "Getting the client's situation straight…",
@@ -53,6 +60,12 @@ const LINES = {
     "Checking it reads like a person wrote it…",
     "I know it's taking long, since I cant copy paste like you guys do.",
     "Almost done. Reading it back.",
+  ],
+  roa: [
+    "Reading the earlier advice…",
+    "Working out what has changed since…",
+    "Checking whether a record of advice is allowed here…",
+    "Drafting. It's a long document, so this one takes a while.",
   ],
   chat: [
     "Thinking…",
@@ -64,7 +77,7 @@ const LINES = {
 
 // Chat replies arrive in seconds, so its lines rotate faster. A message that
 // changes every six seconds during a four-second wait is never seen at all.
-const EVERY = { extraction: 6000, review: 5000, soa: 6000, chat: 2600 };
+const EVERY = { extraction: 6000, review: 5000, compliance: 6000, soa: 6000, roa: 6000, chat: 2600 };
 
 export default function Working({ task = "chat", label }) {
   const lines = LINES[task] || LINES.chat;

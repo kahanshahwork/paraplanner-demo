@@ -52,8 +52,9 @@ META_MAX_CHARS = 1400
 META_TEXT_MAX = 80
 
 REPORTED_EVENTS = {
-    "chat.message", "soa.chat", "review.run", "extraction.run",
-    "prepare.run", "app.problem", "telemetry.test",
+    "chat.message", "soa.chat", "roa.chat", "compliance.chat", "compliance.review",
+    "review.run", "extraction.run", "compliance.comprehension",
+    "prepare.run", "app.problem", "telemetry.test", "strategy.run", "fixes.run",
 }
 
 BATCH_SIZE = 50
@@ -540,6 +541,9 @@ def hello() -> dict:
                 if body.get("model_providers") is not None:
                     from app.services import task_models
                     task_models.apply_providers(body["model_providers"])
+                if body.get("host_limits") is not None:
+                    from app.services import task_models
+                    task_models.apply_host_limits(body["host_limits"])
                 if body.get("model_key"):
                     from app.services import activation
                     activation.apply_model_key(body["model_key"])

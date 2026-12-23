@@ -143,12 +143,21 @@ export default function CaseDetail() {
     {
       n: 5,
       title: "Write the SoA",
-      desc: "Opens the chat area with this case attached, so every message can draw on its CCM",
-      to: `/chat?case=${caseId}`,
+      desc: "Opens the SoA section for this case: pick the chats, set out a strategy flow if you want one, and write it",
+      to: `/drafts/new?kind=soa&case=${caseId}`,
       state: !hasCCM ? "locked" : "next",
       status: !hasCCM ? "Needs an approved CCM first"
         : openBlocking > 0 ? `${openBlocking} blocking queries still open` : "Ready to write",
       tone: hasCCM && openBlocking > 0 ? "amber" : null,
+    },
+    {
+      n: 6,
+      title: "Or write a Record of Advice",
+      desc: "Further advice on an earlier Statement of Advice: add that advice and what the adviser confirmed",
+      to: `/drafts/new?kind=roa&case=${caseId}`,
+      state: !hasCCM ? "locked" : "next",
+      status: !hasCCM ? "Needs an approved CCM first" : "For an existing client",
+      tone: null,
     },
   ];
 

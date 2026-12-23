@@ -1,6 +1,6 @@
 import Working from "../../../components/Working";
 import ReasoningPulse from "../../../components/ReasoningPulse";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { api } from "../../../api/client";
 import "./review.css";
@@ -9,6 +9,9 @@ import { exportToWord } from "../../rich/exportWord";
 import RunHistory from "../RunHistory";
 import RunMessage from "../RunMessage";
 import AnswersImport from "./AnswersImport";
+import ReviewOnFile from "./ReviewOnFile";
+import { FileUp, Printer } from "lucide-react";
+import { RowMenu } from "../../../components/ui";
 import { stamp, whenShort } from "../../../lib/datetime";
 
 const GROUPS = [
@@ -26,6 +29,7 @@ export default function Review() {
   const [models, setModels] = useState([]);
   const [live, setLive] = useState(null);   // {stage, message, thinkSince, out, tokens_in, ...}
   const [showDismissed, setShowDismissed] = useState(false);
+  const [view, setView] = useState("file");   // comments on the client file, or the list
   // every review of this case, newest first; the answers file being previewed
   const [runs, setRuns] = useState([]);
   const [importing, setImporting] = useState(null);     // the preview from the server
@@ -189,10 +193,10 @@ export default function Review() {
     const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n;
   });
 
-  const patch = async (findingId, p) => {
+  const patch = useCallback(async (findingId, p) => {
     const r = await api.patchFinding(clientId, caseId, findingId, p);
     setReview(r);
-  };
+  }, [clientId, caseId]);
 
   const grouped = useMemo(() => {
     const g = { blocking: [], conflicts: [], unclear: [] };
@@ -216,55 +220,54 @@ export default function Review() {
       <div className="page-head no-print">
         <div>
           <h2 className="page-title">Initial review</h2>
-          <p className="page-sub">
+          {!review && <p className="page-sub">
             Every gap, conflict and confirmation the advice work will need — checked
             against the requirement index, drafted as adviser queries, in one pass.
-          </p>
+          </p>}
         </div>
         <div className="spacer" />
-        {/* THE PICKER IS GONE. Which model runs a review, and how hard it
-            thinks, is set by the supplier and arrives with the licence. A
-            dropdown here let anyone point a run at the most expensive model in
-            the catalogue, on an account the firm does not pay for, and named
-            the router while doing it. */}
-        <button className="btn btn-primary" onClick={run} disabled={running}>
-          {running ? "Reviewing…" : review ? "Re-run review" : "Run review"}
-        </button>
-        {/* Beside Run, not hidden in the live panel: a review runs for minutes
-            and the person who wants to stop it is looking at this row. */}
+        {/* One row: the next step, the file to send, and the rest in the menu. No model
+            picker: which model runs a review is set by the supplier. */}
+        {!review && (
+          <button className="btn btn-primary" onClick={run} disabled={running}>
+            {running ? "Reviewing…" : "Run review"}
+          </button>
+        )}
+        {/* Beside the title, not hidden in the live panel: a review runs for minutes
+            and the person who wants to stop it is looking here. */}
         {running && (
           <button className="btn stream-stop" onClick={stopRun} disabled={stopping}>
             {stopping ? "Stopping…" : "■ Stop"}
           </button>
         )}
         {review && (
-          <button className="btn" onClick={() => window.print()}>Export PDF</button>
-        )}
-        {review && (
-          <button className="btn" onClick={exportWord} disabled={wordBusy}>
-            {wordBusy ? "Preparing…" : "Export Word"}
-          </button>
-        )}
-        {review && (
           <>
             <input ref={answersFileRef} type="file" accept=".docx" hidden onChange={onAnswersFile} />
-            <button className="btn" onClick={() => answersFileRef.current?.click()} disabled={importBusy}
-              title="Read the adviser's answers out of the Word file you sent them">
-              {importBusy ? "Reading…" : "Import answers (Word)"}
+            <button className="btn" onClick={exportWord} disabled={wordBusy}>
+              {wordBusy ? "Preparing…" : "Export Word"}
             </button>
+            <button className="btn btn-primary" onClick={() => nav(`/clients/${clientId}/cases/${caseId}/verify`)}>
+              Continue to verify →
+            </button>
+            <RowMenu label="More for this review" items={[
+              { label: importBusy ? "Reading the file…" : "Import answers from Word…", icon: FileUp, onSelect: () => answersFileRef.current?.click() },
+              { label: "Print or save as PDF", icon: Printer, onSelect: () => setTimeout(() => window.print(), 50) },
+            ]} />
           </>
-        )}
-        {review && (
-          <button className="btn btn-primary"
-            onClick={() => nav(`/clients/${clientId}/cases/${caseId}/verify`)}>
-            Continue to verify →
-          </button>
         )}
       </div>
 
-      <div className="no-print rv-message">
-        <RunMessage kind="review" value={message} onChange={setMessage} disabled={running} />
-      </div>
+      {review && !running ? (
+        <details className="rv-message rv-again no-print">
+          <summary>Run the review again</summary>
+          <RunMessage kind="review" value={message} onChange={setMessage} />
+          <button className="btn btn-primary" onClick={run}>Run again</button>
+        </details>
+      ) : (
+        <div className="no-print rv-message">
+          <RunMessage kind="review" value={message} onChange={setMessage} disabled={running} />
+        </div>
+      )}
 
       {error && <div className="rv-error no-print">{error}</div>}
       {notice && <div className="rv-notice no-print">{notice}</div>}
@@ -352,14 +355,15 @@ export default function Review() {
               {runs.length > 1 ? ` · run ${runs.length - runs.findIndex((r) => r.run_id === review.review_id)} of ${runs.length}` : ""}
             </span>
             <div className="spacer" />
-            <button className="btn btn-sm" onClick={() => setOpenIds(new Set(
+            {view === "list" && <><button className="btn btn-sm" onClick={() => setOpenIds(new Set(
               [...(review.findings || []).map((f) => f.finding_id), ...(review.confirmations || []).map((c) => c.confirmation_id)]))}>
               Expand all
             </button>
-            <button className="btn btn-sm" onClick={() => setOpenIds(new Set())}>Collapse all</button>
+            <button className="btn btn-sm" onClick={() => setOpenIds(new Set())}>Collapse all</button></>}
           </div>
 
           {/* summary strip */}
+          {view === "list" && (
           <div className="rv-summary no-print">
             <div className="card stat"><span className="stat-label">BLOCKING</span><span className="stat-value tone-red">{counts.blocking ?? 0}</span></div>
             <div className="card stat"><span className="stat-label">CONFLICTS</span><span className="stat-value tone-amber">{counts.conflict ?? 0}</span></div>
@@ -367,11 +371,22 @@ export default function Review() {
             <div className="card stat"><span className="stat-label">CONFIRMATIONS</span><span className="stat-value">{counts.confirmation ?? 0}</span></div>
             <div className="card stat"><span className="stat-label">CANDIDATES</span><span className="stat-value">{counts.candidate ?? 0}</span></div>
           </div>
+          )}
 
           {review.summary?.headline && (
             <div className="rv-headline">{review.summary.headline}</div>
           )}
 
+          <div className="rv-views no-print" role="group" aria-label="How to read the review">
+            <button type="button" aria-pressed={view === "file"} onClick={() => setView("file")}>On the client file</button>
+            <button type="button" aria-pressed={view === "list"} onClick={() => setView("list")}>Query list</button>
+          </div>
+          {view === "file" && (
+            <div className="no-print ported">
+              <ReviewOnFile clientId={clientId} caseId={caseId} review={review} onPatch={patch} showDismissed={showDismissed} />
+            </div>
+          )}
+          <div className={view === "file" ? "rv-offscreen" : undefined}>
           {/* nominated strategies audit */}
           {review.nominated_strategies?.length > 0 && (
             <div className="card rv-section">
@@ -455,6 +470,8 @@ export default function Review() {
               ))}
             </div>
           )}
+
+          </div>
 
           {/* footer controls */}
           <div className="rv-footer no-print">

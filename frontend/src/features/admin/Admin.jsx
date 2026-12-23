@@ -23,12 +23,19 @@ import "./admin.css";
  * allowed; this only decides what is worth showing.
  */
 
-const TASK_ORDER = ["extraction.run", "review.run", "soa.chat", "chat.message"];
+const TASK_ORDER = ["extraction.run", "review.run", "soa.chat", "roa.chat", "strategy.run", "fixes.run",
+  "chat.message", "compliance.comprehension", "compliance.review", "compliance.chat"];
 const TASK_NAMES = {
+  "strategy.run": "Strategy options",
+  "fixes.run": "Ready fixes",
+  "compliance.comprehension": "Compliance document reading",
   "extraction.run": "Extraction",
   "review.run": "Initial review",
   "soa.chat": "SoA drafting",
+  "roa.chat": "Record of advice drafting",
   "chat.message": "Chat",
+  "compliance.review": "Compliance review",
+  "compliance.chat": "Compliance chat",
 };
 
 function fmt(n) {

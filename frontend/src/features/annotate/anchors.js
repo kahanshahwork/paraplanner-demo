@@ -1,0 +1,82 @@
+/**
+ * Finding where a comment belongs in what is on screen. No React here, so it is tested
+ * on its own.
+ *
+ * Words are compared with everything but letters and digits removed, so a quotation
+ * copied from the written source (with its **marks** and table bars) is still found in
+ * the drawn page.
+ */
+const KEEP = /[\p{L}\p{N}]/u;
+
+export function squash(text) {
+  let out = "";
+  for (const ch of String(text || "")) if (KEEP.test(ch)) out += ch.toLowerCase();
+  return out;
+}
+
+/** The words of the screen as one squashed string, each letter knowing where it sits. */
+export function indexText(root) {
+  const doc = root.ownerDocument;
+  const walker = doc.createTreeWalker(root, 4 /* text nodes */);
+  let text = "";
+  const at = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.parentElement?.closest("svg, button, [data-no-anchor]")) continue;
+    const value = node.nodeValue;
+    for (let i = 0; i < value.length; i++) {
+      if (!KEEP.test(value[i])) continue;
+      for (const low of value[i].toLowerCase()) { text += low; at.push([node, i]); }
+    }
+  }
+  return { text, at };
+}
+
+export function rangeFor(index, quote, doc) {
+  const want = squash(quote);
+  if (want.length < 3) return null;
+  const from = index.text.indexOf(want);
+  if (from < 0) return null;
+  const [startNode, startAt] = index.at[from];
+  const [endNode, endAt] = index.at[from + want.length - 1];
+  const range = doc.createRange();
+  range.setStart(startNode, startAt);
+  range.setEnd(endNode, endAt + 1);
+  return range;
+}
+
+/** Where one item points: its quoted words, else the fact it names, else its heading.
+    Returns a Range, an Element, or null (it concerns the document as a whole). */
+export function locate(root, index, item) {
+  const doc = root.ownerDocument;
+  if (item.quote) {
+    const r = rangeFor(index, item.quote, doc);
+    if (r) return r;
+  }
+  for (const key of item.keys || []) {
+    const el = [...root.querySelectorAll("[data-anchor]")].find((x) => x.getAttribute("data-anchor") === key);
+    if (el) return el;
+  }
+  if (item.heading) {
+    const want = squash(item.heading);
+    // The document's own title names the whole of it.
+    if (want === "statementofadvice" || want === "recordofadvice") return null;
+    // The opening heading is the document's title: a matter pointed at it is about the
+    // whole, and belongs in the margin rather than on the title.
+    const hs = [...root.querySelectorAll("h1, h2, h3, h4, h5")].filter((h, i) => i > 0 || h.tagName !== "H1");
+    const hit = hs.find((h) => squash(h.textContent) === want) || hs.find((h) => want && squash(h.textContent).includes(want));
+    if (hit) return hit;
+  }
+  return null;
+}
+
+/** Cards sit level with what they are about, pushed down just enough not to overlap. */
+export function stack(cards, gap = 10) {
+  let floor = 0;
+  const out = {};
+  for (const c of [...cards].sort((a, b) => a.want - b.want)) {
+    const top = Math.max(c.want, floor);
+    out[c.id] = top;
+    floor = top + c.height + gap;
+  }
+  return { tops: out, height: floor };
+}

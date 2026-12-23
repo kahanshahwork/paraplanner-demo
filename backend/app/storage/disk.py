@@ -8,14 +8,40 @@ from pathlib import Path
 import json
 import os
 import tempfile
+import time
 from typing import Any
 
 
 def read_json(path: Path, default: Any = None) -> Any:
     if not path.exists():
         return default
-    with path.open("r", encoding="utf-8") as f:
-        return json.load(f)
+    def load():
+        with path.open("r", encoding="utf-8") as f:
+            return json.load(f)
+    return _when_free(load)
+
+
+# Windows refuses to replace or delete a file that somebody has open, even only to read it
+# (a screen asking how a run is going, a virus scanner), and can refuse to open one in the
+# instant it is being replaced. The wait is short, so try again.
+_BUSY_WAITS = (0.01, 0.02, 0.05, 0.1, 0.2, 0.4, 0.8, 1.6, 3.2)
+
+
+def _when_free(action):
+    for wait in _BUSY_WAITS:
+        try:
+            return action()
+        except PermissionError:
+            time.sleep(wait)
+    return action()                    # still refused: let the caller know
+
+
+def replace(tmp, dest) -> None:
+    _when_free(lambda: os.replace(tmp, dest))
+
+
+def unlink(path: Path, missing_ok: bool = False) -> None:
+    _when_free(lambda: path.unlink(missing_ok=missing_ok))
 
 
 def write_json(path: Path, data: Any) -> None:
@@ -28,7 +54,7 @@ def write_json(path: Path, data: Any) -> None:
             json.dump(data, f, ensure_ascii=False, indent=2)
             f.flush()
             os.fsync(f.fileno())
-        os.replace(tmp, path)          # atomic on POSIX
+        replace(tmp, path)
     finally:
         if os.path.exists(tmp):
             os.remove(tmp)

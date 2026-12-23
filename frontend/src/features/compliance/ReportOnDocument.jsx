@@ -1,0 +1,118 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { Sparkles } from "lucide-react";
+import { api } from "../../api/client";
+import Annotated from "../annotate/Annotated";
+import RichMessage from "../rich/RichMessage";
+import Confirm from "./Confirm";
+import FixBox, { CopyAll } from "../fixes/FixBox";
+import { openRequests, readyForAll } from "../fixes/fixes";
+import { complianceItems, matterFor } from "./onDocument";
+import { steps } from "./compliance";
+
+const NAMES = { must: "Mandatory", figure: "Figures to check", good: "Good to have", best: "Best practice" };
+const SUGGESTED = ["good", "best"];
+
+function Body({ item, fixBox, onAck, onWithdraw, prepared }) {
+  const e = item.entry;
+  const how = e ? steps(e) : [];
+  return (
+    <>
+      {fixBox}
+      {item.line && <><h4>{item.source === "practice" ? "What it would add" : "What was found"}</h4><p>{item.line}</p></>}
+      <Confirm items={e?.confirm} />
+      {item.earlier && <p><strong>Already in the draft's notes:</strong> {item.earlier.title} ({item.earlier.status}).</p>}
+      {item.figures?.length > 0 && item.source !== "sum" && (
+        <><h4>Figures with no clear source</h4>
+          <ul>{item.figures.map((f, i) => <li key={i}>{f.what}: {f.value}{f.needed && `. ${f.needed}`}</li>)}</ul></>
+      )}
+      {!prepared && how.length > 0 && <><h4>How to fix it</h4><ol>{how.map((s, i) => <li key={i}>{s.action && <strong>{s.action}: </strong>}{s.what}{s.who && ` (${s.who})`}</li>)}</ol></>}
+      {e && (
+        <div className="an-actions">
+          {e.ack ? <button type="button" className="btn btn-sm" onClick={() => onWithdraw(e.ack)}>Withdraw acknowledgement</button>
+            : <button type="button" className="btn btn-sm" onClick={() => onAck(e)}>Acknowledge</button>}
+        </div>
+      )}
+    </>
+  );
+}
+
+/** The advice itself with every comment on it, filtered by the three standards. Where the
+    advice is a draft made here, each comment carries its ready wording or its request. */
+export default function ReportOnDocument({ rec, onAck, onWithdraw }) {
+  const [doc, setDoc] = useState(undefined);
+  const [draft, setDraft] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const draftId = rec.draft_id;
+  useEffect(() => { api.getComplianceDocument(rec.review_id).then(setDoc).catch(() => setDoc(null)); }, [rec.review_id]);
+  const load = useCallback(() => (draftId ? api.getDraft(draftId).then(setDraft).catch(() => {}) : null), [draftId]);
+  useEffect(() => { setDraft(null); load(); }, [load]);
+  const moving = Boolean(draft?.progress);
+  useEffect(() => { if (!moving) return undefined; const t = setInterval(load, 1500); return () => clearInterval(t); }, [moving, load]);
+
+  const base = useMemo(() => complianceItems(rec.result, rec.documents, rec.acknowledgements, rec.review_id, draft?.issues || []),
+    [rec, draft]);
+  // The draft keeps what was prepared under the review's own mark, so two reviews never share one.
+  const keyOf = useCallback((id) => `c${rec.review_id.slice(-6)}-${id}`.slice(0, 40), [rec.review_id]);
+  const matter = useCallback((item, answer = "") => ({ ...matterFor(item, answer), id: keyOf(item.id), group: NAMES[item.level] || "" }), [keyOf]);
+
+  const prepare = useCallback(async (matters) => {
+    setError("");
+    try { await api.prepareDraftFixes(draftId, matters); }
+    catch (e) { setError(String(e.message || e)); }
+    await load();
+  }, [draftId, load]);
+  const asked = useRef("");
+  useEffect(() => {
+    if (!draft || draft.state !== "done" || draft.progress || draft.prepare_error || asked.current === rec.review_id) return;
+    const todo = base.filter((i) => !i.done && !draft.fixes?.[keyOf(i.id)]);
+    if (!todo.length) return;
+    asked.current = rec.review_id;
+    prepare(todo.map((i) => matter(i)));
+  }, [draft, base, keyOf, matter, prepare, rec.review_id]);
+
+  const apply = async (ids) => {
+    setBusy(true); setError("");
+    try { setDraft(await api.applyDraftFixes(draftId, ids)); await load(); }
+    catch (e) { setError(String(e.message || e)); }
+    setBusy(false);
+  };
+
+  const fixes = draft?.fixes || {};
+  const preparing = (draft?.progress && draft.preparing) || [];
+  const items = base.map((i) => {
+    const key = keyOf(i.id), fix = fixes[key];
+    const box = (full) => (draft && !i.done ? (
+      <FixBox fix={fix} suggestion={SUGGESTED.includes(i.level)} preparing={preparing.includes(key)} busy={busy || moving} full={full}
+              onApply={() => apply([key])} onAnswer={(a) => prepare([matter(i, a)])} onPrepare={() => prepare([matter(i)])} />
+    ) : null);
+    const applied = fix?.state === "applied";
+    return { ...i, done: i.done || applied, tag: applied ? "Applied" : i.tag,
+             quick: fix || preparing.includes(key) ? box(false) : null,
+             body: <Body item={i} fixBox={box(true)} prepared={!!fix} onAck={onAck} onWithdraw={onWithdraw} /> };
+  });
+  const matters = base.map((i) => ({ id: keyOf(i.id), suggestion: SUGGESTED.includes(i.level), done: i.done }));
+  const ready = readyForAll(matters, fixes);
+  const requests = openRequests(matters, fixes);
+  const applied = matters.filter((m) => fixes[m.id]?.state === "applied").length;
+
+  if (doc === undefined) return <p className="muted">Opening the document…</p>;
+  if (!doc?.text) return <p className="muted">The words of this document are not held, so the findings are listed in the other tabs.</p>;
+  return (
+    <>
+      {error && <p className="muted" role="alert">{error}</p>}
+      {draft?.prepare_error && <p className="muted" role="alert">{draft.prepare_error}</p>}
+      {moving && <p className="muted">Orin is preparing the wording and the requests. The draft does not change until you apply.</p>}
+      {applied > 0 && <p className="muted">{applied} applied to the draft. This page shows the words as they were checked. <Link to={`/drafts/${draftId}`}>Open the draft</Link> to check compliance again.</p>}
+      <Annotated items={items} names={NAMES} version={rec.review_id} extra={(ready.length > 0 || requests.length > 0) && (
+        <>
+          <CopyAll requests={requests} />
+          {ready.length > 0 && <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => apply(ready)}><Sparkles size={14} aria-hidden="true" />Apply all {ready.length}</button>}
+        </>
+      )}>
+        {doc.markdown || doc.text.includes("|---") ? <div className="markdown"><RichMessage text={doc.text} /></div> : <div className="od-plain">{doc.text}</div>}
+      </Annotated>
+    </>
+  );
+}

@@ -50,7 +50,7 @@ class ChatRepo:
                 data = disk.read_json(p)
                 if data:
                     out.append({k: data.get(k) for k in
-                                ("chat_id", "title", "model_id", "case_id",
+                                ("chat_id", "title", "model_id", "case_id", "mode",
                                  "created_at", "updated_at")}
                                | {"message_count": len(data.get("messages", [])),
                                   "totals": data.get("totals",
@@ -61,12 +61,14 @@ class ChatRepo:
         return disk.read_json(self._file(chat_id), default=None)
 
     def create(self, model_id: str, case_id: Optional[str] = None,
-               title: str = "New chat") -> dict:
+               title: str = "New chat", mode: Optional[str] = None) -> dict:
         chat = {
             "chat_id": f"chat_{uuid.uuid4().hex[:10]}",
             "title": title,
             "model_id": model_id,
             "case_id": case_id,
+            # "roa": a case-bound chat that writes a record of advice. None: as before.
+            "mode": mode,
             "reasoning_effort": None,
             "created_at": _now(),
             "updated_at": _now(),
@@ -80,7 +82,7 @@ class ChatRepo:
         chat = self.get(chat_id)
         if not chat:
             return None
-        for k in ("title", "model_id", "case_id", "reasoning_effort"):
+        for k in ("title", "model_id", "case_id", "mode", "reasoning_effort"):
             if k in patch:
                 chat[k] = patch[k]
         chat["updated_at"] = _now()

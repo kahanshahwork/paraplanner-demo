@@ -25,8 +25,8 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-KITS = ("comprehension", "readiness", "soa")
-KBS = ("comprehension-kit", "advice-gate-kit", "soa-writer-kit")
+KITS = ("comprehension", "readiness", "soa", "roa")
+KBS = ("comprehension-kit", "advice-gate-kit", "soa-writer-kit", "roa-writer-kit")
 DEFAULT_KB = r"C:\paraplanner-knowledgebase"
 DEFAULT_MASTER = r"C:\adviseriq-knowledgebase"
 

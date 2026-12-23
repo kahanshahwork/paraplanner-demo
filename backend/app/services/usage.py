@@ -29,6 +29,12 @@ from app.storage import db
 EVENT_LABELS = {
     "chat.message": "Chat",
     "soa.chat": "SoA drafting",
+    "roa.chat": "Record of advice drafting",
+    "strategy.run": "Strategy options",
+    "fixes.run": "Ready fixes and requests",
+    "compliance.chat": "Compliance chat",
+    "compliance.review": "Compliance review",
+    "compliance.comprehension": "Compliance document reading",
     "review.run": "Initial review",
     "extraction.run": "Extraction",
     "prepare.run": "Document preparation",
@@ -131,7 +137,9 @@ def rates() -> dict:
     raw = _settings.get(RATES_KEY)
     zero = {"input": 0.0, "output": 0.0, "cached": 0.0}
     out = {"extraction": dict(zero), "review": dict(zero), "soa": dict(zero),
-           "chat": dict(zero), "currency": "USD"}
+           "chat": dict(zero), "compliance": dict(zero),
+           "compliance_chat": dict(zero), "compliance_comprehension": dict(zero),
+           "strategy": dict(zero), "fixes": dict(zero), "currency": "USD"}
     try:
         if raw:
             out.update(_j.loads(raw))
@@ -142,7 +150,10 @@ def rates() -> dict:
 
 # Which rate card each task is billed on.
 _EVENT_TASK = {"extraction.run": "extraction", "review.run": "review",
-               "soa.chat": "soa", "chat.message": "chat"}
+               "soa.chat": "soa", "roa.chat": "roa", "chat.message": "chat",
+               "compliance.chat": "compliance_chat", "compliance.review": "compliance",
+               "compliance.comprehension": "compliance_comprehension",
+               "strategy.run": "strategy", "fixes.run": "fixes"}
 
 
 def cost_of(row: dict, r: Optional[dict] = None) -> float:
@@ -164,7 +175,10 @@ def cost_of(row: dict, r: Optional[dict] = None) -> float:
     # ~56; one blended rate has to be wrong for both. Falls back to the old
     # single-card shape so an install still holding it keeps pricing rather
     # than quietly costing every run at zero.
-    card = r.get(_EVENT_TASK.get(str(row.get("event") or "")))
+    task = _EVENT_TASK.get(str(row.get("event") or ""))
+    card = r.get(task)
+    if task in ("roa", "strategy", "fixes") and not (isinstance(card, dict) and any(card.values())):
+        card = r.get("soa")              # no rate of its own yet: priced as an SoA turn
     if not isinstance(card, dict):
         card = r if any(k in r for k in ("input", "output", "cached")) else {}
     r = card

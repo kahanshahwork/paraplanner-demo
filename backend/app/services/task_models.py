@@ -45,8 +45,25 @@ EXTRACTION = "extraction"
 REVIEW = "review"
 SOA = "soa"
 CHAT = "chat"
+# ParaIQ adds two: the compliance review of an advice document, and the
+# compliance chat mode. Named "compliance", never "review": REVIEW is the older
+# initial review of the client picture and the two must never be mistaken.
+COMPLIANCE = "compliance"
+COMPLIANCE_CHAT = "compliance_chat"
+# Reading the client's documents for a compliance check of uploaded files. When the
+# control panel has not set it, the ordinary extraction model does the job.
+COMPLIANCE_COMPREHENSION = "compliance_comprehension"
 
-TASKS = (EXTRACTION, REVIEW, SOA, CHAT)
+# Drafting a record of advice. When the control panel has not set it, the SoA's model
+# and effort do the job, so a PC is not left unable to draft until someone sets it.
+ROA = "roa"
+
+# Two calls of the drafting section. Unset, each uses the model of the document it serves
+# (SoA or record of advice), and the control panel says so.
+STRATEGY = "strategy"
+FIXES = "fixes"
+
+TASKS = (EXTRACTION, REVIEW, SOA, ROA, STRATEGY, FIXES, CHAT, COMPLIANCE, COMPLIANCE_CHAT, COMPLIANCE_COMPREHENSION)
 
 SETTING_KEY = "PP_TASK_MODELS"
 
@@ -60,6 +77,9 @@ SETTING_KEY = "PP_TASK_MODELS"
 # serve. An empty or missing entry means a plain call with no provider block,
 # which is the behaviour of every model nobody has configured.
 PROVIDERS_KEY = "PP_MODEL_PROVIDERS"
+# Pictures and megabytes one request may carry, by hosting service, as measured and
+# entered on the control panel: {"baseten": {"images": 64, "mb": 16}}.
+HOST_LIMITS_KEY = "PP_HOST_LIMITS"
 
 # Only these efforts are accepted. A value typed into the control panel that
 # this version does not understand is dropped rather than forwarded — an
@@ -92,6 +112,8 @@ def for_task(task: str) -> tuple[Optional[str], Optional[str]]:
     "use your built-in default".
     """
     entry = _assignments().get(task) or {}
+    if task == ROA and not (isinstance(entry, dict) and entry.get("model")):
+        entry = _assignments().get(SOA) or {}
     if not isinstance(entry, dict):
         return None, None
 
@@ -146,6 +168,35 @@ def providers_for(model_id: str) -> list:
     if not isinstance(entry, list):
         return []
     return [str(p).strip() for p in entry if str(p or "").strip()][:2]
+
+
+def host_limits() -> dict:
+    raw = _settings.get(HOST_LIMITS_KEY)
+    if isinstance(raw, dict):
+        return raw
+    try:
+        parsed = json.loads(raw or "{}")
+        return parsed if isinstance(parsed, dict) else {}
+    except Exception:                               # noqa: BLE001
+        return {}
+
+
+def apply_host_limits(table: Optional[dict]) -> bool:
+    """Adopt the per-host limits handed down. Absent leaves them alone; empty clears."""
+    if not isinstance(table, dict):
+        return False
+    clean = {}
+    for host, entry in table.items():
+        if not isinstance(entry, dict):
+            continue
+        kept = {k: int(entry[k]) for k in ("images", "mb")
+                if isinstance(entry.get(k), (int, float)) and 0 < entry[k] <= 10000}
+        if kept:
+            clean[str(host).strip().lower()] = kept
+    if clean == host_limits():
+        return False
+    _settings.set_many({HOST_LIMITS_KEY: json.dumps(clean)})
+    return True
 
 
 def apply_providers(mapping: Optional[dict]) -> bool:
@@ -206,10 +257,20 @@ def effort_for(task: str, default: Optional[str] = None) -> Optional[str]:
     return effort or default
 
 
+def comprehension_for(purpose: Optional[str], fallback: Optional[str] = None) -> tuple[str, Optional[str], str]:
+    """(model, effort, usage event) for reading a case's documents."""
+    if purpose == "compliance":
+        model, effort = for_task(COMPLIANCE_COMPREHENSION)
+        if not model:
+            model, effort = require_model(EXTRACTION, fallback), effort_for(EXTRACTION)
+        return model, effort, "compliance.comprehension"
+    return require_model(EXTRACTION, fallback), effort_for(EXTRACTION), "extraction.run"
+
+
 def is_assigned() -> bool:
     """Has the control plane sent an assignment for every task?"""
     table = _assignments()
-    return all((table.get(t) or {}).get("model") for t in TASKS)
+    return all((table.get(t) or {}).get("model") for t in TASKS if t not in (COMPLIANCE_COMPREHENSION, ROA, STRATEGY, FIXES))
 
 
 def summary() -> dict:

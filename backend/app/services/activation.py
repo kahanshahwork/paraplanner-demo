@@ -334,6 +334,7 @@ def activate(licence_key: str, control_url: Optional[str] = None) -> dict:
     # failing — an older licence that predates this must keep working.
     try:
         from app.services import task_models
+        task_models.apply_host_limits(config.get("host_limits"))
         task_models.apply(config.get("models"))
         task_models.apply_providers(config.get("model_providers"))
     except Exception:                               # noqa: BLE001

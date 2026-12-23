@@ -4,6 +4,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, useCallback } from "rea
 import { useSearchParams, Link } from "react-router-dom";
 import { api, API_BASE } from "../../api/client";
 import "./chat.css";
+import RoaPanel from "./RoaPanel";
 import Orin, { OrinGreeting } from "../../components/Orin";
 import RichMessage from "../rich/RichMessage";
 import { splitArtefacts } from "../rich/richText";
@@ -68,6 +69,7 @@ export default function Chat() {
   const [cases, setCases] = useState([]);
   const [chat, setChat] = useState(null);
   const [input, setInput] = useState("");
+  const [roaReady, setRoaReady] = useState(false);
   const [error, setError] = useState("");
   const [ready, setReady] = useState(false);
   const [ctx, setCtx] = useState(null);
@@ -117,13 +119,17 @@ export default function Chat() {
   const wantCase = params.get("case");
   useEffect(() => {
     if (!ready || !wantCase || !models.length) return;
-    const existing = sessions.find((s) => s.case_id === wantCase);
+    const asked = params.get("mode") === "roa" ? "roa" : "soa";
+    const existing = sessions.find((s) => s.case_id === wantCase && (s.mode === "roa" ? "roa" : "soa") === asked);
     (existing ? api.getChat(existing.chat_id)
-      : api.createChat({ model_id: models[0].id, case_id: wantCase }))
+      : api.createChat({ model_id: models[0].id, case_id: wantCase, mode: asked }))
       .then((c) => { setChat(c); setParams({}, { replace: true }); refreshSessions(); })
       .catch((e) => setError(String(e.message || e)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, wantCase, models.length]);
+
+  // Readiness belongs to the case on screen.
+  useEffect(() => { setRoaReady(false); }, [chat?.case_id]);
 
   useEffect(() => {
     if (!chat) { setCtx(null); return; }
@@ -174,6 +180,9 @@ export default function Chat() {
   const model = models.find((m) => m.id === chat?.model_id) || models[0];
   const effort = chat?.reasoning_effort ?? model?.default_reasoning ?? null;
   const boundCase = cases.find((c) => c.id === chat?.case_id);
+  // A case-bound chat writes an SoA, or a record of advice on earlier advice.
+  const roa = Boolean(chat?.case_id) && chat?.mode === "roa";
+  const needsInputs = roa && !roaReady;
   const rail = groupChats(sessions);
   const toggleClient = (key) => setCollapsed((c) => {
     const next = { ...c, [key]: !c[key] };
@@ -328,7 +337,7 @@ export default function Chat() {
 
   const send = async () => {
     const message = input.trim();
-    if (!message || streaming) return;
+    if (!message || streaming || needsInputs) return;
     let active = chat;
     if (!active) {
       const model_id = models[0]?.id;
@@ -409,7 +418,7 @@ export default function Chat() {
     setExporting(i); setNotice(""); setError("");
     try {
       const label = boundCase?.label || chat?.title || "";
-      const base = kind === "notes" ? "Adviser notes" : "Statement of Advice";
+      const base = kind === "notes" ? "Adviser notes" : roa ? "Record of Advice" : "Statement of Advice";
       const warnings = await exportToWord(
         kind === "notes" ? `# Adviser notes\n\n${markdown}` : markdown,
         `${safeFilename(`${base} - ${label}`) || base}.docx`,
@@ -524,6 +533,18 @@ export default function Chat() {
             <option value="">No case — general chat</option>
             {cases.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
           </select>
+          {/* Documents are written in the SoA and RoA section. A chat answers about the
+              case or about compliance; one already writing a record of advice keeps it. */}
+          {chat && (
+            <select className="chatbar-select" aria-label="Kind of chat"
+              value={chat.mode === "compliance" ? "compliance" : roa ? "roa" : chat.case_id ? "soa" : "general"}
+              onChange={(e) => patchChat({ mode: e.target.value })} disabled={streaming}>
+              {chat.case_id ? <option value="soa">About the case</option>
+                : <option value="general">General questions</option>}
+              {roa && <option value="roa">Record of Advice</option>}
+              <option value="compliance">Compliance questions</option>
+            </select>
+          )}
 
           <div className="spacer" />
 
@@ -552,6 +573,8 @@ export default function Chat() {
             and paste it in. Nothing here is lost.
           </div>
         )}
+
+        {roa && <RoaPanel key={chat.case_id} caseId={chat.case_id} onReady={setRoaReady} />}
 
         <div className="chatthread" ref={threadRef} onScroll={onScroll}>
           {/* AN EMPTY THREAD, not "no chat selected". This was `!chat`, so the
@@ -724,7 +747,7 @@ export default function Chat() {
                     {/* A case-bound turn is an SoA draft and takes minutes,
                         so it gets the longer lines and the slower rotation.
                         The chat lines are written for a few seconds. */}
-                    <Working task={chat?.case_id ? "soa" : "chat"}
+                    <Working task={chat?.mode === "compliance" ? "compliance" : chat?.case_id ? (roa ? "roa" : "soa") : "chat"}
                              label={idle >= 45000 ? waitLabel : undefined} />
                     <small>{fmtElapsed(Date.now() - live.startedAt)}</small>
                   </div>
@@ -788,7 +811,7 @@ export default function Chat() {
           )}
           <div className="chatcomposer-box">
             <textarea ref={taRef} className="chatcomposer-input" rows={1}
-              placeholder={boundCase
+              placeholder={needsInputs ? "Add the earlier advice and the adviser's confirmation above first" : boundCase
                 ? `Message about ${boundCase.label}…`
                 : "Message… (Enter to send, Shift+Enter for a new line)"}
               value={input} disabled={streaming}
@@ -797,7 +820,7 @@ export default function Chat() {
             {streaming
               ? <button className="btn chatcomposer-btn stop" onClick={stop}>■ Stop</button>
               : <button className="btn btn-primary chatcomposer-btn" onClick={send}
-                  disabled={!input.trim()}>Send</button>}
+                  disabled={!input.trim() || needsInputs}>Send</button>}
           </div>
           <div className="chatcomposer-hint">
             {streaming && !liveHere

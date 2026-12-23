@@ -87,9 +87,11 @@ class Case(BaseModel):
     created_at: str = Field(default_factory=_now)
     updated_at: str = Field(default_factory=_now)
     ccm_version: int = 0                  # 0 = no CCM yet
+    purpose: Optional[Literal["compliance"]] = None   # made for a compliance check of uploaded documents
 
 
 class CaseCreate(BaseModel):
+    purpose: Optional[Literal["compliance"]] = None
     client_id: str = Field(max_length=64)
     year: str = Field(max_length=20)
     name: str = Field(max_length=200)

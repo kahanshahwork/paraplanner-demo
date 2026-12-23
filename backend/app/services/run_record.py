@@ -15,7 +15,9 @@ from __future__ import annotations
 import re
 from typing import Any, Optional
 
-AI_EVENTS = {"extraction.run", "review.run", "soa.chat", "chat.message"}
+AI_EVENTS = {"extraction.run", "review.run", "soa.chat", "roa.chat", "chat.message",
+             "compliance.chat", "compliance.review", "compliance.comprehension",
+             "strategy.run", "fixes.run"}
 
 _HTTP = re.compile(r"^\s*(\d{3})\s*:")
 _ALNUM = re.compile(r"[^a-z0-9]")

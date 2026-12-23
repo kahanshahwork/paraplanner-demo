@@ -202,3 +202,7 @@
 .ai-replace { font-size: 12px; color: var(--amber); margin-top: 3px; }
 .ai-unmatched { margin-top: 10px; }
 .ai-err { color: var(--red); margin-top: 8px; }
+
+.rv-again summary { cursor: pointer; width: fit-content; color: var(--text-dim, #676e71); font-size: .88rem; }
+.rv-again[open] summary { margin-bottom: 8px; }
+.rv-again > .btn { margin-top: 8px; }

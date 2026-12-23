@@ -93,7 +93,7 @@ def reload_settings() -> None:
 # in the first place. "_cache" does not.
 CACHE_DIR = DATA_ROOT / "_cache"
 
-KNOWN_RES = ("comprehension", "readiness", "soa")
+KNOWN_RES = ("comprehension", "readiness", "soa", "roa", "compliance", "compliance_chat")
 
 try:
     from app.res_local import loader as _local

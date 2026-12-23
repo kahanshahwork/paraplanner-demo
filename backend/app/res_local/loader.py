@@ -14,6 +14,7 @@ SPEC = {
     "readiness": ["1_identity_and_craft.md", "2_guards.md",
                   "requirement_index.json", "3_output_spec.md"],
     "soa": None,
+    "roa": None,      # like soa: the layer files, in layer order
 }
 
 INDEX_BANNER = (
@@ -28,7 +29,7 @@ def files(name: str) -> list[str]:
     listed = SPEC[name]
     if listed is not None:
         return listed
-    soa_dir = DIR / "soa"
+    soa_dir = DIR / name
     if not soa_dir.is_dir():
         raise RuntimeError(f"the folder {soa_dir} does not exist")
     found = sorted(
