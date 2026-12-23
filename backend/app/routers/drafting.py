@@ -45,13 +45,20 @@ def _refuse(exc: Exception) -> HTTPException:
     return HTTPException(409, str(exc))
 
 
-def _model(kind: str) -> tuple[str, Optional[str], str]:
+def _model(kind: str, own: Optional[str] = None) -> tuple[str, Optional[str], str]:
+    """The model for drafting, or for a call with a choice of its own (`own`), which
+    uses the document's drafting model until one is set."""
     task = task_models.ROA if kind == "roa" else task_models.SOA
+    event = "roa.chat" if kind == "roa" else "soa.chat"
+    if own:
+        event = f"{own}.run"
+        if task_models.model_for(own):
+            task = own
     try:
         model = task_models.require_model(task, DEFAULT_EXTRACTION_MODEL)
     except task_models.NotAssigned as exc:
         raise HTTPException(503, str(exc)) from exc
-    return model, task_models.effort_for(task), "roa.chat" if kind == "roa" else "soa.chat"
+    return model, task_models.effort_for(task), event
 
 
 def _public(rec: dict) -> dict:
@@ -135,7 +142,7 @@ def run_strategy(case_id: str, body: AssessBody, request: Request, user=Depends(
         raise HTTPException(400, "Choose a Statement of Advice or a record of advice.")
     # A record of advice is assessed with its own method and with the earlier advice in view.
     system, block = _case_context(case_id, team_id, body.kind)
-    model, effort, event = _model(body.kind)
+    model, effort, event = _model(body.kind, task_models.STRATEGY)
     review = readiness.get_review(client_id, case_id, team=team_id)
     instruction = drafting.strategy_instruction(drafting.get_plan(team_id, client_id, case_id),
                                                 drafting.review_answers(review),
@@ -273,7 +280,7 @@ def prepare(draft_id: str, body: Prepare, request: Request, user=Depends(current
     if rec.get("progress"):
         raise HTTPException(409, "This draft is busy. Wait for it to finish.")
     system, block = _case_context(case_id, team_id, rec["kind"])
-    model, effort, event = _model(rec["kind"])
+    model, effort, event = _model(rec["kind"], task_models.FIXES)
     matters = [m.model_dump() for m in body.matters]
     instruction = drafting.fix_instruction(rec.get("document", ""), matters)
     try:

@@ -534,6 +534,8 @@ async function adminInner(request, env, path) {
     const rates = {
       extraction: one(r.extraction), review: one(r.review),
       soa: one(r.soa), roa: one(r.roa), chat: one(r.chat),
+      strategy: one(r.strategy), fixes: one(r.fixes),
+      compliance_comprehension: one(r.compliance_comprehension),
       compliance: one(r.compliance), compliance_chat: one(r.compliance_chat),
       currency: String(r.currency || "USD").slice(0, 8).toUpperCase(),
     };
@@ -1810,7 +1812,7 @@ async function globalModels(env) {
  * VALIDATED HERE RATHER THAN AT THE APP. An unknown effort reaching OpenRouter
  * is a 400 on somebody's review, and the person who typed it is not the person
  * who sees the failure. */
-const TASKS = ["extraction", "review", "soa", "roa", "chat", "compliance", "compliance_chat",
+const TASKS = ["extraction", "review", "soa", "roa", "strategy", "fixes", "chat", "compliance", "compliance_chat",
                "compliance_comprehension"];
 const EFFORTS = ["auto", "minimal", "low", "medium", "high", "xhigh"];
 
@@ -2233,7 +2235,7 @@ async function pcAdmin(request, env, path) {
       env.DB.prepare(
         `SELECT install_id, COUNT(*) AS runs,
                 SUM(CASE WHEN ok = 0 AND IFNULL(error,'') <> 'cancelled' THEN 1 ELSE 0 END) AS failed
-           FROM events WHERE day >= ?1 AND event IN ('extraction.run','review.run','soa.chat','roa.chat','chat.message','compliance.review','compliance.chat','compliance.comprehension') GROUP BY install_id`
+           FROM events WHERE day >= ?1 AND event IN ('extraction.run','review.run','soa.chat','roa.chat','strategy.run','fixes.run','chat.message','compliance.review','compliance.chat','compliance.comprehension') GROUP BY install_id`
       ).bind(day(1)),
       env.DB.prepare(
         `SELECT install_id, COUNT(*) AS n FROM events
@@ -2246,21 +2248,21 @@ async function pcAdmin(request, env, path) {
       env.DB.prepare(
         `SELECT e.install_id, e.ts, e.event, e.ok, e.ms, e.model, e.error, e.meta FROM events e
           WHERE e.id IN (SELECT MAX(id) FROM events WHERE day >= ?1
-                           AND event IN ('extraction.run','review.run','soa.chat','roa.chat','chat.message','compliance.review','compliance.chat','compliance.comprehension') GROUP BY install_id)`
+                           AND event IN ('extraction.run','review.run','soa.chat','roa.chat','strategy.run','fixes.run','chat.message','compliance.review','compliance.chat','compliance.comprehension') GROUP BY install_id)`
       ).bind(day(7)),
       env.DB.prepare(
         `SELECT e.install_id, e.ts, e.event, e.error, e.meta FROM events e
           WHERE e.id IN (SELECT MAX(id) FROM events WHERE day >= ?1 AND ok = 0 AND IFNULL(error,'') <> 'cancelled'
-                           AND event IN ('extraction.run','review.run','soa.chat','roa.chat','chat.message','compliance.review','compliance.chat','compliance.comprehension') GROUP BY install_id)`
+                           AND event IN ('extraction.run','review.run','soa.chat','roa.chat','strategy.run','fixes.run','chat.message','compliance.review','compliance.chat','compliance.comprehension') GROUP BY install_id)`
       ).bind(day(7)),
       env.DB.prepare(
         `SELECT e.install_id, e.ts, e.event, e.error, e.meta FROM events e
           WHERE e.id IN (SELECT MAX(id) FROM events WHERE day >= ?1 AND ok = 0 AND IFNULL(error,'') <> 'cancelled'
-                           AND event NOT IN ('extraction.run','review.run','soa.chat','roa.chat','chat.message','compliance.review','compliance.chat','compliance.comprehension') GROUP BY install_id)`
+                           AND event NOT IN ('extraction.run','review.run','soa.chat','roa.chat','strategy.run','fixes.run','chat.message','compliance.review','compliance.chat','compliance.comprehension') GROUP BY install_id)`
       ).bind(day(7)),
       env.DB.prepare(
         `SELECT install_id, COUNT(*) AS n FROM events
-          WHERE day >= ?1 AND ok = 0 AND IFNULL(error,'') <> 'cancelled' AND event NOT IN ('extraction.run','review.run','soa.chat','roa.chat','chat.message','compliance.review','compliance.chat','compliance.comprehension') GROUP BY install_id`
+          WHERE day >= ?1 AND ok = 0 AND IFNULL(error,'') <> 'cancelled' AND event NOT IN ('extraction.run','review.run','soa.chat','roa.chat','strategy.run','fixes.run','chat.message','compliance.review','compliance.chat','compliance.comprehension') GROUP BY install_id`
       ).bind(day(1)),
       env.DB.prepare("SELECT app_version FROM release_channel WHERE id = 1"),
       env.DB.prepare(
@@ -2633,11 +2635,14 @@ function drill(hash,short){
    sending them to another app to answer it defeats the point of a status
    page. */
 function showModels(m){
-  var order=["extraction","review","soa","roa","chat","compliance_comprehension","compliance","compliance_chat"];
+  var order=["extraction","review","soa","roa","strategy","fixes","chat","compliance_comprehension","compliance","compliance_chat"];
   var names={extraction:"Extraction",review:"Initial review",
-             soa:"SoA drafting",roa:"Record of advice drafting",chat:"Chat",compliance:"Compliance SoA review",
+             soa:"SoA drafting",roa:"Record of advice drafting",strategy:"Strategy options",
+             fixes:"Ready fixes and requests",chat:"Chat",compliance:"Compliance SoA review",
              compliance_comprehension:"Compliance comprehension",
              compliance_chat:"Compliance chat"};
+  var uses={roa:"SoA drafting's",strategy:"the drafting model",fixes:"the drafting model",
+            compliance_comprehension:"Extraction's"};
   var h="",any=false;
   order.forEach(function(k){
     var v=(m||{})[k];
@@ -2646,7 +2651,7 @@ function showModels(m){
       +(v&&v.model
         ? '<span class="mono">'+esc(v.model)+'</span>'
           +'<span class="pill dim">'+esc(v.effort||"auto")+'</span>'
-        : '<span class="pill warn">not set</span>')+'</div>';
+        : '<span class="pill warn">'+(uses[k]?"not set: uses "+uses[k]:"not set")+'</span>')+'</div>';
   });
   document.getElementById("models").innerHTML='<div class="card">'+h
     +(any?'':'<div class="muted" style="margin-top:8px">Set these in the '

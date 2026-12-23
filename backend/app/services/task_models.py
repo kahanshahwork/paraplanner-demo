@@ -58,7 +58,12 @@ COMPLIANCE_COMPREHENSION = "compliance_comprehension"
 # and effort do the job, so a PC is not left unable to draft until someone sets it.
 ROA = "roa"
 
-TASKS = (EXTRACTION, REVIEW, SOA, ROA, CHAT, COMPLIANCE, COMPLIANCE_CHAT, COMPLIANCE_COMPREHENSION)
+# Two calls of the drafting section. Unset, each uses the model of the document it serves
+# (SoA or record of advice), and the control panel says so.
+STRATEGY = "strategy"
+FIXES = "fixes"
+
+TASKS = (EXTRACTION, REVIEW, SOA, ROA, STRATEGY, FIXES, CHAT, COMPLIANCE, COMPLIANCE_CHAT, COMPLIANCE_COMPREHENSION)
 
 SETTING_KEY = "PP_TASK_MODELS"
 
@@ -265,7 +270,7 @@ def comprehension_for(purpose: Optional[str], fallback: Optional[str] = None) ->
 def is_assigned() -> bool:
     """Has the control plane sent an assignment for every task?"""
     table = _assignments()
-    return all((table.get(t) or {}).get("model") for t in TASKS if t not in (COMPLIANCE_COMPREHENSION, ROA))
+    return all((table.get(t) or {}).get("model") for t in TASKS if t not in (COMPLIANCE_COMPREHENSION, ROA, STRATEGY, FIXES))
 
 
 def summary() -> dict:

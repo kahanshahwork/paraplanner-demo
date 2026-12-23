@@ -54,7 +54,7 @@ META_TEXT_MAX = 80
 REPORTED_EVENTS = {
     "chat.message", "soa.chat", "roa.chat", "compliance.chat", "compliance.review",
     "review.run", "extraction.run", "compliance.comprehension",
-    "prepare.run", "app.problem", "telemetry.test",
+    "prepare.run", "app.problem", "telemetry.test", "strategy.run", "fixes.run",
 }
 
 BATCH_SIZE = 50
