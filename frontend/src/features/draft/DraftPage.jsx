@@ -1,3 +1,4 @@
+import { RowMenu } from "../../components/ui";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { FileDown, Pencil, ShieldCheck, Sparkles, Trash2, Undo2 } from "lucide-react";
@@ -44,11 +45,9 @@ function Overview({ issues, onOpen }) {
   const c = counts(issues);
   return (
     <div className="ov">
-      <div className="ov-stats">
-        <div className="red"><b>{c.must}</b><span>to settle before issue</span></div>
-        <div className="amber"><b>{c.good + c.best}</b><span>worth checking</span></div>
-        <div className="violet"><b>{c.idea}</b><span>suggestions</span></div>
-        <div className="green"><b>{c.done}</b><span>settled or set aside</span></div>
+      <div className="dr-counts">
+        {[["red", c.must, "to settle before issue"], ["amber", c.good + c.best, "worth checking"], ["violet", c.idea, "suggestions"], ["green", c.done, "settled or set aside"]]
+          .filter(([, count]) => count > 0).map(([tone, count, text]) => <em key={tone} className={`dr-pill ${tone}`}>{count} {text}</em>)}
       </div>
       {!issues.length && <p className="dr-dim">No separate matters were listed with this draft. Read the full notes.</p>}
       {byGroup(issues).map((g) => (
@@ -169,13 +168,15 @@ export default function DraftPage() {
           <p><Link to={`/clients/${cid}/cases/${kid}`}>{label || "The case"}</Link>, by {rec.by}</p>
         </div>
         <div className="dr-headacts">
-          {pack && <button type="button" className="btn" onClick={sendQueries} disabled={busy}><FileDown size={16} aria-hidden="true" />Queries for the adviser</button>}
           {done && <button type="button" className="btn" onClick={word} disabled={busy}><FileDown size={16} aria-hidden="true" />Word</button>}
           {done && rec.can_undo && <button type="button" className="btn" onClick={() => act(() => api.undoDraft(draftId))} disabled={busy || moving}><Undo2 size={16} aria-hidden="true" />Undo</button>}
-          {done && <button type="button" className="btn" onClick={() => { setView("document"); setEditing(rec.document); }} disabled={moving}><Pencil size={16} aria-hidden="true" />Edit</button>}
           {done && rec.compliance_review_id && !rec.compliance_stale && <Link className="btn" to={`/compliance/${rec.compliance_review_id}`}><ShieldCheck size={16} aria-hidden="true" />Compliance findings</Link>}
           {done && (!rec.compliance_review_id || rec.compliance_stale) && <button type="button" className="btn" onClick={check} disabled={busy || moving}><ShieldCheck size={16} aria-hidden="true" />{rec.compliance_review_id ? "Check compliance again" : "Check compliance"}</button>}
-          {!moving && <button type="button" className="btn" aria-label="Delete draft" onClick={remove}><Trash2 size={16} aria-hidden="true" /></button>}
+          {!moving && <RowMenu label="More for this draft" items={[
+            ...(done ? [{ label: "Edit the words", icon: Pencil, onSelect: () => { setView("document"); setEditing(rec.document); } }] : []),
+            ...(pack ? [{ label: "Queries for the adviser", icon: FileDown, onSelect: sendQueries }] : []),
+            { label: "Delete draft", icon: Trash2, danger: true, onSelect: remove },
+          ]} />}
         </div>
       </header>
       {error && <p className="dr-error" role="alert">{error}</p>}
@@ -215,11 +216,8 @@ export default function DraftPage() {
             </div>
           )}
           {rec.carried?.length > 0 && (
-            <details className="dr-note">
-              <summary><b>{rec.carried.length}</b> {rec.carried.length === 1 ? "question" : "questions"} from the initial review {rec.carried.length === 1 ? "is" : "are"} still open. They are not repeated here.</summary>
-              <ul>{rec.carried.map((q) => <li key={q.id}>{q.title}</li>)}</ul>
-              <Link to={`/clients/${cid}/cases/${kid}/review`}>Answer them in the initial review</Link>
-            </details>
+            <p className="dr-status"><Link to={`/clients/${cid}/cases/${kid}/review`} className="dr-pill amber">
+              {rec.carried.length} {rec.carried.length === 1 ? "review question" : "review questions"} still open</Link></p>
           )}
           <div className="dr-tabs" role="group" aria-label="Parts of this draft">
             {[["overview", "Adviser notes"], ["document", "Document with comments"], ["notes", "Full notes"]].map(([id, text]) => (

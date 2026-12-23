@@ -197,12 +197,19 @@ function Report({ rec, setAcks }) {
     <>
       <section className="cp-top">
         <p className="cp-headline">{headline(result, sorted)}</p>
-        <p className="muted">{c.statement || `${count(c.obligations_considered, "requirement")} considered against ${suppliedText[c.file_supplied]}, ${c.not_applicable} of which did not apply.`} {NOTE}</p>
+        <p className="muted cp-small">{NOTE}</p>
+        <details className="cp-about"><summary>What was checked</summary><p className="muted cp-small">{c.statement || `${count(c.obligations_considered, "requirement")} considered against ${suppliedText[c.file_supplied]}, ${c.not_applicable} of which did not apply.`}</p></details>
         {c.licensee_note && <Notice tone="warn">{c.licensee_note}</Notice>}
       </section>
-      <div className="tabs cp-tabs" role="group" aria-label="Parts of the report">
-        {views.map(([id, label, n]) => <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)}>{label} <span className="num">{n}</span></button>)}
+      <div className="tabs cp-tabs" role="group" aria-label="How to read the report">
+        <button type="button" aria-pressed={view === "document"} onClick={() => setView("document")}>On the document <span className="num">{views[0][2]}</span></button>
+        <button type="button" aria-pressed={view !== "document"} onClick={() => setView("mandatory")}>As a list</button>
       </div>
+      {view !== "document" && (
+        <div className="tabs cp-tabs cp-sub" role="group" aria-label="Parts of the list">
+          {views.slice(1).map(([id, label, n]) => <button key={id} type="button" aria-pressed={view === id} onClick={() => setView(id)}>{label} <span className="num">{n}</span></button>)}
+        </div>
+      )}
       <div key={view} className={`cp-view${view === "document" ? " wide" : ""}`}>
         {view === "document" && <ReportOnDocument rec={rec} onAck={setAckFor} onWithdraw={withdraw} />}
         {view === "mandatory" && (

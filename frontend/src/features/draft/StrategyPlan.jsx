@@ -8,7 +8,7 @@ import StrategyOptions from "./StrategyOptions";
 
 /** The adviser's scope, their own strategies, an ordered flow, and Orin's assessment.
     Everything here is optional, and the adviser's own set is never replaced. */
-export default function StrategyPlan({ caseId, kind, initial, chatIds, onSaved }) {
+export default function StrategyPlan({ caseId, kind, initial, chatIds, onSaved, open, onStatus }) {
   const [plan, setPlan] = useState(initial);
   const [dirty, setDirty] = useState(false);
   const [idea, setIdea] = useState("");
@@ -28,6 +28,10 @@ export default function StrategyPlan({ caseId, kind, initial, chatIds, onSaved }
     catch (e) { setError(String(e.message || e)); return false; }
   };
   const steps = plan.steps;
+  // Closing the panel keeps what was typed, so the draft never uses an older plan than the one on screen.
+  useEffect(() => { if (!open && dirty) save(); }, [open]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const assessed = Boolean(options?.result);
+  useEffect(() => { onStatus?.({ running: Boolean(running), assessed }); }, [running, assessed]);   // eslint-disable-line react-hooks/exhaustive-deps
   const setStep = (i, k, v) => change({ ...plan, steps: steps.map((s, n) => (n === i ? { ...s, [k]: v } : s)) });
   const move = (i, d) => { const next = [...steps]; const [s] = next.splice(i, 1); next.splice(i + d, 0, s); change({ ...plan, steps: next }); };
   const addIdea = () => { const t = idea.trim(); if (!t) return; change({ ...plan, considered: [...plan.considered, t] }); setIdea(""); };

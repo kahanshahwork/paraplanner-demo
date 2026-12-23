@@ -218,10 +218,10 @@ export default function Review() {
       <div className="page-head no-print">
         <div>
           <h2 className="page-title">Initial review</h2>
-          <p className="page-sub">
+          {!review && <p className="page-sub">
             Every gap, conflict and confirmation the advice work will need — checked
             against the requirement index, drafted as adviser queries, in one pass.
-          </p>
+          </p>}
         </div>
         <div className="spacer" />
         {/* THE PICKER IS GONE. Which model runs a review, and how hard it
@@ -362,6 +362,7 @@ export default function Review() {
           </div>
 
           {/* summary strip */}
+          {view === "list" && (
           <div className="rv-summary no-print">
             <div className="card stat"><span className="stat-label">BLOCKING</span><span className="stat-value tone-red">{counts.blocking ?? 0}</span></div>
             <div className="card stat"><span className="stat-label">CONFLICTS</span><span className="stat-value tone-amber">{counts.conflict ?? 0}</span></div>
@@ -369,6 +370,7 @@ export default function Review() {
             <div className="card stat"><span className="stat-label">CONFIRMATIONS</span><span className="stat-value">{counts.confirmation ?? 0}</span></div>
             <div className="card stat"><span className="stat-label">CANDIDATES</span><span className="stat-value">{counts.candidate ?? 0}</span></div>
           </div>
+          )}
 
           {review.summary?.headline && (
             <div className="rv-headline">{review.summary.headline}</div>

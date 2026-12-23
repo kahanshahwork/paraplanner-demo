@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { PenLine } from "lucide-react";
+import { GitBranch, MessageSquare, PenLine, StickyNote } from "lucide-react";
 import { api } from "../../api/client";
 import { whenShort } from "../../lib/datetime";
 import RoaPanel from "../chat/RoaPanel";
 import { KIND } from "./drafting";
 import StrategyPlan from "./StrategyPlan";
+import SidePanel, { Tile } from "./SidePanel";
 import "./draft.css";
 
 /** Choose the client's case, what goes in with it, and press once. The plan is optional. */
@@ -22,10 +23,12 @@ export default function NewDraft() {
   const [roaReady, setRoaReady] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [panel, setPanel] = useState("");
+  const [assess, setAssess] = useState({ running: false, assessed: false });
 
   useEffect(() => { api.listChatCases().then(setCases).catch((e) => setError(String(e.message || e))); }, []);
   useEffect(() => {
-    setInfo(null); setError(""); setRoaReady(false);
+    setInfo(null); setError(""); setRoaReady(false); setPanel(""); setAssess({ running: false, assessed: false });
     if (!caseId) return;
     api.draftSetup(caseId).then((d) => {
       setInfo(d); setRoaReady(d.roa_ready);
@@ -44,44 +47,78 @@ export default function NewDraft() {
     } catch (e) { setError(String(e.message || e)); setBusy(false); }
   };
 
+  const n = (count, one) => `${count} ${one}${count === 1 ? "" : "s"}`;
+  const strategy = !info ? "" : assess.running ? "Assessing now" : [
+    info.plan.steps.length && n(info.plan.steps.length, "step"),
+    info.plan.considered.length && `${info.plan.considered.length} to assess`,
+    assess.assessed && "assessed",
+    planned && !usePlan && "not used for this draft",
+  ].filter(Boolean).join(", ");
+  const chats = info?.chats.length ? `${picked.size} of ${info.chats.length} included` : "";
+
   return (
     <div className="dr">
       <header className="dr-head"><div><p className="dr-crumb"><Link to="/drafts">SoA and RoA</Link></p><h1>New {KIND[kind]}</h1></div></header>
-      <section className="dr-card">
-        <h2><b>1</b> Client and case</h2>
-        <div className="dr-row">
-          <label className="dr-wide">Case
-            <select value={caseId} onChange={(e) => set("case", e.target.value)}>
-              <option value="">Choose a client and case</option>
-              {(cases || []).map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
-            </select>
-          </label>
-          <label>Document
-            <select value={kind} onChange={(e) => set("kind", e.target.value)}>
-              <option value="soa">{KIND.soa}</option><option value="roa">{KIND.roa}</option>
-            </select>
-          </label>
+      <div className={`sp-layout${info ? "" : " alone"}`}>
+        <div className="sp-main">
+          <section className="dr-card">
+            <div className="dr-row">
+              <label className="dr-wide">Client and case
+                <select value={caseId} onChange={(e) => set("case", e.target.value)}>
+                  <option value="">Choose a client and case</option>
+                  {(cases || []).map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+                </select>
+              </label>
+              <label>Document
+                <select value={kind} onChange={(e) => set("kind", e.target.value)}>
+                  <option value="soa">{KIND.soa}</option><option value="roa">{KIND.roa}</option>
+                </select>
+              </label>
+            </div>
+            {cases && !cases.length && <p className="dr-dim">A case appears here once its client information is approved.</p>}
+            {info && (
+              <p className="dr-status">
+                {!info.review.done ? <em className="dr-pill amber">Initial review not run</em>
+                  : info.review.open ? <em className={`dr-pill ${info.review.blocking ? "red" : "amber"}`}>{info.review.open} review questions open</em>
+                  : <em className="dr-pill green">Initial review settled</em>}
+                <Link to={`/clients/${info.client_id}/cases/${caseId}/review`}>Open the review</Link>
+              </p>
+            )}
+            {error && <p className="dr-error" role="alert">{error}</p>}
+            {info && (
+              <div className="dr-actions">
+                <button type="button" className="btn btn-primary sp-make" onClick={make} disabled={busy || (kind === "roa" && !roaReady)}>
+                  <PenLine size={16} aria-hidden="true" />{busy ? "Starting…" : `Make the ${kind === "roa" ? "RoA" : "SoA"}`}
+                </button>
+                {kind === "roa" && !roaReady && <span className="dr-dim">Add the earlier advice and record your check first.</span>}
+                {info.drafts.length > 0 && <Link to={`/drafts/${info.drafts[0].draft_id}`}>Open the latest draft</Link>}
+              </div>
+            )}
+          </section>
+          {info && kind === "roa" && (
+            <section className="dr-card"><h2>Earlier advice and check</h2><RoaPanel key={caseId} caseId={caseId} onReady={setRoaReady} /></section>
+          )}
         </div>
-        {cases && !cases.length && <p className="dr-dim">A case appears here once its client information is approved.</p>}
-        {info && (
-          <p className="dr-status">
-            <em className="dr-pill green">Client information, version {info.picture_version}</em>
-            {!info.review.done ? <em className="dr-pill amber">Initial review not run</em>
-              : info.review.open ? <em className={`dr-pill ${info.review.blocking ? "red" : "amber"}`}>{info.review.open} review questions still open</em>
-              : <em className="dr-pill green">Initial review settled</em>}
-            <Link to={`/clients/${info.client_id}/cases/${caseId}/review`}>Open the initial review</Link>
-          </p>
-        )}
-      </section>
 
-      {info && kind === "roa" && (
-        <section className="dr-card"><h2>Earlier advice and check</h2><RoaPanel key={caseId} caseId={caseId} onReady={setRoaReady} /></section>
-      )}
+        {info && (
+          <aside className="sp-rail" aria-label="Add if you want to">
+            <p>Add if you want to</p>
+            <Tile icon={GitBranch} title="Strategy" summary={strategy} onOpen={() => setPanel("strategy")} />
+            <Tile icon={MessageSquare} title="Chats" summary={chats} onOpen={() => setPanel("chats")} />
+            <Tile icon={StickyNote} title="Instructions" summary={instructions.trim() ? "Added" : ""} onOpen={() => setPanel("notes")} />
+          </aside>
+        )}
+      </div>
 
       {info && (
         <>
-          <section className="dr-card">
-            <h2><b>2</b> Chats about this case</h2>
+          <SidePanel title="Strategy" open={panel === "strategy"} onClose={() => setPanel("")}>
+            <p className="dr-dim">Set out the adviser's strategies and their order, and ask Orin to assess them and others. The choice stays the adviser's. Skip this and Orin works from the case.</p>
+            <StrategyPlan key={caseId} caseId={caseId} kind={kind} initial={info.plan} chatIds={[...picked]} open={panel === "strategy"}
+                          onStatus={setAssess} onSaved={(plan) => setInfo((i) => ({ ...i, plan }))} />
+            {planned ? <label className="dr-inline"><input type="checkbox" checked={usePlan} onChange={(e) => setUsePlan(e.target.checked)} />Write the draft to this plan</label> : null}
+          </SidePanel>
+          <SidePanel title="Chats about this case" open={panel === "chats"} onClose={() => setPanel("")}>
             <p className="dr-dim">What you told Orin in these chats goes into the draft. Earlier drafted documents do not.</p>
             {!info.chats.length && <p className="dr-dim">No chats are about this case yet.</p>}
             <ul className="dr-checks">
@@ -92,32 +129,13 @@ export default function NewDraft() {
                 </label></li>
               ))}
             </ul>
-          </section>
-
-          <section className="dr-card">
-            <h2><b>3</b> Strategy <span className="dr-optional">optional</span></h2>
-            <p className="dr-dim">Set out the adviser's strategies and their order, and ask Orin to assess them and others. The choice stays the adviser's. Skip this and Orin works from the case.</p>
-            <StrategyPlan caseId={caseId} kind={kind} initial={info.plan} chatIds={[...picked]}
-                          onSaved={(plan) => setInfo((i) => ({ ...i, plan }))} />
-            {planned ? <label className="dr-inline"><input type="checkbox" checked={usePlan} onChange={(e) => setUsePlan(e.target.checked)} />Write the draft to this plan</label> : null}
-          </section>
-
-          <section className="dr-card">
-            <h2><b>4</b> Instructions <span className="dr-optional">optional</span></h2>
-            <textarea rows={4} value={instructions} onChange={(e) => setInstructions(e.target.value)}
+          </SidePanel>
+          <SidePanel title="Instructions" open={panel === "notes"} onClose={() => setPanel("")}>
+            <textarea className="sp-text" rows={8} value={instructions} onChange={(e) => setInstructions(e.target.value)}
                       aria-label="Instructions for this draft" placeholder="Anything this draft should do or leave out." />
-            {error && <p className="dr-error" role="alert">{error}</p>}
-            <div className="dr-actions">
-              <button type="button" className="btn btn-primary" onClick={make} disabled={busy || (kind === "roa" && !roaReady)}>
-                <PenLine size={16} aria-hidden="true" />{busy ? "Starting…" : `Make the ${kind === "roa" ? "RoA" : "SoA"}`}
-              </button>
-              {kind === "roa" && !roaReady && <span className="dr-dim">Add the earlier advice and record your check first.</span>}
-              {info.drafts.length > 0 && <Link to={`/drafts/${info.drafts[0].draft_id}`}>Open the latest draft for this case</Link>}
-            </div>
-          </section>
+          </SidePanel>
         </>
       )}
-      {!info && error && <p className="dr-error" role="alert">{error}</p>}
     </div>
   );
 }

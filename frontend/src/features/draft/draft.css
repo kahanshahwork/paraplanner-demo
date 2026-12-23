@@ -104,3 +104,31 @@
 .dr .roapanel input:not([type="radio"]), .dr .roapanel select, .dr .roapanel textarea { font: inherit; padding: 6px 8px; border: 1px solid var(--border-strong, #d3d4cf); border-radius: 8px; background: var(--surface, #fff); box-sizing: border-box; }
 .dr .roapanel textarea { width: 100%; }
 .dr .roapanel-error { color: var(--red, #a8362f); }
+
+/* The plain page with optional tiles at the side. */
+.sp-layout { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 18px; align-items: start; max-width: 960px; }
+.sp-layout.alone { grid-template-columns: minmax(0, 1fr); max-width: 692px; }
+.sp-make { font-size: 1rem; padding: 10px 26px; }
+.sp-rail { position: sticky; top: 90px; display: flex; flex-direction: column; gap: 10px; }
+.sp-rail > p { margin: 0; font-size: .78rem; color: var(--text-dim, #676e71); }
+.sp-tile { display: flex; gap: 12px; align-items: center; text-align: left; width: 100%; font: inherit; cursor: pointer; color: inherit;
+  background: var(--surface, #fff); border: 1px solid var(--border, #e7e7e3); border-radius: 12px; padding: 12px 14px; box-shadow: 0 4px 14px rgba(0,0,0,.06); }
+.sp-tile:hover { border-color: var(--accent, #0b6670); }
+.sp-tile.on { border-color: var(--accent, #0b6670); background: var(--accent-soft, #e6f1f1); }
+.sp-tile span { flex: 1; min-width: 0; } .sp-tile strong { display: block; font-size: .92rem; }
+.sp-tile small { display: block; font-size: .76rem; color: var(--text-dim, #676e71); }
+.sp[hidden] { display: none; }
+.sp { position: fixed; inset: 0; z-index: 60; }
+.sp-shade { position: absolute; inset: 0; background: rgba(20,24,26,.35); }
+.sp-panel { position: absolute; top: 0; right: 0; bottom: 0; width: min(780px, 100vw); display: flex; flex-direction: column;
+  background: var(--bg, #f7f7f5); box-shadow: -10px 0 30px rgba(0,0,0,.18); outline: none; }
+.sp-panel > header { display: flex; gap: 10px; align-items: center; padding: 14px 20px; background: var(--surface, #fff); border-bottom: 1px solid var(--border, #e7e7e3); }
+.sp-panel > header h2 { flex: 1; margin: 0; font-size: 1.1rem; }
+.sp-x { background: none; border: 0; cursor: pointer; color: inherit; padding: 4px; }
+.sp-body { overflow-y: auto; padding: 16px 20px 40px; }
+.sp-text { width: 100%; }
+.dr-counts { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.dr-counts .dr-pill { font-size: .8rem; padding: 4px 10px; }
+@media (max-width: 900px) { .sp-layout { grid-template-columns: minmax(0, 1fr); } .sp-rail { position: static; } }
+/* Saved step values must read as values, over the general input colour. */
+.dr .st-fields label input { color: var(--text, #1c2123) !important; }
