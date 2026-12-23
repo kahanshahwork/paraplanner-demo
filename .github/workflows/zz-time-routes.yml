@@ -1,0 +1,21 @@
+name: zz-time-routes
+on: pull_request
+jobs:
+  time:
+    strategy:
+      fail-fast: false
+      matrix:
+        copy: [1, 2]
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: python -m pip install -q -r backend/requirements.txt -c backend/constraints.txt
+      - shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force backend/app/res_local/roa | Out-Null
+          Copy-Item backend/app/res_local/soa/* backend/app/res_local/roa/ -Force
+      - run: python .github/ci/time_routes.py
