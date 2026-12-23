@@ -45,9 +45,11 @@ from app.core import settings as st                            # noqa: E402
 from app.services import telemetry                             # noqa: E402
 from app.storage import db                                     # noqa: E402
 
-# This suite sends by hand. The background sender would send at the same moment,
-# with the real network, and leave its own failure note behind: on a busy PC that
-# made "nothing is left waiting" fail now and then.
+# This suite sends by hand. Saving the supplier address starts the app's own
+# sender and heartbeat on other threads; those met this suite's stand-in network
+# at the same moment and left a failure note behind, so "nothing is left waiting"
+# failed now and then on Windows.
+telemetry.start = lambda: None
 telemetry._ensure_worker = lambda: None
 
 if not str(st.DATA_ROOT).startswith(_TMP):
