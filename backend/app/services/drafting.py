@@ -390,7 +390,7 @@ def messages(system: str, case_block: str, instruction: str) -> list[dict]:
 
 
 # ------------------------------------------------------------ reading the notes ---
-_FIELD = re.compile(r"^\s*(?:[-•]\s*)?\**\s*(where|what|do|level)\s*\**\s*:\s*\**\s*(.*)$", re.I)
+_FIELD = re.compile(r"^\s*(?:[-•]\s*)?\**\s*(where|what|why|do|level)\s*\**\s*:\s*\**\s*(.*)$", re.I)
 _LABEL_RE = re.compile(r"^\*\*(.+?)\*\*\s*:?\s*(.*)$")
 SKIP_GROUPS = ("about you",)
 
@@ -420,6 +420,7 @@ def parse_notes(notes: str) -> list[dict]:
             item["kind"] = "suggestion" if "suggestion" in item["group"].lower() else "matter"
             item["what"] = item["what"].strip()
             item["do"] = item["do"].strip()
+            item["why"] = item["why"].strip()
             seed = f"{item['group']}|{item['title']}|{item['what']}"
             item["id"] = "n" + hashlib.sha1(seed.encode("utf-8")).hexdigest()[:10]
             while any(x["id"] == item["id"] for x in out):
@@ -442,7 +443,7 @@ def parse_notes(notes: str) -> list[dict]:
             body = line[2:].strip()
             m = _LABEL_RE.match(body)
             title, rest = (m.group(1), m.group(2)) if m else (body[:90], body)
-            item = {"group": group, "title": title.strip(" :"), "what": rest, "do": "", "where": "", "said_level": ""}
+            item = {"group": group, "title": title.strip(" :"), "what": rest, "why": "", "do": "", "where": "", "said_level": ""}
             last = "what"
             continue
         if item is None or not line.strip():

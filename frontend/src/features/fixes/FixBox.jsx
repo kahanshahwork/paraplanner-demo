@@ -64,6 +64,7 @@ function Wording({ changes, full }) {
  * `full` shows the passage as it stands beside the new one.
  */
 export default function FixBox({ fix, suggestion, answer, preparing, busy, full = false, onApply, onAnswer, onPrepare }) {
+  const [changing, setChanging] = useState(false);
   if (preparing) return <OrinWork small label="Orin is preparing this" />;
   if (!fix) {
     return (
@@ -78,9 +79,12 @@ export default function FixBox({ fix, suggestion, answer, preparing, busy, full 
     return (
       <div className="fx">
         <Wording changes={fix.changes} full={full} />
-        <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={onApply}>
-          {suggestion ? "Apply this suggestion" : "Apply"}
-        </button>
+        <div className="fx-acts">
+          <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={onApply}>Use this wording</button>
+          {onAnswer && <button type="button" className="btn btn-sm" aria-expanded={changing} onClick={() => setChanging(!changing)}>Change it</button>}
+        </div>
+        {answer && <p className="fx-done">Your change is saved: {answer}</p>}
+        {changing && onAnswer && <Answer value={answer} label="Save change" placeholder="Say how it should read" busy={busy} onSave={onAnswer} />}
       </div>
     );
   }
@@ -88,9 +92,9 @@ export default function FixBox({ fix, suggestion, answer, preparing, busy, full 
     return (
       <div className="fx">
         <dl className="fx-need">
-          <dt>We need</dt><dd>{fix.what}</dd>
-          {fix.from && <><dt>Ask</dt><dd>{fix.from}</dd></>}
-          {fix.why && <><dt>Why</dt><dd>{fix.why}</dd></>}
+          <dt>What we need</dt><dd>{fix.what}</dd>
+          {fix.from && <><dt>Who from</dt><dd>{fix.from}</dd></>}
+          {fix.why && <><dt>Why it matters</dt><dd>{fix.why}</dd></>}
           {fix.form && <><dt>Send as</dt><dd>{fix.form}</dd></>}
         </dl>
         <CopyButton text={requestText(fix)} />

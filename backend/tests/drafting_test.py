@@ -319,5 +319,8 @@ with TestClient(app) as c:
     c.cookies.clear()
     check("nobody signed out can read drafts", c.get(f"{D}/drafts").status_code == 401)
 
+check("a matter says why it matters when the notes do, and is whole without it",
+      [m["why"] for m in drafting.parse_notes("### F\n- **A**\n  What: x\n  Why: y\n- **B**\n  What: z\n")] == ["y", ""])
+
 print(f"\n{len(PASS)} passed, {len(FAIL)} failed")
 raise SystemExit(1 if FAIL else 0)
