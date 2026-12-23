@@ -27,7 +27,7 @@ const code = (s) => s.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, 
 console.log("\n-- no estimate is shown ------------------------------------------");
 check("the Review footer does not read the app's own size estimate", !/prompt_tokens_est/.test(code(review)));
 check("the Review footer does not label a number 'est'", !/["'`]\s*est\s*["'`]/.test(code(review)));
-check("the Review footer shows a dash until the provider reports a count", /live\.tokens_in \? live\.tokens_in\.toLocaleString\(\) : "—"/.test(review));
+check("the Review screen shows no token counts", !/rs-foot/.test(review) && !/live\.(tokens_in|tokens_out|reasoning_tokens)/.test(code(review)));
 check("the chat bar has no '~Nk prompt' badge", !/k prompt/.test(code(chat)) && !/ctx\.prompt_tokens/.test(code(chat)));
 check("the chat's fullness warning gives no token figure", !/room_left/.test(code(chat)));
 check("whole-chat actual totals are still shown", /Whole-chat token totals/.test(chat) && /chat\.totals\.tokens_in/.test(chat));

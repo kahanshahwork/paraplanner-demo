@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../../../api/client";
 import Working from "../../../components/Working";
+import AskOrin, { OrinButton } from "../../../components/AskOrin";
 import StrategyPlan from "../../draft/StrategyPlan";
 import { Answer, CopyAll } from "../../fixes/FixBox";
 import "../../draft/draft.css";
@@ -28,11 +29,11 @@ function Check({ caseId, version }) {
     <div className="st-check">
       <h3>Strategies you added</h3>
       {check.unchecked.length > 0 && <p className="dr-dim">Not yet checked: {check.unchecked.join(", ")}.</p>}
-      <div className="dr-actions">
-        <button type="button" className="btn btn-sm btn-primary" onClick={run} disabled={running}>Check what they need (1 AI call)</button>
+      <AskOrin>
+        <OrinButton small onClick={run} disabled={running}>Ask Orin to check what they need</OrinButton>
         <CopyAll requests={requests} />
-      </div>
-      {running && <Working />}
+        {running && <Working small label="Orin is checking the strategies" />}
+      </AskOrin>
       {(error || check.error) && <p className="dr-error" role="alert">{error || check.error}</p>}
       {check.strategies.map((s) => (
         <section key={s.name}>
@@ -44,8 +45,8 @@ function Check({ caseId, version }) {
             : (
               <div key={q.id} className="fx">
                 <dl className="fx-need">
-                  <dt>Needed</dt><dd>{q.what}</dd>
-                  {q.from && <><dt>From</dt><dd>{q.from}</dd></>}
+                  <dt>We need</dt><dd>{q.what}</dd>
+                  {q.from && <><dt>Ask</dt><dd>{q.from}</dd></>}
                   {q.why && <><dt>Why</dt><dd>{q.why}</dd></>}
                 </dl>
                 {q.answer && <p className="fx-done">Your answer is saved: {q.answer}</p>}

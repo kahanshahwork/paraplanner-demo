@@ -421,7 +421,7 @@ export const api = {
   changeDraftComment: (id, comment, text) => req("PUT", `/api/drafting/drafts/${id}/comments/${comment}`, { text }),
   editDraft: (id, text) => req("PUT", `/api/drafting/drafts/${id}/document`, { text }),
   undoDraft: (id) => req("POST", `/api/drafting/drafts/${id}/undo`),
-  checkDraftCompliance: (id) => req("POST", `/api/drafting/drafts/${id}/compliance`),
+  checkDraftCompliance: (id, instructions = "") => req("POST", `/api/drafting/drafts/${id}/compliance`, { instructions }),
   getComplianceDocument: (id) => req("GET", `/api/compliance/reviews/${id}/document`),
 
   newRunId: () => (crypto.randomUUID ? crypto.randomUUID()

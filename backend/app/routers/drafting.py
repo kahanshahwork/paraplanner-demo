@@ -10,7 +10,6 @@ from pydantic import BaseModel, Field
 from app.core.config import DEFAULT_EXTRACTION_MODEL, DEFAULT_FIRM
 from app.routers.auth import current_user
 from app.routers.chat import _case_context, _resource_or_503
-from app.routers.compliance import _prepared
 from app.services import activity, compliance, drafting, readiness, roa_case, roa_inputs, task_models
 from app.services import auth as auth_svc
 from app.services.soa import render_ccm_for_prompt, resolve_case
@@ -470,9 +469,14 @@ def undo(draft_id: str, user=Depends(current_user)):
         raise _refuse(exc) from exc
 
 
+class CheckCompliance(BaseModel):
+    instructions: str = Field("", max_length=4000)
+
+
 @drafting_router.post("/drafts/{draft_id}/compliance")
-def check_compliance(draft_id: str, user=Depends(current_user)):
-    """Put the draft as it stands up for compliance review, with the case's own documents.
+def check_compliance(draft_id: str, body: Optional[CheckCompliance] = None, user=Depends(current_user)):
+    """Put the draft as it stands up for compliance review. It is checked against what the app
+    already holds about the case: no file is uploaded or sent again.
     Makes the review; the review page starts it."""
     team_id, client_id, case_id, rec = _draft(user, draft_id)
     if rec["state"] != "done":
@@ -483,10 +487,11 @@ def check_compliance(draft_id: str, user=Depends(current_user)):
         (tmp / name).write_text(rec["document"], encoding="utf-8")
         opened = CaseRepo(team_id).get(client_id, case_id)
         review = compliance.create(team_id, client_id, case_id, folder=tmp, names=[name],
-                                   case_files=_prepared(team_id, client_id, case_id), mode="draft",
-                                   supplied="not_stated", use_picture=True,
+                                   case_files=[], mode="draft", supplied="not_stated", use_picture=True,
                                    by=user.display_name or user.username, user_id=user.user_id,
-                                   needs_picture=getattr(opened, "purpose", None) == "compliance")
+                                   needs_picture=getattr(opened, "purpose", None) == "compliance",
+                                   from_app=drafting.KINDS[rec["kind"]], instructions=(body.instructions if body else ""),
+                                   earlier=roa_inputs.earlier_block(team_id, client_id, case_id) if rec["kind"] == "roa" else "")
     except compliance.Refused as exc:
         raise _refuse(exc) from exc
     finally:

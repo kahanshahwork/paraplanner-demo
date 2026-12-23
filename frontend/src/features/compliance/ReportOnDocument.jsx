@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Sparkles } from "lucide-react";
 import { api } from "../../api/client";
+import AskOrin, { OrinButton } from "../../components/AskOrin";
+import OrinWork from "../../components/OrinWork";
 import Annotated from "../annotate/Annotated";
 import RichMessage from "../rich/RichMessage";
 import Confirm from "./Confirm";
@@ -94,7 +95,6 @@ export default function ReportOnDocument({ rec, onAck, onWithdraw }) {
   const ready = readyForAll(matters, fixes);
   const requests = openRequests(matters, fixes);
   const inputs = waitingInputs(matters, fixes, answers);
-  const unprepared = base.filter((i) => !i.done && !fixes[keyOf(i.id)] && !answers[keyOf(i.id)]);
   const asMatters = (keys) => base.filter((i) => keys.includes(keyOf(i.id))).map((i) => matter(i, answers[keyOf(i.id)]));
   const applied = matters.filter((m) => fixes[m.id]?.state === "applied").length;
 
@@ -104,14 +104,17 @@ export default function ReportOnDocument({ rec, onAck, onWithdraw }) {
     <>
       {error && <p className="muted" role="alert">{error}</p>}
       {draft?.prepare_error && <p className="muted" role="alert">{draft.prepare_error}</p>}
-      {moving && <p className="muted">Orin is working on it.</p>}
+      {moving && <AskOrin><OrinWork label="Orin is updating the draft" /></AskOrin>}
+      {!moving && inputs.length > 0 && (
+        <AskOrin>
+          <OrinButton disabled={busy} onClick={() => prepare(asMatters(inputs), true)}>Ask Orin to add my {inputs.length === 1 ? "answer" : `${inputs.length} answers`} to the draft</OrinButton>
+        </AskOrin>
+      )}
       {applied > 0 && <p className="muted">{applied} applied to the draft. This page shows the words as they were checked. <Link to={`/drafts/${draftId}`}>Open the draft</Link> to check compliance again.</p>}
-      <Annotated items={items} names={NAMES} version={rec.review_id} extra={(ready.length > 0 || requests.length > 0 || inputs.length > 0 || (draft && unprepared.length > 0)) && (
+      <Annotated items={items} names={NAMES} version={rec.review_id} extra={(ready.length > 0 || requests.length > 0) && (
         <>
           <CopyAll requests={requests} />
-          {draft && unprepared.length > 0 && <button type="button" className="btn btn-sm" disabled={busy || moving} onClick={() => prepare(unprepared.map((i) => matter(i)))}>Get ready wording ({unprepared.length})</button>}
-          {inputs.length > 0 && <button type="button" className="btn btn-sm btn-primary" disabled={busy || moving} onClick={() => prepare(asMatters(inputs), true)}>Put my answers in ({inputs.length})</button>}
-          {ready.length > 0 && <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => apply(ready)}><Sparkles size={14} aria-hidden="true" />Apply all {ready.length}</button>}
+          {ready.length > 0 && <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => apply(ready)}>Apply all {ready.length}</button>}
         </>
       )}>
         {doc.markdown || doc.text.includes("|---") ? <div className="markdown"><RichMessage text={doc.text} /></div> : <div className="od-plain">{doc.text}</div>}

@@ -178,7 +178,8 @@ def delete(team: str, client_id: str, case_id: str, review_id: str) -> None:
 
 # -------------------------------------------------------------------- create ---
 def create(team: str, client_id: str, case_id: str, *, folder: Path, names: list[str], case_files: list,
-           mode: str, supplied: str, use_picture: bool, by: str, user_id: str, needs_picture: bool = False) -> dict:
+           mode: str, supplied: str, use_picture: bool, by: str, user_id: str, needs_picture: bool = False,
+           from_app: str = "", instructions: str = "", earlier: str = "") -> dict:
     """`folder` holds the uploaded files, the document under review first in `names`.
     Every file is read NOW, so a file that cannot be read is said before anything is
     spent, and never becomes a quiet gap in the review."""
@@ -209,7 +210,9 @@ def create(team: str, client_id: str, case_id: str, *, folder: Path, names: list
         rec = {"review_id": rid, "client_id": client_id, "case_id": case_id, "state": "ready",
                "created_at": _now(), "by": by, "user_id": user_id, "mode": mode, "supplied": supplied,
                "use_picture": bool(use_picture), "needs_picture": bool(needs_picture), "documents": docs,
-               "result": None, "error": None}
+               "result": None, "error": None,
+               # Set for advice made in this app: the kind of document. Its papers are not sent.
+               "from_app": from_app, "instructions": instructions.strip()[:4000], "earlier": earlier}
         _save(rec, team)
         return rec
     except BaseException:
@@ -271,6 +274,9 @@ def user_message(rec: dict, folder: Path, ccm: Optional[dict], acks: list[dict],
         f"File supplied, as answered by the person: {_SUPPLIED_TEXT[rec['supplied']]}",
         f"Client picture supplied: {'yes' if ccm else 'no'}",
         "Licensee overlay supplied: no",
+        *([f"Made in this product: yes ({rec['from_app']}). The approved client information stands as the "
+           "record of the file and the papers are not sent", "=== ALSO RETURN: READY WORDING ==="]
+          if rec.get("from_app") else []),
         *([] if SEND_SOURCES or len(rec["documents"]) == 1 else
           ["Source documents: held by the practice and not sent with this run"]),
         f"Acknowledged findings supplied: {len(acks) or 'no'}",
@@ -289,6 +295,13 @@ def user_message(rec: dict, folder: Path, ccm: Optional[dict], acks: list[dict],
         parts.append({"type": "text", "text": "===== ANSWERS RECORDED TO THE INITIAL REVIEW =====\n"
                       "Recorded by the practice as the adviser's own statements. They are not client documents.\n"
                       + answers.replace("=====", "==") + "\n===== END ANSWERS ====="})
+    if rec.get("earlier"):
+        parts.append({"type": "text", "text": "===== THE EARLIER ADVICE THIS RECORD RESTS ON =====\n"
+                      + rec["earlier"].replace("=====", "==") + "\n===== END EARLIER ADVICE ====="})
+    if rec.get("instructions"):
+        parts.append({"type": "text", "text": "===== INSTRUCTIONS FOR THIS REVIEW =====\n"
+                      "What the person asks you to look at closely. It never removes or relaxes a requirement.\n"
+                      + rec["instructions"].replace("=====", "==") + "\n===== END INSTRUCTIONS ====="})
     if acks:
         keep = ("obligation_id", "title", "finding", "status", "severity", "evidence", "rules_used", "by", "at", "reason")
         parts.append({"type": "text", "text": "===== ACKNOWLEDGED FINDINGS =====\n"
@@ -431,6 +444,7 @@ def _run(team, rec, model_id, effort, user, run_id, local) -> None:
     try:
         rec["result"] = _ask(team, rec, model_id, effort, token, seen)
         rec.update(state="done", finished_at=_now())
+        _keep_wording(team, rec)
         seen["ok"] = True
     except Refused as exc:
         stopped = seen.get("error") == "cancelled"
@@ -457,6 +471,20 @@ def _run(team, rec, model_id, effort, user, run_id, local) -> None:
                          reasoning_tokens=seen.get("reasoning_tokens", 0), ms=int((time.time() - began) * 1000),
                          ok=seen.get("ok", False), error=seen.get("error"), res_version=rec.get("res_version"),
                          meta=seen.get("meta"))
+
+
+def _keep_wording(team, rec) -> None:
+    """The ready wording and requests that came back with a review of a draft made here."""
+    if not rec.get("draft_id"):
+        return
+    try:
+        from app.services import drafting
+        ccm = CCMRepo(team).get_current(rec["client_id"], rec["case_id"])
+        held = render_ccm_for_prompt(extension.strip_internal(ccm)) if ccm else ""
+        drafting.keep_review_fixes(team, rec["client_id"], rec["case_id"], rec["draft_id"], rec["review_id"],
+                                   rec["result"], held + "\n" + rec.get("earlier", ""))
+    except Exception:                                          # noqa: BLE001 - never lose a report over this
+        log.warning("compliance: the ready wording could not be kept", exc_info=True)
 
 
 def _ask(team, rec, model_id, effort, token, seen) -> dict:

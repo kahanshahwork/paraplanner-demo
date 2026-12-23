@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Plus, Sparkles, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Plus, Trash2 } from "lucide-react";
 import { api } from "../../api/client";
 import Working from "../../components/Working";
+import AskOrin, { OrinButton } from "../../components/AskOrin";
 import { whenShort } from "../../lib/datetime";
 import { STEP_FIELDS, emptyStep, nextStep } from "./drafting";
 import StrategyOptions from "./StrategyOptions";
@@ -73,13 +74,12 @@ export default function StrategyPlan({ caseId, kind, initial, chatIds, onSaved, 
       </div>
 
       <h3>Scored suggestions <span className="dr-optional">optional</span></h3>
-      <div className="dr-actions">
-        <button type="button" className="btn btn-sm btn-primary" onClick={assess} disabled={running}>
-          <Sparkles size={14} aria-hidden="true" />{options?.result ? "Assess again" : "Assess strategies for this case"}</button>
-      </div>
+      <AskOrin>
+        <OrinButton small onClick={assess} disabled={running}>{options?.result ? "Ask Orin to assess again" : "Ask Orin to assess strategies"}</OrinButton>
+      </AskOrin>
       {error && <p className="dr-error" role="alert">{error}</p>}
 
-      {running && <div className="st-running"><Working task="soa" /><button type="button" className="btn btn-sm" onClick={() => api.stopStrategy(caseId)}>Stop</button></div>}
+      {running && <div className="st-running"><Working label="Orin is weighing the strategies" /><button type="button" className="btn btn-sm" onClick={() => api.stopStrategy(caseId)}>Stop</button></div>}
       {!running && options?.error && <p className="dr-error" role="alert">{options.error}</p>}
       {options?.result && (
         <>

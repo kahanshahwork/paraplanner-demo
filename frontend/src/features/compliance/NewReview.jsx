@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import { FileText, FolderOpen, ListChecks, Paperclip, Upload, X } from "lucide-react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { FileText, Upload, X } from "lucide-react";
 import { api } from "../../api/client";
 import { useCrumbs } from "../../components/crumbs";
 import BackLink from "../../components/BackLink";
 import { PageHead } from "../../components/ui";
-import SidePanel, { Tile } from "../draft/SidePanel";
+import AskOrin, { OrinButton } from "../../components/AskOrin";
+import OrinWork from "../../components/OrinWork";
+import { KIND } from "../draft/drafting";
+import { dateOf } from "../../lib/datetime";
 import "../draft/draft.css";
 import "./compliance.css";
 
@@ -45,9 +48,10 @@ function Choice({ label, value, onChange, options }) {
   );
 }
 
-/** One document, the file it rests on, and two questions only the person can answer.
- *  Two ways in: work already in the app (with more uploads if wanted), or uploads only,
- *  where the client and a case are made here and the documents are read in that case. */
+/** Two ways in. Work done in the app: the SoA or RoA is taken from the case, with its approved
+ *  client information and the answers already given, so nothing is uploaded or sent again and
+ *  the only thing to add is instructions. Advice written elsewhere: the document and the file
+ *  it rests on are uploaded, and the client is made here. */
 export default function NewReview() {
   const [params, setParams] = useSearchParams();
   const client = params.get("client") || "", kase = params.get("case") || "";
@@ -60,16 +64,15 @@ export default function NewReview() {
   const [advisors, setAdvisors] = useState([]);
   const [advisor, setAdvisor] = useState("");
   const [cases, setCases] = useState([]);
-  const [held, setHeld] = useState(null);             // what the case already has
-  const [picked, setPicked] = useState([]);
-  const [usePicture, setUsePicture] = useState(true);
+  const [drafts, setDrafts] = useState(null);           // the SoAs and RoAs written in this case
+  const [draftId, setDraftId] = useState("");
+  const [instructions, setInstructions] = useState("");
   const [doc, setDoc] = useState(null);
   const [files, setFiles] = useState([]);
   const [mode, setMode] = useState("");
   const [supplied, setSupplied] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [panel, setPanel] = useState("");
   useCrumbs([{ to: "/compliance", label: "Compliance" }]);
 
   useEffect(() => { api.listClients().then(setClients).catch((e) => setError(String(e.message || e))); }, []);
@@ -77,8 +80,12 @@ export default function NewReview() {
   useEffect(() => { setCases([]); if (client) api.listCases(client).then(setCases).catch(() => {}); }, [client]);
   useEffect(() => {
     let live = true;                                   // a slow answer for the last case must not land on this one
-    setHeld(null); setPicked([]);
-    if (client && kase) api.complianceMaterial(client, kase).then((m) => { if (live) { setHeld(m); setPicked(m.documents.map((d) => d.id)); } }).catch((e) => live && setError(String(e.message || e)));
+    setDrafts(null); setDraftId("");
+    if (client && kase) api.listDrafts({ client, case: kase }).then((r) => {
+      if (!live) return;
+      const written = (r.drafts || []).filter((d) => d.state === "done");
+      setDrafts(written); setDraftId(written[0]?.draft_id || "");
+    }).catch((e) => live && setError(String(e.message || e)));
     return () => { live = false; };
   }, [client, kase]);
 
@@ -89,23 +96,25 @@ export default function NewReview() {
     if (good.length) then(good);
   };
   const uploads = from === "uploads";
-  const missing = uploads && !newName.trim() ? "Type the client's name." : uploads && !advisor ? "Choose the adviser." : !uploads && (!client || !kase) ? "Choose the client and the advice." : !doc ? "Add the document to check."
-    : !mode ? "Say whether the advice has been given." : uploads && !supplied ? "Say whether this is the whole file." : "";
+  const missing = !uploads ? (!client || !kase ? "Choose the client and the case." : !draftId ? "This case has no SoA or RoA written here yet." : "")
+    : !newName.trim() ? "Type the client's name." : !advisor ? "Choose the adviser." : !doc ? "Add the document to check."
+    : !mode ? "Say whether the advice has been given." : !supplied ? "Say whether these are all the client's documents." : "";
 
   const start = async () => {
     setBusy(true); setError("");
     try {
+      let review_id;
       if (uploads) {
         const m = made.current || (made.current = { sent: new Set() });
         if (!m.client) m.client = (await api.createClient({ display_name: newName.trim(), advisor_id: advisor })).client_id;
         if (!m.kase) m.kase = (await api.createCase(m.client, { client_id: m.client, year: String(new Date().getFullYear()), name: "Compliance check", purpose: "compliance" })).case_id;
-        // The client's documents only. The SoA being checked never feeds the client information.
+        // The client's documents only. The advice being checked never feeds the client information.
         for (const f of files) if (!m.sent.has(f)) { await api.uploadOne(m.client, m.kase, f); m.sent.add(f); }
+        ({ review_id } = await api.createComplianceReview({ client: m.client, kase: m.kase, caseDocuments: [], usePicture: true,
+                                                            document: doc, files, mode, supplied }));
+      } else {
+        ({ review_id } = await api.checkDraftCompliance(draftId, instructions));
       }
-      const target = uploads ? { client: made.current.client, kase: made.current.kase, caseDocuments: [], usePicture: true }
-        : { client, kase, caseDocuments: picked, usePicture: usePicture && !!held?.picture_version };
-      // Working from the app, nobody has to answer: unanswered is recorded as not stated.
-      const { review_id } = await api.createComplianceReview({ ...target, document: doc, files, mode, supplied: supplied || "not_stated" });
       // If it cannot start, its own page says why and offers to try again. Uploaded
       // client documents are read and approved first, so those wait on that page.
       if (!(uploads && files.length)) await api.runComplianceReview(review_id).catch(() => {});
@@ -113,126 +122,89 @@ export default function NewReview() {
     } catch (e) { setError(String(e.message || e)); setBusy(false); }
   };
 
-  const moreFiles = (
-    <>
-      {files.map((x, i) => <FileLine key={i} name={x.name} onRemove={() => setFiles((l) => l.filter((_, n) => n !== i))} />)}
-      <Drop title="Add documents" hint="Fact find, file notes, statements, product documents, fee consent" accept={FILE_TYPES} multiple onFiles={(l) => take(l, FILE_TYPES, (g) => setFiles((x) => [...x, ...g]))} />
-    </>
-  );
-  const wholeFile = <Choice label="Is that everything on the client's file?" value={supplied} onChange={setSupplied} options={[["whole", "Yes, the whole file"], ["part", "No, part of it"], ["not_stated", "Not sure"]]} />;
-  const holds = held && (held.documents.length > 0 || held.picture_version);
-  const inCase = holds ? picked.length + (usePicture && held.picture_version ? 1 : 0) : 0;
-
   return (
     <div className="cr">
       <BackLink to="/compliance" label="Compliance" />
       <PageHead title="New review" sub="It takes several minutes. You can leave the page and come back." />
 
       <section>
-        <Choice label="What should it be checked with?" value={from} onChange={setFrom}
-                options={[["app", "Work in ParaIQ"], ["uploads", "Uploaded documents only"]]} />
+        <Choice label="Which advice should be checked?" value={from} onChange={setFrom}
+                options={[["app", "Work in ParaIQ"], ["uploads", "Advice written elsewhere"]]} />
       </section>
 
-      <div className={uploads ? undefined : "sp-layout"}>
-      <div>
       {uploads ? (
-        <section>
-          <h2>Who is the client?</h2>
-          <div className="field">
-            <label className="label" htmlFor="cr-name">Client name</label>
-            <input id="cr-name" className="input" maxLength={200} value={newName} onChange={(e) => { setNewName(e.target.value); made.current = null; }} />
-          </div>
-          <div className="field">
-            <label className="label" htmlFor="cr-adviser">Adviser</label>
-            <select id="cr-adviser" className="input" value={advisor} onChange={(e) => { setAdvisor(e.target.value); made.current = null; }}>
-              <option value="">Choose the adviser this is for</option>
-              {advisors.map((a) => <option key={a.advisor_id} value={a.advisor_id}>{a.name || a.display_name}</option>)}
-            </select>
-          </div>
-          <p className="field-hint">The client is added for you, so the report and documents are kept together.</p>
-        </section>
-      ) : (
-      <section>
-        <h2>Which advice is it?</h2>
-        <div className="field-row">
-          <div className="field">
-            <label className="label" htmlFor="cr-client">Client</label>
-            <select id="cr-client" className="input" value={client} onChange={(e) => setParams(e.target.value ? { client: e.target.value } : {}, { replace: true })}>
-              <option value="">Choose a client</option>
-              {clients.map((c) => <option key={c.client_id} value={c.client_id}>{c.display_name}</option>)}
-            </select>
-          </div>
-          <div className="field">
-            <label className="label" htmlFor="cr-case">Case</label>
-            <select id="cr-case" className="input" value={kase} disabled={!client} onChange={(e) => setParams({ client, case: e.target.value }, { replace: true })}>
-              <option value="">Choose a case</option>
-              {cases.map((c) => <option key={c.case_id} value={c.case_id}>{c.name}, {c.year}</option>)}
-            </select>
-          </div>
-        </div>
-        <p className="field-hint">Not in ParaIQ yet? Choose “Uploaded documents only” above.</p>
-      </section>
-      )}
-
-      <section>
-        <h2>The document to check</h2>
-        {doc ? <FileLine name={doc.name} onRemove={() => setDoc(null)} />
-          : <Drop title="Drop the SoA here, or click to choose" hint="Word or PDF" accept={DOC_TYPES} onFiles={(l) => take(l.slice(0, 1), DOC_TYPES, (g) => setDoc(g[0]))} />}
-        <Choice label="Has the advice been given to the client?" value={mode} onChange={setMode} options={[["draft", "Not yet"], ["given", "Yes"]]} />
-      </section>
-
-      </div>
-      {!uploads && (
-        <aside className="sp-rail" aria-label="Add if you want to">
-          <p>Add if you want to</p>
-          {holds && <Tile icon={FolderOpen} title="Case files" summary={`${inCase} included`} onOpen={() => setPanel("case")} />}
-          <Tile icon={Paperclip} title="More files" summary={files.length ? `${files.length} added` : ""} onOpen={() => setPanel("files")} />
-          <Tile icon={ListChecks} title="Whole file?" summary={{ whole: "Yes", part: "Part of it", not_stated: "Not sure" }[supplied] || ""} onOpen={() => setPanel("whole")} />
-        </aside>
-      )}
-      </div>
-      {!uploads && (
         <>
-          <SidePanel title="Case files" open={panel === "case"} onClose={() => setPanel("")}>
-            <p className="field-hint">These go with the document. Untick any that should not.</p>
-        {holds && (
-          <fieldset className="cr-held">
-            <legend>Already in this case</legend>
-            {held.picture_version && (
-              <label><input type="checkbox" checked={usePicture} onChange={(e) => setUsePicture(e.target.checked)} />Approved client information, version {held.picture_version}</label>
-            )}
-            {held.documents.map((d) => (
-              <label key={d.id}><input type="checkbox" checked={picked.includes(d.id)}
-                onChange={(e) => setPicked((p) => (e.target.checked ? [...p, d.id] : p.filter((x) => x !== d.id)))} />{d.name}</label>
-            ))}
-          </fieldset>
-        )}
-          </SidePanel>
-          <SidePanel title="More files" open={panel === "files"} onClose={() => setPanel("")}>
-            <p className="field-hint">Only if something is missing from the case.</p>
-            {moreFiles}
-          </SidePanel>
-          <SidePanel title="Is this the whole file?" open={panel === "whole"} onClose={() => setPanel("")}>
-            <p className="field-hint">What is not supplied is reported as not checked.</p>
-            {wholeFile}
-          </SidePanel>
+          <section>
+            <h2>Who is the client?</h2>
+            <div className="field">
+              <label className="label" htmlFor="cr-name">Client name</label>
+              <input id="cr-name" className="input" maxLength={200} value={newName} onChange={(e) => { setNewName(e.target.value); made.current = null; }} />
+            </div>
+            <div className="field">
+              <label className="label" htmlFor="cr-adviser">Adviser</label>
+              <select id="cr-adviser" className="input" value={advisor} onChange={(e) => { setAdvisor(e.target.value); made.current = null; }}>
+                <option value="">Choose the adviser this is for</option>
+                {advisors.map((a) => <option key={a.advisor_id} value={a.advisor_id}>{a.name || a.display_name}</option>)}
+              </select>
+            </div>
+          </section>
+          <section>
+            <h2>The SoA or RoA to check</h2>
+            {doc ? <FileLine name={doc.name} onRemove={() => setDoc(null)} />
+              : <Drop title="Drop the document here, or click to choose" hint="Word or PDF" accept={DOC_TYPES} onFiles={(l) => take(l.slice(0, 1), DOC_TYPES, (g) => setDoc(g[0]))} />}
+            <Choice label="Has the advice been given to the client?" value={mode} onChange={setMode} options={[["draft", "Not yet"], ["given", "Yes"]]} />
+          </section>
+          <section>
+            <h2>The documents it rests on</h2>
+            <p className="field-hint cr-lead">Every figure and fact in the advice is looked for here.</p>
+            {files.map((x, i) => <FileLine key={i} name={x.name} onRemove={() => setFiles((l) => l.filter((_, n) => n !== i))} />)}
+            <Drop title="Add documents" hint="Fact find, file notes, statements, product documents, fee consent" accept={FILE_TYPES} multiple onFiles={(l) => take(l, FILE_TYPES, (g) => setFiles((x) => [...x, ...g]))} />
+            <Choice label="Are these all the documents on the client's file?" value={supplied} onChange={setSupplied} options={[["whole", "Yes, all of them"], ["part", "No, some of them"], ["not_stated", "Not sure"]]} />
+          </section>
         </>
-      )}
-
-      {uploads && (
+      ) : (
         <section>
-          <h2>The file it rests on</h2>
-          <p className="field-hint cr-lead">Every figure and fact in the document is looked for here. What is not supplied is reported as not checked.</p>
-          {moreFiles}
-          {wholeFile}
+          <h2>Which case?</h2>
+          <div className="field-row">
+            <div className="field">
+              <label className="label" htmlFor="cr-client">Client</label>
+              <select id="cr-client" className="input" value={client} onChange={(e) => setParams(e.target.value ? { client: e.target.value } : {}, { replace: true })}>
+                <option value="">Choose a client</option>
+                {clients.map((c) => <option key={c.client_id} value={c.client_id}>{c.display_name}</option>)}
+              </select>
+            </div>
+            <div className="field">
+              <label className="label" htmlFor="cr-case">Case</label>
+              <select id="cr-case" className="input" value={kase} disabled={!client} onChange={(e) => setParams({ client, case: e.target.value }, { replace: true })}>
+                <option value="">Choose a case</option>
+                {cases.map((c) => <option key={c.case_id} value={c.case_id}>{c.name}, {c.year}</option>)}
+              </select>
+            </div>
+          </div>
+          {drafts?.length > 0 && (
+            <div className="field">
+              <label className="label" htmlFor="cr-draft">Orin will check</label>
+              <select id="cr-draft" className="input" value={draftId} onChange={(e) => setDraftId(e.target.value)}>
+                {drafts.map((d) => <option key={d.draft_id} value={d.draft_id}>{KIND[d.kind]}, {dateOf(d.at)}{d.by ? `, by ${d.by}` : ""}</option>)}
+              </select>
+              <p className="field-hint">As it stands now, with this case's approved client information and your answers. Nothing to upload.</p>
+            </div>
+          )}
+          {drafts && !drafts.length && <p className="field-hint">No SoA or RoA has been written in this case. <Link to={`/drafts/new?case=${kase}`}>Make one</Link>, or choose “Advice written elsewhere”.</p>}
+          <div className="field">
+            <label className="label" htmlFor="cr-notes">Instructions (optional)</label>
+            <textarea id="cr-notes" className="input" rows={3} maxLength={4000} value={instructions} onChange={(e) => setInstructions(e.target.value)}
+                      placeholder="Anything Orin should look at closely" />
+          </div>
         </section>
       )}
 
       {error && <p className="field-error" role="alert">{error}</p>}
-      <div className="cr-go">
-        <button type="button" className="btn btn-primary" disabled={!!missing || busy} onClick={start}>{busy ? "Reading the documents" : "Start the review"}</button>
+      <AskOrin>
+        <OrinButton disabled={!!missing || busy} onClick={start}>Ask Orin to check compliance</OrinButton>
         {missing && <span className="muted">{missing}</span>}
-      </div>
+        {busy && <OrinWork small label={uploads ? "Reading the documents" : "Starting the check"} />}
+      </AskOrin>
     </div>
   );
 }

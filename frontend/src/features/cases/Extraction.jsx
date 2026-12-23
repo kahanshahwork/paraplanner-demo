@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { api } from "../../api/client";
 import Modal from "../../components/Modal";
-import Working from "../../components/Working";
-import ReasoningPulse from "../../components/ReasoningPulse";
+import OrinWork from "../../components/OrinWork";
+import AskOrin, { OrinButton } from "../../components/AskOrin";
 import RunHistory from "./RunHistory";
 import RunMessage from "./RunMessage";
 import MergeReport from "./MergeReport";
@@ -746,8 +746,8 @@ export default function Extraction() {
               {adding && selectedRead.length > 0 && (
                 <p className="mode-hint warn">
                   {selectedRead.length === 1
-                    ? "1 of the selected documents was read before. It will be read again, which costs more, but nothing will be duplicated."
-                    : `${selectedRead.length} of the selected documents were read before. They will be read again, which costs more, but nothing will be duplicated.`}
+                    ? "1 of the selected documents was read before. It will be read again, and nothing will be duplicated."
+                    : `${selectedRead.length} of the selected documents were read before. They will be read again, and nothing will be duplicated.`}
                   {newIds.length > 0 && (
                     <> <button className="mr-toggle" onClick={onlyNew}>Select only the {newIds.length} new one{newIds.length === 1 ? "" : "s"}</button></>
                   )}
@@ -770,15 +770,17 @@ export default function Extraction() {
 
           <RunMessage kind="extraction" value={message} onChange={setMessage} disabled={running} />
 
-          <button className="btn btn-primary" style={{ marginTop: 16, width: "100%" }}
+          <AskOrin>
+          <OrinButton
             disabled={!canRun} onClick={() => setConfirming(true)}>
             {running ? (adding ? "Adding documents…" : "Reading documents…")
               : selectable && selected.size
                 ? (adding
-                    ? `Review & add ${selected.size} document${selected.size !== 1 ? "s" : ""}`
-                    : `Review & send ${selected.size} document${selected.size !== 1 ? "s" : ""}`)
-                : "Run extraction"}
-          </button>
+                    ? `Ask Orin to add ${selected.size} document${selected.size !== 1 ? "s" : ""}`
+                    : `Ask Orin to read ${selected.size} document${selected.size !== 1 ? "s" : ""}`)
+                : "Ask Orin to read the documents"}
+          </OrinButton>
+          </AskOrin>
           {!manifest && (
             <p className="muted" style={{ fontSize: 12, marginTop: 8 }}>Upload and prepare at least one readable document first.</p>
           )}
@@ -924,9 +926,9 @@ export default function Extraction() {
           )}
           <div className="confirm-actions">
             <button className="btn" onClick={() => setConfirming(false)}>Cancel</button>
-            <button className="btn btn-primary" onClick={run} disabled={sendable.length === 0}>
-              {adding ? "Add to the picture" : "Send to model"}
-            </button>
+            <OrinButton onClick={run} disabled={sendable.length === 0}>
+              {adding ? "Ask Orin to add to the picture" : "Ask Orin to read them"}
+            </OrinButton>
           </div>
         </Modal>
       )}
@@ -963,18 +965,8 @@ export default function Extraction() {
 
           <div className="stream-msg">{stream.message}</div>
 
-          {/* NOTHING HAS ARRIVED YET, WHICH IS THE LONGEST PART. A dozen
-              documents can take minutes before the first token, and an empty
-              panel during that is what makes people click again or refresh and
-              lose the run. Reasoning does NOT end the wait — it is the model
-              thinking, not the model answering, so the message stays up until
-              the first real output token. */}
-          {running && !stream.text && !stream.thinkSince && <Working />}
-
-          {/* The model's reasoning is never shown — only that it is happening. */}
-          {running && stream.thinkSince && !stream.text && (
-            <ReasoningPulse since={stream.thinkSince} lastAt={stream.thinkAt} />
-          )}
+          {running && <OrinWork label={stream.thinkSince && !stream.text ? "Orin is reasoning" : "Orin is reading the documents"}
+                                since={stream.thinkSince || undefined} lastAt={stream.text ? undefined : stream.thinkAt} />}
 
           {stream.text && (
             <pre className="stream-output">
@@ -986,9 +978,6 @@ export default function Extraction() {
           {stream.done && stream.ok && (
             <div className="stream-footer">
               <span className="badge badge-green">✓ {stream.message}</span>
-              <span className="muted" style={{ fontSize: 13 }}>
-                in {stream.tokens_in?.toLocaleString?.() ?? stream.tokens_in} · out {stream.tokens_out?.toLocaleString?.() ?? stream.tokens_out} tokens
-              </span>
               <div className="spacer" />
               <button className="btn btn-primary btn-sm"
                 onClick={() => nav(`/clients/${clientId}/cases/${caseId}/review`)}>
@@ -1016,14 +1005,9 @@ export default function Extraction() {
               Every other surface already knows this — the usage page dropped a
               whole "by model" tab over it, the chat header shows Orin and
               nothing else, and the pickers were removed from here and from
-              Review. This card printed openrouter:openai/gpt-5.6-luna-pro in
-              bold: which service is behind the product, what it costs to run,
-              and that it could be bought directly. The token counts stay,
-              because those are the firm's own usage and their own bill. */}
+              Review. No model name and no usage counts on a working screen; usage is on the Usage page. */}
           <div className="ext-tokens">
             <div className="ext-token"><span className="muted">Read by</span><strong>Orin</strong></div>
-            <div className="ext-token"><span className="muted">In tokens</span><strong>{result.tokens_in?.toLocaleString?.() ?? result.tokens_in}</strong></div>
-            <div className="ext-token"><span className="muted">Out tokens</span><strong>{result.tokens_out?.toLocaleString?.() ?? result.tokens_out}</strong></div>
             <div className="ext-token"><span className="muted">Files read</span><strong>{result.files_read?.length || 0}</strong></div>
           </div>
           {/* WHAT THE MODEL WROTE THAT BREAKS ITS OWN RULES. Never edited or

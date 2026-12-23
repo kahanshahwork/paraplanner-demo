@@ -45,22 +45,22 @@ export function complianceItems(result, documents, acknowledgements = [], review
   };
   for (const t of result.source_trace.filter((x) => !settled(x))) {
     const note = { what: t.item, value: t.document_value, needed: t.source_needed || "" };
-    joinOrAdd(t.document_value, note, { id: t.trace_id, source: "figure", title: t.item,
+    joinOrAdd(t.document_value, note, { id: t.trace_id, source: "figure", title: t.item, quote: quoteIn(t.evidence, docId) || t.document_value,
       line: t.source_needed || "Nothing in the file supports this figure as it stands.",
       heading: t.document_locations?.[0] || "", tag: t.outcome === "contradicted" ? "Contradicted" : "No source", fixable: false });
   }
   result.cross_checks.filter((x) => x.agrees === false).forEach((x, n) => {
     const note = { what: x.what, value: x.document_value, needed: `Worked out again, it is ${x.recomputed_value}. ${x.working || ""}` };
-    joinOrAdd(x.document_value, note, { id: `sum-${n}`, source: "sum", title: x.what, line: note.needed, tag: "Sum does not agree",
+    joinOrAdd(x.document_value, note, { id: `sum-${n}`, source: "sum", quote: quoteIn(x.evidence, docId) || x.document_value, title: x.what, line: note.needed, tag: "Sum does not agree",
       fixable: true, how: `The figure should be ${x.recomputed_value}. ${x.working || ""}` });
   });
 
   const byEntry = new Map(result.ledger.map((e) => [e.entry_id, e]));
   const practices = (list, level, prefix) => list.forEach((p, n) => {
     const related = (p.related_obligations || []).map((id) => byEntry.get(id) || result.ledger.find((e) => e.obligation_id === id)).filter(Boolean);
-    const quote = related.map((e) => quoteIn(e.evidence, docId)).find(Boolean) || "";
+    const quote = quoteIn(p.evidence, docId) || related.map((e) => quoteIn(e.evidence, docId)).find(Boolean) || "";
     items.push({ id: `${prefix}-${n}`, source: "practice", level, title: p.practice, line: p.what_it_would_add, quote,
-      heading: p.area || "", done: false, tag: p.weight ? `${p.weight} weight` : "", practice: p,
+      heading: (p.evidence || []).find((x) => x?.document === docId && x.location)?.location || p.area || "", done: false, tag: p.weight ? `${p.weight} weight` : "", practice: p,
       fixable: true, how: p.what_it_would_add, figures: [] });
   });
   practices(result.good_to_have, "good", "good");

@@ -47,7 +47,29 @@ export function rangeFor(index, quote, doc, before = "") {
   return range;
 }
 
-/** Where one item points: its quoted words, else the fact it names, else its heading.
+/* Words that pin a matter to one passage: a date, an amount or a percentage. */
+const PINS = /\b\d{1,2} (?:January|February|March|April|May|June|July|August|September|October|November|December) \d{4}\b|\$\d[\d,]*(?:\.\d+)?|\b\d+(?:\.\d+)?%/g;
+
+/** A matter filed under a heading often names a date or an amount that stands in one place
+    under it. It is tied to that place, not to the heading. */
+function within(root, heading, item) {
+  const pins = [...new Set(`${item.title || ""} ${item.line || ""}`.match(PINS) || [])];
+  if (!pins.length) return null;
+  const all = [...root.querySelectorAll("h1, h2, h3, h4, h5, p, li, td, th")];
+  const level = Number(heading.tagName.slice(1));
+  let best = null, score = 0;
+  for (let i = all.indexOf(heading) + 1; i > 0 && i < all.length; i++) {
+    const el = all[i];
+    if (/^H[1-5]$/.test(el.tagName) && Number(el.tagName.slice(1)) <= level) break;
+    const index = indexText(el);
+    const found = pins.filter((p) => index.text.includes(squash(p)));
+    if (found.length > score) { score = found.length; best = rangeFor(index, found[0], root.ownerDocument); }
+  }
+  return best;
+}
+
+/** Where one item points: its quoted words, else the fact it names, else its heading
+    (or the passage under it that holds the date or amount it names).
     Returns a Range, an Element, or null (it concerns the document as a whole). */
 export function locate(root, index, item) {
   const doc = root.ownerDocument;
@@ -67,7 +89,7 @@ export function locate(root, index, item) {
     // whole, and belongs in the margin rather than on the title.
     const hs = [...root.querySelectorAll("h1, h2, h3, h4, h5")].filter((h, i) => i > 0 || h.tagName !== "H1");
     const hit = hs.find((h) => squash(h.textContent) === want) || hs.find((h) => want && squash(h.textContent).includes(want));
-    if (hit) return hit;
+    if (hit) return within(root, hit, item) || hit;
   }
   return null;
 }

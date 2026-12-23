@@ -662,12 +662,63 @@ def draft_wording(ready: str, issues: list[dict], held: str) -> dict:
     """The wording and requests that came with the draft, each under its matter. One whose
     label matches no matter is left out; that matter can still be prepared on request."""
     by_label = {_label(i["title"]): i["id"] for i in issues}
-    out = {}
+    out, loose = {}, []
     for label, got in parse_fixes(ready or "").items():
         key = by_label.get(_label(label))
         if key:
             out[key] = _checked(got, held)
+        else:
+            loose.append((label, got))
+    # A label written a little differently still belongs to its matter, so that it is not
+    # left without its wording: most of the words of one are in the other.
+    for label, got in loose:
+        said = set(_label(label).split())
+        score, key = max(((len(said & set(t.split())) / max(1, min(len(said), len(t.split()))), i)
+                          for t, i in by_label.items() if i not in out), default=(0, None))
+        if score >= 0.75 and len(said) > 1:
+            out[key] = _checked(got, held)
     return out
+
+
+def _from_review(fix) -> Optional[dict]:
+    """The ready wording a compliance run returned for one finding, or nothing if it does
+    not hold what its kind needs."""
+    if not isinstance(fix, dict):
+        return None
+    said = lambda *keys: {k: str(fix.get(k) or "").strip() for k in keys}       # noqa: E731
+    if fix.get("kind") == "ready":
+        changes = [{"old": str(c["old"]), "new": str(c.get("new") or "")} for c in fix.get("changes") or []
+                   if isinstance(c, dict) and c.get("old")]
+        return {"kind": "ready", "changes": changes} if changes else None
+    if fix.get("kind") == "need" and said("what")["what"]:
+        return {"kind": "need", **said("what", "from", "why", "form")}
+    if fix.get("kind") == "decide" and said("question")["question"]:
+        return {"kind": "decide", **said("question", "why")}
+    return None
+
+
+def keep_review_fixes(team, client_id, case_id, draft_id, review_id: str, result: dict, held: str = "") -> int:
+    """Puts the wording that came with a compliance run on the draft it checked, each under
+    the name the report page gives that finding, so nothing has to be asked for again."""
+    rec = disk.read_json(_draft_file(team, client_id, case_id, draft_id), default=None)
+    if not rec or rec.get("state") != "done":
+        return 0
+    found = [(e.get("entry_id"), e.get("fix")) for e in result.get("ledger", [])]
+    found += [(t.get("trace_id"), t.get("fix")) for t in result.get("source_trace", [])]
+    found += [(f"sum-{n}", x.get("fix")) for n, x in enumerate(
+        x for x in result.get("cross_checks", []) if isinstance(x, dict) and x.get("agrees") is False)]
+    for name in ("good", "best"):
+        entries = result.get({"good": "good_to_have", "best": "best_practice"}[name], [])
+        found += [(f"{name}-{n}", p.get("fix")) for n, p in enumerate(entries)]
+    held = rec["document"] + "\n" + held
+    fixes, kept = rec.setdefault("fixes", {}), 0
+    for item, raw in found:
+        fix = _from_review(raw)
+        if fix and item:
+            fixes[f"c{review_id[-6:]}-{item}"[:40]] = {**_checked(fix, held), "made_from": ""}
+            kept += 1
+    _save(team, rec)
+    return kept
 
 
 def _checked(got: dict, held: str) -> dict:

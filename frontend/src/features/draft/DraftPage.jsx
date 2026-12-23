@@ -1,12 +1,12 @@
 import { RowMenu } from "../../components/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { FileDown, Pencil, ShieldCheck, Sparkles, Trash2, Undo2 } from "lucide-react";
+import { FileDown, Pencil, ShieldCheck, Trash2, Undo2 } from "lucide-react";
 import { api } from "../../api/client";
 import { ask, tell } from "../../lib/ask";
 import BackLink from "../../components/BackLink";
-import Working from "../../components/Working";
-import ReasoningPulse from "../../components/ReasoningPulse";
+import OrinWork from "../../components/OrinWork";
+import AskOrin, { OrinButton } from "../../components/AskOrin";
 import Annotated from "../annotate/Annotated";
 import RichMessage from "../rich/RichMessage";
 import { exportToWord, safeFilename } from "../rich/exportWord";
@@ -106,9 +106,7 @@ function Overview({ issues, step, onOpen }) {
                 <td className="ov-do">{isDone(i) ? <em className="dr-pill">{STATUS[i.status]}</em> : step.fixes[i.id] || step.preparing.includes(i.id)
                   ? <Step i={i} step={step} />
                   : <>{i.do}<br /><Step i={i} step={step} /></>}
-                  {["need", "decide", "figure"].includes(step.fixes[i.id]?.state) && !isDone(i)
-                    && <button type="button" className="dr-link" onClick={() => onOpen(i)}>Answer it</button>}
-                </td>
+                                  </td>
               </tr>
             ))}</tbody>
           </table>
@@ -200,13 +198,17 @@ export default function DraftPage() {
     .concat(comments.map((c) => ({ id: c.id, suggestion: false, done: step.fixes[c.id]?.state === "applied" })));
   const ready = readyForAll(matters, step.fixes);
   const requests = openRequests(matters, step.fixes);
-  const unprepared = rec.issues.filter((i) => !isDone(i) && !step.fixes[i.id] && !i.answer);
+  const openHere = rec.issues.filter((i) => !isDone(i) && i.kind !== "suggestion").length;
+  const carried = rec.carried?.length || 0;
   const inputs = waitingInputs(matters, step.fixes, Object.fromEntries(
     [...rec.issues.map((i) => [i.id, i.answer]), ...comments.map((c) => [c.id, c.text])]));
   // Answers and comments go in one call, with the document as it stands now.
   const putIn = () => prepare([...rec.issues.filter((i) => inputs.includes(i.id)).map(matterOf),
                                ...comments.filter((c) => inputs.includes(c.id)).map(commentMatter)], true);
   const done = rec.state === "done";
+  const answered = inputs.filter((id) => rec.issues.some((i) => i.id === id)).length, noted = inputs.length - answered;
+  const count = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
+  const addWords = [answered && `my ${count(answered, "answer")}`, noted && `${answered ? "" : "my "}${count(noted, "comment")}`].filter(Boolean).join(" and ");
   const label = [names.client, names.kase].filter(Boolean).join(", ");
   const word = () => act(async () => {
     const client = await api.getClient(cid);
@@ -253,7 +255,7 @@ export default function DraftPage() {
           {done && <button type="button" className="btn" onClick={word} disabled={busy}><FileDown size={16} aria-hidden="true" />Word</button>}
           {done && rec.can_undo && <button type="button" className="btn" onClick={() => act(() => api.undoDraft(draftId))} disabled={busy || moving}><Undo2 size={16} aria-hidden="true" />Undo</button>}
           {done && rec.compliance_review_id && !rec.compliance_stale && <Link className="btn" to={`/compliance/${rec.compliance_review_id}`}><ShieldCheck size={16} aria-hidden="true" />Compliance findings</Link>}
-          {done && (!rec.compliance_review_id || rec.compliance_stale) && <button type="button" className="btn" onClick={check} disabled={busy || moving}><ShieldCheck size={16} aria-hidden="true" />{rec.compliance_review_id ? "Check compliance again" : "Check compliance"}</button>}
+          {done && (!rec.compliance_review_id || rec.compliance_stale) && <OrinButton secondary onClick={check} disabled={busy || moving}>{rec.compliance_review_id ? "Ask Orin to check compliance again" : "Ask Orin to check compliance"}</OrinButton>}
           {done && !moving && <button type="button" className="btn" onClick={issue} disabled={busy}>Record as issued</button>}
           {!moving && <RowMenu label="More for this draft" items={[
             ...(pack ? [{ label: "Queries for the adviser", icon: FileDown, onSelect: sendQueries }] : []),
@@ -267,7 +269,7 @@ export default function DraftPage() {
         <section className="dr-card dr-run">
           <div className="dr-runhead">
             <h2>{rec.progress?.stage === "notes" ? "The document is written. Now listing the matters to settle." : "Writing the draft"}</h2>
-            {think.current.since ? <ReasoningPulse since={think.current.since} lastAt={think.current.at} /> : <Working />}
+            <OrinWork label={think.current.since ? "Orin is reasoning" : "Orin is working"} lastAt={think.current.at || undefined} />
             <span className="dr-dim">You can leave this page; it carries on.</span>
             <button type="button" className="btn btn-sm" onClick={() => act(() => api.stopDraft(draftId))}>Stop</button>
           </div>
@@ -278,36 +280,42 @@ export default function DraftPage() {
         <section className="dr-card">
           <h2>{rec.state === "stopped" ? "Stopped" : "This draft is not written"}</h2>
           <p>{rec.error}</p>
-          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => act(() => api.rewriteDraft(draftId))}>Write it again</button>
+          <OrinButton disabled={busy} onClick={() => act(() => api.rewriteDraft(draftId))}>Ask Orin to write it again</OrinButton>
         </section>
       )}
 
       {done && (
         <>
-          {typeof rec.reasoned === "boolean" && (
-            <p className="dr-dim">{rec.reasoned || rec.reasoning_tokens
-              ? `Orin reasoned before writing this${rec.reasoning_tokens ? ` (${rec.reasoning_tokens.toLocaleString()} reasoning tokens)` : ""}.`
-              : "The model sent no sign of reasoning for this draft. Check the reasoning effort for this task in the admin panel."}</p>
-          )}
           {rec.cut_off && <p className="dr-error">This draft reached the length limit before it finished. Check the end of it, and make a new draft if something is missing.</p>}
           {rec.compliance_stale && <p className="dr-note">The document has changed since it was checked for compliance.</p>}
           {rec.prepare_error && <p className="dr-error" role="alert">{rec.prepare_error}</p>}
-          {rec.progress && (
-            <div className="dr-applybar"><span>Orin is working on it.</span>
-              <button type="button" className="btn btn-sm" onClick={() => act(() => api.stopDraft(draftId))}>Stop</button></div>
-          )}
-          {!rec.progress && (ready.length > 0 || requests.length > 0 || unprepared.length > 0 || inputs.length > 0) && (
-            <div className="dr-applybar">
-              <span>{ready.length > 0 && <><b>{ready.length}</b> ready to apply. </>}{requests.length > 0 && <><b>{requests.length}</b> waiting on your input.</>}</span>
-              {unprepared.length > 0 && <button type="button" className="btn btn-sm" disabled={busy} onClick={() => prepare(unprepared.map(matterOf))}>Get ready wording ({unprepared.length})</button>}
-              {inputs.length > 0 && <button type="button" className="btn btn-primary" disabled={busy} onClick={putIn}>Put my answers and comments in ({inputs.length})</button>}
-              <CopyAll requests={requests} />
-              {ready.length > 0 && <button type="button" className="btn btn-primary" disabled={busy} onClick={() => step.apply(ready)}><Sparkles size={16} aria-hidden="true" />Apply all {ready.length}</button>}
+          {(openHere > 0 || carried > 0) && (
+            <div className="dr-total">
+              <p><b>{openHere + carried}</b> {openHere + carried === 1 ? "question" : "questions"} open</p>
+              <ul>
+                <li><b>{openHere}</b> about this document</li>
+                {carried > 0 && <li><Link to={`/clients/${cid}/cases/${kid}/review`}><b>{carried}</b> from the initial review, not answered yet</Link></li>}
+              </ul>
             </div>
           )}
-          {rec.carried?.length > 0 && (
-            <p className="dr-status"><Link to={`/clients/${cid}/cases/${kid}/review`} className="dr-pill amber">
-              {rec.carried.length} {rec.carried.length === 1 ? "review question" : "review questions"} still open</Link></p>
+          {rec.progress && (
+            <AskOrin>
+              <OrinWork label="Orin is updating the document" />
+              <button type="button" className="btn btn-sm" onClick={() => act(() => api.stopDraft(draftId))}>Stop</button>
+            </AskOrin>
+          )}
+          {!rec.progress && inputs.length > 0 && (
+            <AskOrin>
+              <OrinButton disabled={busy} onClick={putIn}>Ask Orin to add {addWords} to the document</OrinButton>
+              <span className="dr-dim">Orin changes only the parts they affect. You can undo it.</span>
+            </AskOrin>
+          )}
+          {!rec.progress && (ready.length > 0 || requests.length > 0) && (
+            <div className="dr-applybar">
+              <span>{ready.length > 0 && <><b>{ready.length}</b> ready to apply.</>}</span>
+              <CopyAll requests={requests} />
+              {ready.length > 0 && <button type="button" className="btn btn-primary" disabled={busy} onClick={() => step.apply(ready)}>Apply all {ready.length}</button>}
+            </div>
           )}
           <div className="dr-tabs" role="group" aria-label="Parts of this draft">
             {[["overview", "Adviser notes"], ["document", "Document with comments"], ["notes", "Full notes"]].map(([id, text]) => (

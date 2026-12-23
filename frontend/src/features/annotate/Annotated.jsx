@@ -77,7 +77,9 @@ export default function Annotated({ items, children, extra = null, version = "",
     }
     for (const item of shown) {
       if (!placed[item.id]) continue;
-      want.push({ id: item.id, want: marks[item.id][0].top, height: cards.current.get(item.id)?.offsetHeight || 72 });
+      // Each card is centred on the words it is about.
+      const first = marks[item.id][0], height = cards.current.get(item.id)?.offsetHeight || 72;
+      want.push({ id: item.id, want: Math.max(0, first.top + first.height / 2 - height / 2), height });
     }
     const loose = margin.current?.querySelector(".an-loose")?.offsetHeight || 0;
     // The room above the first comment, filled with a list of them all.
@@ -91,7 +93,7 @@ export default function Annotated({ items, children, extra = null, version = "",
       for (const id of Object.keys(tops)) {
         const last = marks[id][marks[id].length - 1];
         const y1 = last.top + last.height - 1, under = y1 + 5, x1 = Math.min(last.left + last.width, edge);
-        const y2 = tops[id] + 18;
+        const y2 = tops[id] + (cards.current.get(id)?.offsetHeight || 72) / 2;
         lines[id] = `M ${x1} ${y1} Q ${x1 + 1} ${under} ${x1 + 6} ${under} L ${edge + 4} ${under} C ${edge + 22} ${under}, ${card - 22} ${y2}, ${card - 3} ${y2}`;
       }
     }

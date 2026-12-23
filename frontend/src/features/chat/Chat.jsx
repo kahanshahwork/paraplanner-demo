@@ -1,5 +1,4 @@
-import Working from "../../components/Working";
-import ReasoningPulse from "../../components/ReasoningPulse";
+import OrinWork, { Globe } from "../../components/OrinWork";
 import { Fragment, useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { useSearchParams, Link } from "react-router-dom";
 import { api, API_BASE } from "../../api/client";
@@ -732,33 +731,15 @@ export default function Chat() {
                   <strong>Orin</strong>
                 </div>
 
-                {/* THE WAITING MESSAGE STAYS UP WHILE THE MODEL THINKS.
-                    It used to vanish the moment the first reasoning token
-                    arrived, which is the exact moment the longest wait begins —
-                    leaving a blinking cursor and no sign of life for minutes on
-                    a case-bound turn. Reasoning is not the answer, so it does
-                    not end the wait. The first ANSWER token does. */}
-                {!live.content && (
-                  /* The escalating label still wins once something is
-                     genuinely wrong — "nothing for 2 minutes" is information,
-                     and burying it under a cheerful rotation would be hiding a
-                     fault behind decoration. Otherwise the lines rotate. */
-                  <div className="thinking">
-                    {(!live.thinkSince || idle >= 45000) && <Working label={idle >= 45000 ? waitLabel : undefined} />}
-                    <small>{fmtElapsed(Date.now() - live.startedAt)}</small>
-                  </div>
-                )}
-                {/* The model's reasoning is never shown — only that it is
-                    happening, from the first signal until the answer starts. */}
-                {live.thinkSince && !live.content && (
-                  <ReasoningPulse since={live.thinkSince} lastAt={live.lastAt} />
-                )}
+                {/* Up until the first answer token. The reasoning itself is never shown. */}
+                {!live.content && <OrinWork small since={live.startedAt} lastAt={live.thinkSince ? live.lastAt : undefined}
+                                            label={idle >= 45000 ? waitLabel : live.thinkSince ? "Orin is reasoning" : "Orin is thinking"} />}
                 {live.content && (
                   <div className="markdown">
                     <RichMessage text={live.content} streaming={!inNotes} />
                     {inNotes ? (
                       <div className={"notes-phase" + (idle >= 45000 ? " slow" : "")} role="status" aria-live="polite">
-                        <span className="notes-spin" aria-hidden="true" />
+                        <Globe size={28} />
                         <span>{notesLabel}</span>
                         <small>{fmtElapsed(Date.now() - (live.notesAt || live.startedAt))}</small>
                       </div>

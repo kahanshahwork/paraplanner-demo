@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, Copy } from "lucide-react";
 import RichMessage from "../rich/RichMessage";
+import { OrinButton } from "../../components/AskOrin";
+import OrinWork from "../../components/OrinWork";
 import { allRequestsText, decisionRequest, requestText } from "./fixes";
 import "./fixes.css";
 
@@ -62,13 +64,12 @@ function Wording({ changes, full }) {
  * `full` shows the passage as it stands beside the new one.
  */
 export default function FixBox({ fix, suggestion, answer, preparing, busy, full = false, onApply, onAnswer, onPrepare }) {
-  if (preparing) return <p className="fx-wait">Orin is preparing this.</p>;
+  if (preparing) return <OrinWork small label="Orin is preparing this" />;
   if (!fix) {
     return (
       <div className="fx">
         {answer && <p className="fx-done">Your answer is saved: {answer}</p>}
-        {full && !suggestion && onAnswer && <Answer value={answer} label="Save answer" placeholder="Your input, if this needs one" busy={busy} onSave={onAnswer} />}
-        {onPrepare && <button type="button" className="btn btn-sm" disabled={busy} onClick={onPrepare}>Get ready wording</button>}
+        {!suggestion && onAnswer && <Answer value={answer} label="Save answer" placeholder="Type your answer here" busy={busy} onSave={onAnswer} />}
       </div>
     );
   }
@@ -87,14 +88,14 @@ export default function FixBox({ fix, suggestion, answer, preparing, busy, full 
     return (
       <div className="fx">
         <dl className="fx-need">
-          <dt>Needed</dt><dd>{fix.what}</dd>
-          {fix.from && <><dt>From</dt><dd>{fix.from}</dd></>}
+          <dt>We need</dt><dd>{fix.what}</dd>
+          {fix.from && <><dt>Ask</dt><dd>{fix.from}</dd></>}
           {fix.why && <><dt>Why</dt><dd>{fix.why}</dd></>}
-          {fix.form && <><dt>As</dt><dd>{fix.form}</dd></>}
+          {fix.form && <><dt>Send as</dt><dd>{fix.form}</dd></>}
         </dl>
         <CopyButton text={requestText(fix)} />
         {answer && <p className="fx-done">Your answer is saved: {answer}</p>}
-        {full && onAnswer && <Answer value={answer} label="Save answer" placeholder="Paste or type what came back" busy={busy} onSave={onAnswer} />}
+        {onAnswer && <Answer value={answer} label="Save answer" placeholder="Paste or type what came back" busy={busy} onSave={onAnswer} />}
       </div>
     );
   }
@@ -105,7 +106,7 @@ export default function FixBox({ fix, suggestion, answer, preparing, busy, full 
         {fix.why && <p className="fx-why">{fix.why}</p>}
         <CopyButton text={requestText(decisionRequest(fix))} />
         {answer && <p className="fx-done">Your decision is saved: {answer}</p>}
-        {full && onAnswer && <Answer value={answer} label="Save decision" placeholder="Type the adviser's decision" busy={busy} onSave={onAnswer} />}
+        {onAnswer && <Answer value={answer} label="Save decision" placeholder="Type the adviser's decision" busy={busy} onSave={onAnswer} />}
       </div>
     );
   }
@@ -114,14 +115,14 @@ export default function FixBox({ fix, suggestion, answer, preparing, busy, full 
       <div className="fx">
         <p className="fx-question">The wording states a figure that is not in the file ({fix.unheld.join(", ")}), so it cannot be applied.</p>
         {full && <Wording changes={fix.changes} full />}
-        {full && onAnswer && <Answer value={answer} label="Save answer" placeholder="Say where the figure comes from, or give the right one" busy={busy} onSave={onAnswer} />}
+        {onAnswer && <Answer value={answer} label="Save answer" placeholder="Say where the figure comes from, or give the right one" busy={busy} onSave={onAnswer} />}
       </div>
     );
   }
   return (
     <div className="fx">
       <p className="fx-question">{fix.state === "stale" ? "The words here have changed since this was prepared." : "Nothing came back for this one."}</p>
-      {onPrepare && <button type="button" className="btn btn-sm" disabled={busy} onClick={onPrepare}>Prepare it again</button>}
+      {onPrepare && <OrinButton small disabled={busy} onClick={onPrepare}>Ask Orin to prepare it again</OrinButton>}
     </div>
   );
 }

@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "../../api/client";
+import AskOrin, { OrinButton } from "../../components/AskOrin";
+import OrinWork from "../../components/OrinWork";
 
 const STATE = { given: "Given by the adviser", documents: "From the documents",
   proposed: "Proposed, for you to confirm", unknown: "Only the adviser knows" };
@@ -36,9 +38,11 @@ export default function Reasons({ caseId, kind }) {
   return (
     <div className="dr-reasons">
       <h3>Reasons <span className="dr-optional">optional</span></h3>
-      <p className="dr-dim">For directions given with no reason. One model call. Nothing changes unless you accept.</p>
-      <button type="button" className="btn btn-sm" disabled={rec?.state === "running"} onClick={run}>
-        {rec?.state === "running" ? "Checking…" : "Check reasons"}</button>
+      <p className="dr-dim">For directions given with no reason. Nothing changes unless you accept.</p>
+      <AskOrin>
+        <OrinButton small disabled={rec?.state === "running"} onClick={run}>Ask Orin to check reasons</OrinButton>
+        {rec?.state === "running" && <OrinWork small label="Orin is checking the reasons" />}
+      </AskOrin>
       {rec?.error && <p className="dr-error" role="alert">{rec.error}</p>}
       {error && <p className="dr-error" role="alert">{error}</p>}
       <ul>
