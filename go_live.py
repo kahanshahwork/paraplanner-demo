@@ -140,7 +140,7 @@ def move_app(fresh):
     if fresh:
         say(f"\n== Creating the live app folder {LIVE}")
         for rel in sync_apps.list_files(DEMO):
-            if rel != sync_apps.CHANNEL_FILE and not rel.startswith("trial/"):
+            if rel != sync_apps.CHANNEL_FILE:
                 (LIVE / rel).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(DEMO / rel, LIVE / rel)
         (LIVE / "backend" / "channel.json").write_text(json.dumps(channel.validate(dict(channel.LIVE_DEFAULTS)).as_dict(), indent=2) + "\n", encoding="utf-8")
