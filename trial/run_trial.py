@@ -199,7 +199,10 @@ def main():
         for f in d["forbidden_found"]:
             print(f"    should not be there  {f}")
     print("\nPASSED. You can go on to the go-live step." if result["passed"] else
-          "\nNOT PASSED. Send trial\\result.json and trial\\reports.json to Claude to fix, then run the trial again.")
+          "\nDRAFTING PASSED, COMPLIANCE DID NOT. You can go live with --compliance off." if result["drafting_pass"] else
+          "\nNOT PASSED.")
+    if not result["passed"]:
+        print("Send trial\\result.json and trial\\reports.json to Claude to fix, then run the trial again.")
     return 0 if result["passed"] else 1
 
 

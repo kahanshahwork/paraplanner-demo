@@ -5,7 +5,8 @@
     python go_live.py --compliance off --go     do it (asks you to type LIVE)
     python go_live.py --rollback <backup folder>
 
-It refuses to start unless the trial on the DEMO copy has passed for this exact code.
+It refuses to start unless the trial on the DEMO copy has passed for this exact code
+(with --compliance off, only its drafting part has to pass).
 --compliance says whether the compliance check is given to clients: "off" leaves its
 kits and models off the live Worker. Standard library only.
 """
@@ -47,13 +48,15 @@ def run(what, cmd, cwd=None):
         raise Stop(f"{what} failed.")
 
 
-def trial_problem(result_file: Path, version: str, commit: str) -> str:
+def trial_problem(result_file: Path, version: str, commit: str, compliance: bool = True) -> str:
     """'' when the recorded trial allows going live."""
     if not result_file.is_file():
         return "No trial result is recorded. Start the DEMO app and run:  python trial\\run_trial.py"
     r = json.loads(result_file.read_text(encoding="utf-8"))
-    if not r.get("passed"):
-        return "The recorded trial did not pass. Fix what it names and run it again."
+    if not r.get("drafting_pass"):
+        return "The recorded trial did not pass on drafting. Fix what it names and run it again."
+    if compliance and not r.get("passed"):
+        return "The recorded trial did not pass on compliance. Fix what it names and run it again, or go live with --compliance off."
     if r.get("version") != version or r.get("commit") != commit:
         return "The code changed since the trial passed. Run the trial again on this code."
     return ""
@@ -72,9 +75,9 @@ def npm():
 
 
 # ------------------------------------------------------------------ checks ---
-def check_everything():
+def check_everything(compliance: bool):
     version = sync_apps.read_version(DEMO)
-    why = trial_problem(DEMO / "trial" / "result.json", version, head(DEMO))
+    why = trial_problem(DEMO / "trial" / "result.json", version, head(DEMO), compliance)
     if why:
         raise Stop(why)
     if channel.load(DEMO / "backend" / "channel.json").is_live:
@@ -215,7 +218,7 @@ def main(argv=None) -> int:
             return 0
         if not a.compliance:
             raise Stop("Say  --compliance off  or  --compliance on.")
-        _, ts, fresh = check_everything()
+        _, ts, fresh = check_everything(a.compliance == "on")
         say(f"Compliance check for clients: {a.compliance.upper()}")
         if not a.go:
             say("\nAll checks pass. Nothing was changed. Run again with --go to do it.")

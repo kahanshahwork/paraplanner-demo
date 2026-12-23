@@ -17,9 +17,12 @@ def check(name, ok):
 
 f = Path(tempfile.mkdtemp()) / "result.json"
 check("no trial, no go-live", "No trial" in g.trial_problem(f, "1.0.0", "abc"))
-f.write_text(json.dumps({"passed": False, "version": "1.0.0", "commit": "abc"}))
-check("a failed trial refuses", "did not pass" in g.trial_problem(f, "1.0.0", "abc"))
-f.write_text(json.dumps({"passed": True, "version": "1.0.0", "commit": "abc"}))
+f.write_text(json.dumps({"passed": False, "drafting_pass": True, "version": "1.0.0", "commit": "abc"}))
+check("failed compliance refuses going live with it on", "did not pass" in g.trial_problem(f, "1.0.0", "abc"))
+check("and allows going live with it off", g.trial_problem(f, "1.0.0", "abc", compliance=False) == "")
+f.write_text(json.dumps({"passed": False, "drafting_pass": False, "version": "1.0.0", "commit": "abc"}))
+check("failed drafting always refuses", "drafting" in g.trial_problem(f, "1.0.0", "abc", compliance=False))
+f.write_text(json.dumps({"passed": True, "drafting_pass": True, "version": "1.0.0", "commit": "abc"}))
 check("a trial of other code refuses", "changed" in g.trial_problem(f, "1.0.0", "def"))
 check("a passing trial of this code allows it", g.trial_problem(f, "1.0.0", "abc") == "")
 asked = []
