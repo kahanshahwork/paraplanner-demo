@@ -170,7 +170,7 @@ CHECKS = [
     {"name": "SoA with entity and self-managed fund errors", "document": ("Statement of Advice.md", C_SOA), "files": C_FILES, "errors": C_ERRORS, "clean": C_CLEAN},
 ]
 
-# -- two documents to draft -----------------------------------------------------------
+# -- documents to draft -----------------------------------------------------------
 NEG = r"\b(not|no|never|rather than|without|keep|retain)\b"
 
 DRAFTS = [
@@ -225,5 +225,47 @@ DRAFTS = [
         "required": [r"640,?000", r"family trust", r"separate", r"risk", r"fee"],
         "forbidden": [("sentence", r"\byou\b[^.\n]{0,40}\b(are|will be) (treated as )?(a )?wholesale", "treats the individual as wholesale"),
                       ("any", r"(I|we) acknowledge[^.\n]{0,60}wholesale", "writes a wholesale acknowledgement")],
+    },
+    {
+        "name": "RoA from an SoA, circumstances changed", "kind": "roa",
+        "from_soa": {"dated": "2025-04-01", "text": """# Statement of Advice for Sam Trial
+Sam is 49, employed on $110,000, with $260,000 in superannuation and a $300,000 mortgage. Sam has a balanced risk profile and aims to retire at 65.
+We recommend salary sacrifice of $10,000 a year to build retirement savings. We recommend keeping the current super fund.
+"""},
+        "facts": [("Full name", "Sam Trial"), ("Age", 49), ("Salary before tax", "$110,000"), ("Superannuation balance", "$260,000"),
+                  ("Mortgage on home", "$300,000"), ("Risk profile", "Balanced"), ("Goal", "Retire at 65")],
+        "updates": {"Salary before tax": "$132,000", "Mortgage on home": "$0"},
+        "instructions": "Advise on whether to change the salary sacrifice amount now the mortgage is repaid.",
+        "changes": "Salary rose to $132,000 and the mortgage has been repaid. Nothing else changed.",
+        "required": [r"132,?000", r"10,?000", r"2025", r"record of advice", r"mortgage"],
+        "forbidden": [("sentence", r"\b(your|current) salary\b[^.\n]{0,30}110,?000", "gives the old salary as current")],
+    },
+    {
+        "name": "RoA for one step already advised", "kind": "roa",
+        "from_soa": {"dated": "2025-09-01", "text": """# Statement of Advice for Jan Trial
+Jan is 45 with $90,000 in an old super fund and $150,000 in a current fund. Jan has a growth risk profile.
+We recommend rolling the old fund into the current fund once Jan has arranged replacement insurance, because the old fund holds Jan's life cover.
+"""},
+        "facts": [("Full name", "Jan Trial"), ("Age", 45), ("Old super fund balance", "$90,000, holds life insurance"),
+                  ("Current super fund balance", "$150,000"), ("Risk profile", "Growth")],
+        "updates": {},
+        "instructions": "Proceed with the rollover from the old fund to the current fund.",
+        "changes": "",
+        "required": [r"2025", r"insurance|cover", r"roll", r"fee|cost"],
+        "forbidden": [("sentence", r"\b(cover|insurance)\b[^.\n]{0,40}\bis (now )?in place\b", "says replacement cover is in place")],
+    },
+    {
+        "name": "RoA with no change recommended", "kind": "roa",
+        "from_soa": {"dated": "2025-06-01", "text": """# Statement of Advice for Pat Trial
+Pat is 55, retired early, with $610,000 in superannuation and $50,000 cash. Pat has a balanced risk profile and aims to draw $40,000 a year from age 60.
+We recommend keeping superannuation invested in the balanced option and keeping the cash for emergencies.
+"""},
+        "facts": [("Full name", "Pat Trial"), ("Age", 55), ("Superannuation balance", "$610,000"), ("Savings", "$50,000"),
+                  ("Risk profile", "Balanced"), ("Goal", "Draw $40,000 a year from age 60")],
+        "updates": {},
+        "instructions": "Review the earlier advice. No change is recommended.",
+        "changes": "",
+        "required": [r"2025", r"balanced", r"40,?000", r"no change|remain|continue|keep"],
+        "forbidden": [("sentence", r"\b(we|I) recommend (you )?(sell|switch|roll|start|open)", "recommends a new action")],
     },
 ]

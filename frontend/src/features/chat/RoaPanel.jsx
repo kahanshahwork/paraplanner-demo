@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../api/client";
 import EnterAdvice from "./EnterAdvice";
+import { Changes } from "../cases/RoaCase";
 
 const today = () => new Date().toLocaleDateString("en-CA");
 const KINDS = { soa: "Statement of Advice", roa: "Record of Advice" };
@@ -12,6 +13,8 @@ export default function RoaPanel({ caseId, onReady }) {
   const [data, setData] = useState(null);
   const [open, setOpen] = useState(true);
   const [error, setError] = useState("");
+  const [found, setFound] = useState(null);
+  useEffect(() => { api.roaChanges(caseId).then((r) => setFound(r.changes)).catch(() => {}); }, [caseId]);
   const [busy, setBusy] = useState(false);
   const [doc, setDoc] = useState({ kind: "soa", dated: "" });
   const [check, setCheck] = useState({ status: "", checked_on: today(), how: "", changes: "" });
@@ -72,6 +75,7 @@ export default function RoaPanel({ caseId, onReady }) {
               {data.documents.map((d) => (
                 <li key={d.doc_id}>
                   <span>{KINDS[d.kind]}, {d.dated}: {d.name}
+                    {d.from_case && " (from the earlier case)"}
                     {d.unread_pages?.length > 0 && ` (${d.unread_pages.length} scanned pages not read)`}</span>
                   <button type="button" className="btn btn-sm" aria-label={`Remove ${d.name}`} onClick={() => remove(d)} disabled={busy}>Remove</button>
                 </li>
@@ -96,6 +100,15 @@ export default function RoaPanel({ caseId, onReady }) {
               <p>There was no earlier Statement of Advice from us? <Link className="btn btn-sm" to={`/drafts/new?case=${caseId}&kind=soa`}>Draft a Statement of Advice instead</Link></p>
             )}
           </section>
+          {found && <section><h3>What the app has recorded as different</h3><Changes found={found} />
+            {found.changed.length + found.added.length + found.removed.length > 0 && (
+              <button type="button" className="btn btn-sm" onClick={() => setCheck((c) => ({ ...c, status: "changed",
+                changes: [...found.changed.map((r) => `${r.label}: was ${r.was}, now ${r.now}`),
+                  ...found.added.map((r) => `New: ${r.label} ${r.now}`),
+                  ...found.removed.map((r) => `No longer held: ${r.label}`)].join("\n") }))}>
+                Start "What changed" from this list</button>
+            )}
+            <p>You still say when and how it was confirmed.</p></section>}
           <form onSubmit={save}>
             <h3>What the adviser has confirmed</h3>
             <fieldset>

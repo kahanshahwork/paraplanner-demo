@@ -56,6 +56,7 @@ export default function ParamRow({ areaId, param, editor, mark, tablesByDoc = {}
             </span>
           )}
           {param.authored_by === "advisor" && <span className="prow-tag">advisor</span>}
+          {param.not_rechecked && <span className="prow-tag prow-changed">not rechecked since {param.not_rechecked}</span>}
           {mark === "new" && <span className="prow-tag prow-new">new</span>}
           {mark === "changed" && <span className="prow-tag prow-changed">updated</span>}
         </div>
@@ -78,6 +79,7 @@ export default function ParamRow({ areaId, param, editor, mark, tablesByDoc = {}
 
       <div className="prow-side">
         <span className={`badge ${st.cls}`}>{st.label}</span>
+        {param.not_rechecked && <button className="btn btn-sm" onClick={() => editor.confirmCarried(areaId, param.param_id)}>Still correct</button>}
         {isBlank && (
           <button className={`btn btn-sm ${param.acknowledged ? "btn-ghost" : ""}`}
             onClick={() => editor.acknowledgeParam(areaId, param.param_id, !param.acknowledged)}>

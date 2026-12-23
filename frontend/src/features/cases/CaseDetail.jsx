@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { api } from "../../api/client";
 import { stamp, whenShort } from "../../lib/datetime";
+import RoaCase from "./RoaCase";
 import "./casedetail.css";
 
 /* The case pipeline. Each step reports its OWN state from the backend, so the
@@ -215,6 +216,8 @@ export default function CaseDetail() {
           );
         })}
       </div>
+
+      <RoaCase key={caseId} clientId={clientId} caseId={caseId} info={c} />
     </>
   );
 }

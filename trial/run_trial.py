@@ -129,6 +129,41 @@ class App:
         return self.call("POST", f"/api/clients/{client_id}/cases", body)["case_id"]
 
 
+def _picture(facts):
+    params = [{"param_id": f"p{i}", "label": k, "value": v, "status": "established", "provenance": []}
+              for i, (k, v) in enumerate(facts)]
+    return {"subjects": [], "documents": [], "areas": [{"area_id": "a", "label": "Client", "parameters": params}]}
+
+
+def draft_case(app, client_id, case, ch):
+    """A case ready to draft from. With "from_soa", the advice is recorded as issued on a first
+    case and the record of advice case is made from it, as a person would do it."""
+    case_id = app.new_case(client_id, case["name"])
+    at = f"/api/clients/{client_id}/cases/{case_id}"
+    app.call("PUT", f"{at}/ccm", {"ccm": _picture(case["facts"])})
+    soa = case.get("from_soa")
+    if soa:
+        app.call("POST", f"/api/roa/cases/{case_id}/issued", form={"kind": "soa", "dated": soa["dated"]},
+                 files=[("document", "Statement of Advice.md", soa["text"])])
+        case_id = app.call("POST", f"/api/roa/cases/{case_id}/record-of-advice-case",
+                           {"name": f"{case['name']} - further advice", "year": "2026-27"})["case_id"]
+        if case["updates"]:
+            at = f"/api/clients/{client_id}/cases/{case_id}"
+            ccm = app.call("GET", f"{at}/ccm")["ccm"]
+            for p in ccm["areas"][0]["parameters"]:
+                p["value"] = case["updates"].get(p["label"], p["value"])
+            app.call("PUT", f"{at}/ccm", {"ccm": ccm})
+    elif case["kind"] == "roa":
+        app.call("POST", f"/api/roa/cases/{case_id}/entered", case["earlier"])
+    if case["kind"] == "roa":
+        same = case["changes"] == ""
+        check = {"checked_on": datetime.now().date().isoformat(), "how": "Made-up trial meeting", "changes": case["changes"]}
+        check.update({"nothing_changed": same} if ch["app_name"].startswith("AdviserIQ")
+                     else {"status": "unchanged" if same else "changed"})
+        app.call("PUT", f"/api/roa/cases/{case_id}/check", check)
+    return case_id
+
+
 def main():
     ch = channel()
     if ch.get("channel") != "demo":
@@ -162,16 +197,7 @@ def main():
     drafts = []
     for case in cases.DRAFTS:
         print(f"Drafting: {case['name']} ...", flush=True)
-        case_id = app.new_case(client_id, case["name"])
-        params = [{"param_id": f"p{i}", "label": k, "value": v, "status": "established", "provenance": []}
-                  for i, (k, v) in enumerate(case["facts"])]
-        app.call("PUT", f"/api/clients/{client_id}/cases/{case_id}/ccm",
-                 {"ccm": {"subjects": [], "documents": [], "areas": [{"area_id": "a", "label": "Client", "parameters": params}]}})
-        if case["kind"] == "roa":
-            app.call("POST", f"/api/roa/cases/{case_id}/entered", case["earlier"])
-            check = {"checked_on": datetime.now().date().isoformat(), "how": "Made-up trial meeting", "changes": case["changes"]}
-            check.update({"nothing_changed": False} if ch["app_name"].startswith("AdviserIQ") else {"status": "changed"})
-            app.call("PUT", f"/api/roa/cases/{case_id}/check", check)
+        case_id = draft_case(app, client_id, case, ch)
         did = app.call("POST", "/api/drafting/drafts", {"case_id": case_id, "kind": case["kind"],
                        "instructions": case["instructions"], "chat_ids": [], "use_plan": False})["draft_id"]
         text = app.wait(f"/api/drafting/drafts/{did}", case["name"]).get("document") or ""

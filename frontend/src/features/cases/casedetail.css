@@ -63,3 +63,10 @@
 }
 
 .pipe-when { margin-top: 2px; font-size: 12px; color: var(--text-dim); }
+
+/* advice issued, and a record of advice case */
+.roacase { margin-top: 16px; padding: 18px 20px; display: flex; flex-direction: column; gap: 14px; }
+.roacase h3 { margin: 0 0 6px; }
+.roacase-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.roacase-row label { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.roacase-error { color: var(--red, #b42318); }

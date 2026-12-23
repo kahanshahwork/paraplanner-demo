@@ -53,6 +53,7 @@ def _team_of(user, requested: Optional[str] = None) -> str:
 
 from app.storage.repositories import ExtractionRepo, CaseRepo, CCMRepo
 from app.storage import paths
+from app.services import roa_case
 from app.services.render_layer import render, upload_name_of, discard_prepared, LOOSE_GROUP
 from app.services import upload_edit
 from app.services import run_instruction
@@ -100,6 +101,9 @@ extraction_router = APIRouter(prefix="/api", tags=["extraction"])
 _PREPARING: set[tuple[str, str]] = set()
 # ccmrepo is built per request from the session's team — see _team_of.
 
+# Reading afresh would replace the copied picture with one built from the new documents alone.
+FRESH_ON_LINKED = ("This case was made from an earlier one, so new documents are added to the "
+                   "copied picture. Choose to add them.")
 SELECTION_FILE = "doc_selection.json"
 MANIFEST_FILE = "render_manifest.json"
 
@@ -833,6 +837,8 @@ def extract(client_id: str, case_id: str, model_id: str = Form(None),
     if not up.exists() or not any(up.iterdir()):
         raise HTTPException(400, "no uploaded documents to extract")
 
+    if roa_case.linked(team_id, client_id, case_id):
+        raise HTTPException(400, FRESH_ON_LINKED)
     selected = _read_selection(team_id, client_id, case_id)
     if selected is not None and not selected:
         raise HTTPException(400, NOTHING_SELECTED)
@@ -968,6 +974,8 @@ def extract_stream(client_id: str, case_id: str, request: Request, model_id: str
         note = run_instruction.clean(instruction)
     except run_instruction.TooLong as exc:
         raise HTTPException(400, str(exc))
+    if mode == "fresh" and roa_case.linked(team_id, client_id, case_id):
+        raise HTTPException(400, FRESH_ON_LINKED)
     base_ccm, base_info = (None, None)
     if mode == "add":
         base_ccm, base_info = _current_picture(team_id, client_id, case_id)

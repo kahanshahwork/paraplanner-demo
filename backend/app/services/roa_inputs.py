@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Optional
 
 from app.core.config import DEFAULT_FIRM
-from app.services import doc_text
+from app.services import doc_text, roa_case
 from app.storage import disk, paths
 
 KINDS = {"soa": "Statement of Advice", "roa": "Record of Advice"}
@@ -42,14 +42,44 @@ def _dir(team: str, client_id: str, case_id: str, firm: str = DEFAULT_FIRM) -> P
     return paths.case_dir(firm, team, client_id, case_id) / "roa"
 
 
-def load(team: str, client_id: str, case_id: str) -> dict:
+def load(team: str, client_id: str, case_id: str, *, sync: bool = True) -> dict:
+    if sync:
+        roa_case.sync_earlier(team, client_id, case_id)
     rec = disk.read_json(_dir(team, client_id, case_id) / "record.json", default=None) or {}
-    return {"documents": rec.get("documents") or [], "check": rec.get("check")}
+    out = {"documents": rec.get("documents") or [], "check": rec.get("check")}
+    if rec.get("removed"):
+        out["removed"] = rec["removed"]
+    return out
 
 
 def _save(team: str, client_id: str, case_id: str, rec: dict) -> dict:
     disk.write_json(_dir(team, client_id, case_id) / "record.json", rec)
     return rec
+
+
+def text_of(team: str, client_id: str, case_id: str, doc_id: str) -> str:
+    return (_dir(team, client_id, case_id) / "docs" / f"{doc_id}.txt").read_text(encoding="utf-8")
+
+
+def bring_in(team: str, client_id: str, case_id: str, wanted: list) -> None:
+    """Earlier advice copied from the case this one was made from: (id, entry, text)."""
+    rec = disk.read_json(_dir(team, client_id, case_id) / "record.json", default=None) or {}
+    documents, seen = rec.get("documents") or [], set(rec.get("removed") or [])
+    seen |= {d["doc_id"] for d in documents}
+    added = False
+    for doc_id, entry, text in wanted:
+        if doc_id in seen:
+            continue
+        seen.add(doc_id)
+        body = text()
+        folder = _dir(team, client_id, case_id) / "docs"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f"{doc_id}.txt").write_text(body, encoding="utf-8")
+        documents.append({**entry, "chars": len(body)})
+        added = True
+    if added:
+        rec["documents"] = sorted(documents, key=lambda d: d["dated"])
+        disk.write_json(_dir(team, client_id, case_id) / "record.json", rec)
 
 
 def _day(value: str, what: str) -> str:
@@ -128,6 +158,7 @@ def remove_document(team: str, client_id: str, case_id: str, doc_id: str) -> dic
         raise Refused("That document is no longer on this case.")
     (_dir(team, client_id, case_id) / "docs" / f"{doc_id}.txt").unlink(missing_ok=True)
     rec["documents"] = keep
+    rec["removed"] = [*rec.get("removed", []), doc_id]   # one brought across is not brought back
     return _save(team, client_id, case_id, rec)
 
 
@@ -156,6 +187,22 @@ def set_check(team: str, client_id: str, case_id: str, *, status: str, checked_o
     rec["check"] = {"status": status, "checked_on": day, "how": how, "changes": changes,
                     "by": by, "recorded_at": _now()}
     return _save(team, client_id, case_id, rec)
+
+
+def earlier_block(team: str, client_id: str, case_id: str) -> str:
+    """The earlier advice alone, for the initial review, which runs before the adviser has
+    confirmed anything."""
+    documents = load(team, client_id, case_id)["documents"]
+    if not documents:
+        return ""
+    out = ["===== EARLIER ADVICE =====",
+           "Advice given to this client before, as text. It is not the client's current position."]
+    for d in documents:
+        out.append(f"----- {KINDS[d['kind']]} dated {d['dated']} | {d['name']} -----")
+        out.append(text_of(team, client_id, case_id, d["doc_id"]).rstrip())
+        out.append(f"----- END {d['name']} -----")
+    out.append("===== END EARLIER ADVICE =====")
+    return "\n".join(out)
 
 
 def prompt_block(team: str, client_id: str, case_id: str) -> str:

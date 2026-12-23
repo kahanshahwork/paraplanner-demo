@@ -4,6 +4,7 @@ import { PenLine } from "lucide-react";
 import { api } from "../../api/client";
 import BackLink from "../../components/BackLink";
 import StrategyPlan from "./StrategyPlan";
+import Reasons from "./Reasons";
 import { KIND } from "./drafting";
 import "./draft.css";
 
@@ -60,6 +61,7 @@ export default function StrategyPage() {
           <StrategyPlan key={caseId} caseId={caseId} kind={kind} initial={info.plan} open
                         chatIds={info.chats.filter((c) => c.messages > 0).map((c) => c.chat_id)}
                         onSaved={(plan) => setInfo((i) => (i && i.caseId === caseId ? { ...i, plan } : i))} />
+          <Reasons key={`${caseId}-reasons`} caseId={caseId} kind={kind} />
           <div className="dr-actions">
             <Link className="btn btn-primary" to={`/drafts/new?kind=${kind}&case=${caseId}`}>
               <PenLine size={16} aria-hidden="true" />Go on to make the {kind === "roa" ? "RoA" : "SoA"}</Link>

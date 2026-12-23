@@ -83,6 +83,11 @@ export default function AreaView({ area, subjects, editor, filter = "all", marks
         </div>
       )}
 
+      {area.parameters.some((p) => p.not_rechecked) && (
+        <button className="btn btn-sm" onClick={() => editor.confirmCarried(area.area_id)}>
+          Everything in this module is still correct ({area.parameters.filter((p) => p.not_rechecked).length} not rechecked)</button>
+      )}
+
       {area.parameters.length === 0 ? (
         <div className="area-empty">No parameters yet. Add one, or this module can be deleted.</div>
       ) : shown.length === 0 ? (
