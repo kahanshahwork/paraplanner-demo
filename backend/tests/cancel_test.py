@@ -102,9 +102,16 @@ with TestClient(app) as c:
     telemetry.record = lambda ev, **f: (sent.append({"event": ev, **f}),
                                         real_record(ev, **f))[1]
 
+    # Stop is pressed once the reply is under way, and "stopped early" is counted in chunks
+    # rather than timed: a busy PC is slow, and that says nothing about whether it stopped.
+    under_way, produced = threading.Event(), []
+
     def slow_stream(**kw):
         # Long enough that the cancel lands mid-stream, as it would in life.
-        for i in range(60):
+        for i in range(600):
+            produced.append(i)
+            if i == 3:
+                under_way.set()
             yield {"type": "delta", "text": f"part {i} "}
             time.sleep(0.05)
         yield {"type": "done", "text": "never reached", "tokens_in": 900,
@@ -116,15 +123,14 @@ with TestClient(app) as c:
         chat_id = c.post("/api/chat/sessions",
                          json={"model_id": "openrouter:x/y"}).json()["chat_id"]
         rid = "chat-run-1"
-        threading.Timer(0.6, lambda: c.post(f"/api/chat/runs/{rid}/cancel")).start()
-        started = time.time()
+        threading.Thread(target=lambda: under_way.wait(60) and c.post(f"/api/chat/runs/{rid}/cancel"),
+                         daemon=True).start()
         with c.stream("POST", f"/api/chat/sessions/{chat_id}/send",
                       json={"message": "hello", "run_id": rid}) as s:
             body = "".join(chunk for chunk in s.iter_text())
-        elapsed = time.time() - started
 
-        check("the stream stopped early", elapsed < 2.5, f"took {elapsed:.1f}s "
-              f"— 60 chunks at 0.05s would be 3s if it ran to the end")
+        check("the stream stopped early", len(produced) < 300,
+              f"{len(produced)} of 600 chunks were produced")
         check("the client is told it was cancelled", '"cancelled"' in body,
               body[-200:])
 
