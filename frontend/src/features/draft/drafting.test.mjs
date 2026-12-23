@@ -14,7 +14,7 @@ const g = byGroup(issues);
 check("the group with something to fix comes first", g[0].items[0].level === "must");
 check("the suggestions group is named plainly", g.some((x) => x.name === "Suggestions"));
 check("an answer goes to the revision with its place", matterOf(issues[1]).answer === "x" && matterOf(issues[1]).where === "q");
-check("a new step starts where the last ended", nextStep([{ destination: "Super" }]).source === "Super" && nextStep([]).source === "");
+check("a new step assumes nothing from the last", nextStep([{ destination: "Super" }]).source === "" && nextStep([]).source === "");
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

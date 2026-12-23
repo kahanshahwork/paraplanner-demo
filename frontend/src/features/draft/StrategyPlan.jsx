@@ -64,7 +64,7 @@ export default function StrategyPlan({ caseId, kind, initial, chatIds, onSaved, 
       </div>
 
       <h3>Strategy flow <span className="dr-optional">optional</span></h3>
-      <p className="dr-dim">Steps are carried out in this order, and money released by one step is what the next can use.</p>
+      <p className="dr-dim">Put the steps in the order you expect. Say in a step what it waits on. Orin checks the order and tells you if a step cannot happen where it sits.</p>
       <ol className="st-flow">
         {steps.map((s, i) => (
           <li key={i}>

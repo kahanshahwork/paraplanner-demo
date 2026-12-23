@@ -55,8 +55,8 @@ export const STEP_FIELDS = [
   ["note", "Note", "Anything else Orin should keep to"],
 ];
 export const emptyStep = () => Object.fromEntries(STEP_FIELDS.map(([k]) => [k, ""]));
-/** The next step starts where the last one ended. */
-export const nextStep = (steps) => ({ ...emptyStep(), source: steps.at(-1)?.destination || "" });
+/** A new step assumes nothing about the one before it. */
+export const nextStep = () => emptyStep();
 
 /** The open matters as a note to the adviser, group by group, each with room to answer. */
 export function queryPack(issues, title, fixes = {}) {
