@@ -1,3 +1,4 @@
+import { tidy } from "../features/annotate/words.js";
 // Single API client. Every call to the backend goes through here so the base
 // URL, credentials, error handling, and JSON parsing live in one place.
 
@@ -72,8 +73,12 @@ async function req(method, path, body) {
     throw new Error(typeof detail === "string" ? detail : `${res.status}`);
   }
   if (res.status === 204) return null;
-  return res.json();
+  const got = await res.json();
+  // Queries and findings are shown in plain words, whatever the run wrote them in.
+  return SPOKEN.test(path) ? tidy(got) : got;
 }
+
+const SPOKEN = /^\/api\/(drafting\/drafts\/[^/?]+(\/issues\/[^/]+)?$|clients\/[^/]+\/cases\/[^/]+\/review|compliance\/reviews\/[^/]+$)/;
 
 export const api = {
   // auth
@@ -411,6 +416,7 @@ export const api = {
   rewriteDraft: (id) => req("POST", `/api/drafting/drafts/${id}/run`),
   stopDraft: (id) => req("POST", `/api/drafting/drafts/${id}/stop`),
   deleteDraft: (id) => req("DELETE", `/api/drafting/drafts/${id}`),
+  restoreSetAside: (caseId, title) => req("POST", `/api/drafting/cases/${caseId}/set-aside/restore`, { title }),
   patchDraftIssue: (id, issue, body) => req("PATCH", `/api/drafting/drafts/${id}/issues/${issue}`, body),
   prepareDraftFixes: (id, matters, apply = false) => req("POST", `/api/drafting/drafts/${id}/prepare`, { matters, apply }),
   getStrategyCheck: (caseId) => req("GET", `/api/drafting/cases/${caseId}/strategy/check`),

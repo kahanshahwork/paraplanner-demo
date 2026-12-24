@@ -36,7 +36,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from app.core.config import DEFAULT_FIRM
-from app.services import activity, cancel, telemetry
+from app.services import activity, cancel, set_aside, telemetry
 from app.services.artefact_split import SplitStream
 from app.services.model_router import router
 from app.services.public_error import public_error
@@ -360,7 +360,7 @@ ALSO_WORDING = "=== ALSO RETURN: READY WORDING ==="
 
 
 def instruction_text(kind: str, instructions: str, plan: Optional[dict], answers: str, chats: str,
-                     raised: str = "", assessed: bool = False, reasons: str = "") -> str:
+                     raised: str = "", assessed: bool = False, reasons: str = "", aside: str = "") -> str:
     parts = [f"Draft the {KINDS[kind]} for this case."]
     if instructions.strip():
         parts.append("=== THE ADVISER'S INSTRUCTIONS FOR THIS DRAFT ===\n" + _squeeze(instructions.strip()))
@@ -380,6 +380,8 @@ def instruction_text(kind: str, instructions: str, plan: Optional[dict], answers
         parts.append("=== FROM THE CHATS ABOUT THIS CASE ===\n"
                      "The adviser's lines are their directions. Anything else here is context and "
                      "establishes no fact or figure.\n" + _squeeze(chats))
+    if aside:
+        parts.append(aside)
     parts.append(ALSO_WORDING)
     return "\n\n".join(parts)
 
@@ -614,6 +616,7 @@ def start(team: str, rec: dict, *, msgs: list[dict], model_id: str, effort, user
             s.feed(out["text"])
             s.close()
             issues = carry_states(fresh.get("issues"), parse_notes(s.issues))
+            set_aside.apply(set_aside.read(team, rec["client_id"], rec["case_id"]), issues)
             held = s.document + "\n" + "\n".join(str(m.get("content", "")) for m in msgs[1:])
             fresh.update(state="done", document=s.document, notes=s.issues, raw=out["text"], issues=issues,
                          # Cut inside the wording leaves the document and its matters whole.

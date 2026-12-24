@@ -27,5 +27,13 @@ check("a matter filed under a heading is tied to the date it names", locate(r, r
 check("or to the amount it names", locate(r, ri, { heading: "Risk products", line: "Is $947.50 current?" }).toString() === "947.50");
 check("but not to one in another section", locate(r, ri, { heading: "Risk products", line: "$999" }).tagName === "H3");
 
+const couple = new JSDOM(`<div id="c"><h2>About you</h2><table><tr><td>Trustee structure</td><td>Two individual trustees</td></tr><tr><td>Occupation of Priya</td><td>Nurse</td></tr></table><h2>Fund</h2><p>The property was valued at $610,000.</p><ul><li><strong>Trust deed</strong>: held.</li></ul></div>`).window.document.getElementById("c");
+const ci = indexText(couple);
+check("with no usable quote, the row a query names is found", locate(couple, ci, { title: "Trustee structure", line: "Not confirmed." }).textContent.startsWith("Trustee structure"));
+check("or the line holding its figure", locate(couple, ci, { title: "Valuation date", line: "The value of $610,000 has no date." }).textContent.includes("610,000"));
+check("or the point it is labelled with", locate(couple, ci, { title: "Trust deed", heading: "Nowhere" }).tagName === "LI");
+check("a quote that is only partly there still lands", locate(couple, ci, { quote: "The property was valued at $610,000 by the agent" }).toString().startsWith("The property was valued"));
+check("a weak likeness is not guessed", locate(couple, ci, { title: "Estate documents", line: "No will is held for either person." }) === null);
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

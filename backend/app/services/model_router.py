@@ -11,6 +11,7 @@ Every call returns the text AND a token record (in/out) so the UI can show
 """
 from dataclasses import dataclass, field
 from typing import Any, Optional
+from app.services.writing import with_standard
 from app.services import net, pages
 import datetime as _dt
 import os
@@ -136,6 +137,7 @@ class ModelRouter:
         reasoning_effort: str | None = None,
     ) -> ModelResult:
         trace: dict = {}
+        messages = with_standard(messages)
         res = self._complete_impl(model_id, messages, max_tokens, temperature,
                                   response_json, timeout, reasoning_effort, trace)
         res.trace = trace
@@ -271,6 +273,7 @@ class ModelRouter:
         reasoning_effort: str | None = None,
     ):
         trace: dict = {}
+        messages = with_standard(messages)
         for ev in self._stream_impl(model_id, messages, max_tokens, temperature,
                                     response_json, reasoning_effort, trace):
             if ev.get("type") in ("done", "error"):

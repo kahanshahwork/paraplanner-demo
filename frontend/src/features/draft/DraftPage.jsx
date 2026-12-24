@@ -8,6 +8,8 @@ import BackLink from "../../components/BackLink";
 import OrinWork from "../../components/OrinWork";
 import AskOrin, { OrinButton } from "../../components/AskOrin";
 import Annotated from "../annotate/Annotated";
+import Points from "../annotate/Points";
+import { fresh, points } from "../annotate/words";
 import RichMessage from "../rich/RichMessage";
 import { exportToWord, safeFilename } from "../rich/exportWord";
 import FixBox, { CopyAll } from "../fixes/FixBox";
@@ -23,27 +25,42 @@ import "./draft.css";
 const NAMES = { must: "Before issue", good: "Worth checking", idea: "Suggestion" };
 
 /** The next step for one matter of the adviser notes. */
-function Step({ i, step, full }) {
+function Step({ i, step, full, fix = step.fixes[i.id], said }) {
   if (i.status === "dismissed") return null;
   return (
-    <FixBox fix={step.fixes[i.id]} suggestion={i.kind === "suggestion"} answer={i.answer || ""} full={full}
+    <FixBox fix={fix} suggestion={i.kind === "suggestion"} answer={i.answer || ""} full={full} said={said}
             preparing={step.preparing.includes(i.id)} busy={step.busy}
             onApply={() => step.apply([i.id])} onAnswer={(answer) => step.save(i, { answer })}
             onPrepare={isDone(i) ? null : () => step.prepare([matterOf(i)])} />
   );
 }
 
-/** One matter, opened: what was found, what is needed, and the next step. */
+/** Set aside asks why, so that whoever meets it later knows. */
+async function setAside(i, step) {
+  const reason = await ask({ title: "Set this query aside?", action: "Set aside", field: { label: "Why is it set aside?" },
+    body: "It stays in the Set aside list on this case. Later runs are told not to raise it unless the facts change." });
+  if (reason) await step.save(i, { status: "dismissed", reason: String(reason).trim() });
+}
+
+/** One matter, opened: what was found, what is needed, and the next step. Each thing is
+    said once, in points. */
 function Matter({ i, step }) {
-  const fix = step.fixes[i.id];
+  const fix = step.fixes[i.id], seen = new Set();
+  const say = (text) => fresh(points(text), seen);
+  const found = say(i.what);
+  const need = !fix && !isDone(i) ? say(i.do) : [];
+  // A request or a choice brings its own reason; both reasons are told under one heading.
+  const both = [i.why, fix?.why].filter(Boolean).join("\n");
+  const why = fix?.state === "need" || fix?.state === "decide" ? [] : say(i.why);
   return (
     <>
-      <h4>What we found</h4><p>{i.what}</p>
-      {!fix && i.do && !isDone(i) && <><h4>What we need</h4><p>{i.do}</p></>}
-      {i.why && <><h4>Why it matters</h4><p>{i.why}</p></>}
-      <Step i={i} step={step} full />
+      <h4>What we found</h4><Points list={found} />
+      {need.length > 0 && <><h4>What we need</h4><Points list={need} /></>}
+      {why.length > 0 && <><h4>Why it matters</h4><Points list={why} /></>}
+      {i.status === "dismissed" && i.set_aside_reason && <><h4>Set aside because</h4><p>{i.set_aside_reason}</p></>}
+      <Step i={i} step={step} full said={[...seen]} fix={fix && (fix.state === "need" || fix.state === "decide") ? { ...fix, why: both } : fix} />
       <div className="an-actions">
-        {!isDone(i) ? <button type="button" className="btn btn-sm" onClick={() => step.save(i, { status: "dismissed" })}>Set aside</button>
+        {!isDone(i) ? <button type="button" className="btn btn-sm" onClick={() => setAside(i, step)}>Set aside</button>
           : i.status === "dismissed" && <button type="button" className="btn btn-sm" onClick={() => step.save(i, { status: i.answer ? "answered" : "open" })}>Reopen</button>}
       </div>
     </>
@@ -51,10 +68,10 @@ function Matter({ i, step }) {
 }
 
 /** Who a matter goes to, and the words to send them. */
-function sendTo(i, fix) {
-  if (fix?.state === "need") return { who: whoName(fix.from), ask: requestText(fix), noCopy: true };
+function sendTo(i, fix, people) {
+  if (fix?.state === "need") return { who: whoName(fix.from, people), ask: requestText(fix), noCopy: true };
   if (fix?.state === "decide") return { who: whoName("adviser"), ask: requestText(decisionRequest(fix)), noCopy: true };
-  return { who: whoName(askedIn(i.do)), ask: [i.title, i.what, i.why && `Why it matters: ${i.why}`, i.quote && `In the document: “${i.quote}”`, i.do].filter(Boolean).join("\n") };
+  return { who: whoName(askedIn(i.do), people), ask: [i.title, i.what, i.why && `Why it matters: ${i.why}`, i.quote && `In the document: “${i.quote}”`, i.do].filter(Boolean).join("\n") };
 }
 
 /** The adviser's own comment: its words, what became of it, and the next step. */
@@ -135,6 +152,7 @@ export default function DraftPage() {
         if (patch.answer !== undefined) delete fixes[i.id];
         return { ...r, fixes, prepare_error: null, issues: r.issues.map((x) => (x.id === i.id ? updated : x)) };
       });
+      if (patch.status !== undefined) await load();          // the set-aside list changed with it
     } catch (e) { setError(String(e.message || e)); }
   }, [draftId]);
 
@@ -166,7 +184,8 @@ export default function DraftPage() {
   const items = (rec?.issues || []).map((i) => ({
     id: i.id, level: i.kind === "suggestion" ? "idea" : i.level, title: i.title, line: i.what,
     quote: i.quote, heading: i.heading, done: isDone(i), tag: i.status === "open" ? "" : STATUS[i.status],
-    answered: i.status === "answered", ...sendTo(i, step.fixes[i.id]), body: <Matter i={i} step={step} />,
+    answered: i.status === "answered", ...sendTo(i, step.fixes[i.id], [names.client]), body: <Matter i={i} step={step} />,
+    aside: i.status === "dismissed", about: [i.do, i.why, step.fixes[i.id]?.what, step.fixes[i.id]?.question].filter(Boolean).join(" "),
   })).concat(mine);
 
   if (!rec) return error ? <p className="dr-error" role="alert">This draft could not be opened. {error}</p> : <p className="dr-dim">Opening…</p>;
@@ -288,7 +307,12 @@ export default function DraftPage() {
             ))}
           </div>
           {view === "document" && (editing === null
-            ? <Annotated items={items} version={rec.document} names={NAMES} onComment={addComment}
+            ? <Annotated items={items} version={rec.document} names={NAMES} aside={rec.set_aside}
+                         onRaise={(title, id) => {
+                           const issue = rec.issues.find((i) => i.id === id);
+                           return issue ? saveIssue(issue, { status: issue.answer ? "answered" : "open" })
+                             : act(async () => { await api.restoreSetAside(kid, title); await load(); return null; });
+                         }} onComment={addComment}
                          extra={!rec.progress && (
                            <>
                              <CopyAll requests={requests} />

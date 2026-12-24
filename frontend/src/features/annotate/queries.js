@@ -12,11 +12,22 @@ const WHO = [
 ];
 export const WHO_DEFAULT = "Ask the adviser";
 
-/** The name of the group a query belongs to, from whoever it was said to come from. */
-export function whoName(from) {
+const squashed = (t) => String(t || "").toLowerCase().replace(/[^\p{L}\p{N} ]/gu, " ");
+
+/** The name of the group a query belongs to, from whoever it was said to come from.
+    `people` are the client's own names, so that "Ask Jo, through you" is the client. */
+export function whoName(from, people = []) {
   const text = String(from || "").trim();
   if (!text) return WHO_DEFAULT;
-  return WHO.find(([re]) => re.test(text))?.[1] || `Ask ${text.replace(/[.\s]+$/, "")}`;
+  const words = ` ${squashed(text)} `;
+  const named = people.flatMap((n) => squashed(n).split(" ")).filter((w) => w.length > 1);
+  const hit = WHO.find(([re]) => re.test(text))?.[1];
+  if (hit && !/adviser$|you$/i.test(hit)) return hit;
+  if (named.some((w) => words.includes(` ${w} `))) return "Ask the client";
+  if (hit) return hit;
+  // A long sentence is not a name: its first few words are, when they are few.
+  const short = text.split(/[,;:(]|\bthrough\b|\bwith\b|\band\b/i)[0].replace(/[.\s]+$/, "").trim();
+  return short && short.split(/\s+/).length <= 5 ? `Ask ${short}` : WHO_DEFAULT;
 }
 
 /** An instruction such as "Ask the client for a statement" says who in its first words. */

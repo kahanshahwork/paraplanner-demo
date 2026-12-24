@@ -23,6 +23,7 @@ import os
 import re
 import uuid
 
+from app.services import date_checks, set_aside
 from app.core.config import DEFAULT_FIRM, MODEL_REGISTRY
 from app.storage import paths, disk
 from app.storage.repositories import CCMRepo, ExtractionRepo
@@ -165,6 +166,16 @@ def _looks_truncated(body: str) -> bool:
         elif ch in "}]":
             depth -= 1
     return depth > 0 or in_str
+
+
+def check_dates(client_id: str, case_id: str, review: dict, *, team: str, firm: str = DEFAULT_FIRM) -> None:
+    """Add the arithmetic checks to a review already made, so an older case has them too."""
+    ccm = _resolve_ccm(client_id, case_id, team, firm)[0]
+    if ccm is not None and date_checks.merge(review, ccm):
+        set_aside.apply(set_aside.read(team, client_id, case_id), review["findings"],
+                        lambda f: f.get("title") or f.get("query"))
+        _recount(review)
+        save_review(client_id, case_id, review, team=team, firm=firm)
 
 
 def _recount(review: dict) -> None:
@@ -427,7 +438,8 @@ def _stream_review_inner(client_id: str, case_id: str, model_id: str,
     # The picture, then (if the adviser wrote one) their note — sized together, so
     # a note can never be what tips a review over the model's limit unseen.
     ccm_text = (_render_ccm(ccm) + _record_of_advice_run(client_id, case_id, team, ccm)
-                + (run_instruction.for_review(instruction) or ""))
+                + (run_instruction.for_review(instruction) or "")
+                + "\n\n" + set_aside.block(set_aside.read(team, client_id, case_id))).rstrip()
     ship = _fit_check(ccm_text, model_id)
     if "error" in ship:
         yield {"type": "error", "reason": "too_large", "error": ship["error"], "sizing": ship,
@@ -576,6 +588,10 @@ def _stream_review_inner(client_id: str, case_id: str, model_id: str,
         review["resource"] = RES_NAME_READINESS
         review["res_version"] = None
         review["res_error"] = str(_exc)[:200]
+    date_checks.merge(review, ccm)
+    set_aside.apply(set_aside.read(team, client_id, case_id), review.get("findings"),
+                    lambda f: f.get("title") or f.get("query"))
+    _recount(review)
     save_review(client_id, case_id, review, team=team, firm=firm)
     yield {"type": "complete", "review": review,
            "tokens_in": tokens_in, "tokens_out": tokens_out,

@@ -358,7 +358,7 @@ export default function Review() {
           </div>
           {view === "file" && (
             <div className="no-print ported">
-              <ReviewOnFile clientId={clientId} caseId={caseId} review={review} onPatch={patch} showDismissed={showDismissed} />
+              <ReviewOnFile clientId={clientId} caseId={caseId} review={review} onPatch={patch} />
             </div>
           )}
           <div className={view === "file" ? "rv-offscreen" : undefined}>
@@ -450,11 +450,11 @@ export default function Review() {
 
           {/* footer controls */}
           <div className="rv-footer no-print">
-            <label className="rv-toggle">
+            {view !== "file" && <label className="rv-toggle">
               <input type="checkbox" checked={showDismissed}
                 onChange={(e) => setShowDismissed(e.target.checked)} />
               Show dismissed
-            </label>
+            </label>}
             <div className="spacer" />
             <button className="btn" onClick={() => setAdding(true)}>+ Add your own query</button>
           </div>

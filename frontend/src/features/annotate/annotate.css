@@ -27,15 +27,19 @@
 
 /* ---- the page and what sits beside it ---- */
 .an-frame { scroll-margin-top: 145px; position: relative; display: grid; grid-template-columns: minmax(0, 800px); justify-content: center; gap: 0 30px; align-items: start; padding-top: 18px; }
-.an-frame.contents { grid-template-columns: 200px minmax(0, 800px); }
+.an-frame.contents { grid-template-columns: 270px minmax(0, 800px); justify-content: start; }
 .an-frame.beside { grid-template-columns: minmax(0, 760px) clamp(330px, 36%, 400px); column-gap: 40px; }
-.an-frame.beside.contents { grid-template-columns: 180px minmax(0, 1fr) clamp(320px, 31%, 380px); column-gap: 24px; }
+.an-frame.beside.contents { grid-template-columns: 230px minmax(0, 1fr) clamp(300px, 30%, 370px); column-gap: 22px; }
 .an-toc { align-self: stretch; }
 .an-toc > div { position: sticky; top: 148px; max-height: calc(100vh - 160px); overflow: auto; }
-.an-toc h4 { margin: 4px 0 8px; font-size: .7rem; letter-spacing: .08em; text-transform: uppercase; color: var(--text-dim, #676e71); }
-.an-toc button { display: flex; justify-content: space-between; gap: 8px; width: 100%; text-align: left; border: 0; background: none;
-  font: inherit; font-size: .84rem; line-height: 1.35; color: var(--text-soft, #4f5659); padding: 6px 9px; border-radius: 7px; cursor: pointer; }
-.an-toc button.sub { padding-left: 20px; }
+.an-toc h4 { margin: 4px 0 8px; padding-left: 4px; font-size: .74rem; letter-spacing: .08em; text-transform: uppercase; color: var(--text-dim, #676e71); }
+.an-toc button { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; column-gap: 4px; align-items: baseline; width: 100%;
+  text-align: left; border: 0; background: none; font: inherit; font-size: .95rem; line-height: 1.4; color: var(--text-soft, #4f5659);
+  padding: 6px 8px 6px 4px; border-radius: 7px; cursor: pointer; }
+.an-toc button b { font-weight: 400; text-align: right; padding-right: 4px; font-variant-numeric: tabular-nums; }
+.an-toc button.top { margin-top: 10px; font-weight: 700; color: var(--text, #1d2123); }
+.an-toc button.top b { text-align: center; font-weight: 700; }
+.an-toc button.sub { grid-template-columns: 26px minmax(0, 1fr) auto; padding-left: 20px; }
 .an-toc button.on { background: #fff; color: #111; font-weight: 600; }
 .an-toc button i { font-style: normal; font-size: .74rem; color: var(--text-dim, #676e71); }
 
@@ -46,8 +50,7 @@
 .an-frame.narrow .an-page { padding: 20px 16px; }
 /* Still laid out, so the passages can be read from it, but out of sight. */
 .an-page.aside { position: absolute; left: -10000px; top: 0; width: 720px; visibility: hidden; }
-.an-page .markdown, .an-excerpt .markdown { font-size: 16px; line-height: 1.72; }
-.an-page .markdown p, .an-page .markdown li, .an-excerpt .markdown p, .an-excerpt .markdown li { font-family: Georgia, "Times New Roman", serif; }
+.an-page .markdown, .an-excerpt .markdown { font-size: 17px; line-height: 1.65; }
 .an-page .markdown p { margin: 0 0 13px; }
 .an-page .markdown :is(h1, h2, h3) { font-size: 1.75rem; margin: 30px 0 12px; line-height: 1.25; }
 .an-page .markdown h4 { font-size: 1.3rem; margin: 30px 0 10px; line-height: 1.3; }
@@ -136,3 +139,16 @@
 .an-body dl { display: block; margin: 0; }
 .an-body dt { margin: 13px 0 2px; font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .07em; color: var(--text-dim, #676e71); }
 .an-body dd { margin: 0; }
+
+/* One reading face for the document and everything said about it. */
+.an-page, .an-page *, .an-card, .an-card *, .an-list, .an-list *, .an-one, .an-excerpt *, .an-toc, .an-toc *, .an-new textarea {
+  font-family: Calibri, Carlito, "Segoe UI", sans-serif; }
+.an-card { font-size: 1.04rem; }
+.an-body ul li { margin: 3px 0; }
+.an-body dd ul, .an-body .fx-why ul { margin: 0; }
+/* ---- what is set aside ---- */
+.an-list section.an-aside { background: var(--bg-soft, #f4f4f1); }
+.an-setrow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 18px; border-bottom: 1px solid #e9e8e4; }
+.an-setrow > div { flex: 1 1 260px; }
+.an-setrow p { margin: 0; }
+.an-setrow small { color: var(--text-dim, #676e71); }
