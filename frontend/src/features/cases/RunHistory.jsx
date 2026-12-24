@@ -166,7 +166,7 @@ function ExtractionRecord({ rec }) {
   return (
     <>
       <p className="muted rh-meta">
-        {MODE_LABEL[rec.mode] || "Fresh picture"} · in {Number(rec.tokens_in || 0).toLocaleString()} · out {Number(rec.tokens_out || 0).toLocaleString()} tokens
+        {MODE_LABEL[rec.mode] || "Fresh picture"}
       </p>
       <RecordMessage text={rec.instruction} />
       <h4>Documents read</h4>

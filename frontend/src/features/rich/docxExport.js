@@ -8,8 +8,8 @@
  *
  * House style: Calibri, justified body text, real heading styles (so Word's
  * navigation pane works), one table style throughout with a repeating header
- * row and rows that never split across pages, page numbers, no hand-set page
- * breaks. A figure that cannot be drawn is left out and reported, never
+ * row and rows that never split across pages, page numbers, and a page break only
+ * where the text asks for one. A figure that cannot be drawn is left out and reported, never
  * replaced with an error message inside a client's document.
  */
 import { ANSWER_CELL } from "./answerCell";
@@ -17,7 +17,7 @@ import {
   LineRuleType,
   Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, WidthType,
   ShadingType, BorderStyle, AlignmentType, Header, Footer, PageNumber, ImageRun,
-  LevelFormat, TableLayoutType, VerticalAlign, ExternalHyperlink,
+  LevelFormat, TableLayoutType, VerticalAlign, ExternalHyperlink, PageBreak,
 } from "docx";
 import { lexDoc, figureKind, cellBlocks, cellText, headerIsEmpty } from "./richText";
 import { renderFigure, svgToPng } from "./figure";
@@ -218,7 +218,9 @@ async function convert(tokens, ctx) {
         }));
         break;
       }
-      case "html": break;                              // a stray tag is not content
+      case "html":                                     // a stray tag is not content
+        if (/^<!--\s*pagebreak\s*-->/.test(t.raw.trim())) out.push(new Paragraph({ children: [new PageBreak()] }));
+        break;
       default:
         if (t.raw && t.raw.trim()) out.push(new Paragraph({ children: [new TextRun({ text: t.raw.trim() })] }));
     }

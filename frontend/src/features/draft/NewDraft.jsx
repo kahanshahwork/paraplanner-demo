@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { GitBranch, MessageSquare, PenLine, StickyNote } from "lucide-react";
+import { GitBranch, MessageSquare, StickyNote } from "lucide-react";
 import { api } from "../../api/client";
 import { whenShort } from "../../lib/datetime";
 import BackLink from "../../components/BackLink";
+import AskOrin, { OrinButton } from "../../components/AskOrin";
 import RoaPanel from "../chat/RoaPanel";
 import { KIND } from "./drafting";
 import StrategyPlan from "./StrategyPlan";
+import Reasons from "./Reasons";
 import SidePanel, { Tile } from "./SidePanel";
 import "./draft.css";
 
@@ -87,13 +89,13 @@ export default function NewDraft() {
             )}
             {error && <p className="dr-error" role="alert">{error}</p>}
             {info && (
-              <div className="dr-actions">
-                <button type="button" className="btn btn-primary sp-make" onClick={make} disabled={busy || (kind === "roa" && !roaReady)}>
-                  <PenLine size={16} aria-hidden="true" />{busy ? "Starting…" : `Make the ${kind === "roa" ? "RoA" : "SoA"}`}
-                </button>
+              <AskOrin>
+                <OrinButton className="sp-make" onClick={make} disabled={busy || (kind === "roa" && !roaReady)}>
+                  {busy ? "Starting…" : `Ask Orin to write the ${kind === "roa" ? "RoA" : "SoA"}`}
+                </OrinButton>
                 {kind === "roa" && !roaReady && <span className="dr-dim">Add the earlier advice and record your check first.</span>}
                 {info.drafts.length > 0 && <Link to={`/drafts/${info.drafts[0].draft_id}`}>Open the latest draft</Link>}
-              </div>
+              </AskOrin>
             )}
           </section>
           {info && kind === "roa" && (
@@ -117,6 +119,7 @@ export default function NewDraft() {
             <p className="dr-dim">Set out the adviser's strategies and their order, and ask Orin to assess them and others. The choice stays the adviser's. Skip this and Orin works from the case.</p>
             <StrategyPlan key={caseId} caseId={caseId} kind={kind} initial={info.plan} chatIds={[...picked]} open={panel === "strategy"}
                           onStatus={setAssess} onSaved={(plan) => setInfo((i) => ({ ...i, plan }))} />
+            {panel === "strategy" && <Reasons key={`${caseId}-reasons`} caseId={caseId} kind={kind} />}
             {planned ? <label className="dr-inline"><input type="checkbox" checked={usePlan} onChange={(e) => setUsePlan(e.target.checked)} />Write the draft to this plan</label> : null}
           </SidePanel>
           <SidePanel title="Chats about this case" open={panel === "chats"} onClose={() => setPanel("")}>

@@ -44,7 +44,7 @@ export default function TablesPanel({ ccm, meta, onRemove, focusId, onOpenParam 
         <div className="tbl-warn">
           <strong>Too large to send in full</strong>
           The review and the SoA are not sent: {att.omitted.map((o) => o.name || o.table_id).join(", ")}. Together the
-          attached tables are about {meta.budget.total.toLocaleString()} tokens and the limit is {meta.budget.limit.toLocaleString()}.
+          attached tables are over the size limit.
           {onRemove ? " Remove a table you do not need and save." : " Remove a table at Verify to bring the rest within the limit."}
         </div>
       )}

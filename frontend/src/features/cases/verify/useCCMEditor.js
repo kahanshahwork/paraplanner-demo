@@ -51,6 +51,14 @@ export function useCCMEditor(initial) {
     });
   }, [mutate]);
 
+  // Still right today, said by the person: the carried mark comes off and nothing else moves.
+  const confirmCarried = useCallback((areaId, paramId = null) => {
+    mutate((c) => {
+      const a = c.areas.find((x) => x.area_id === areaId);
+      a?.parameters.forEach((p) => { if (!paramId || p.param_id === paramId) delete p.not_rechecked; });
+    });
+  }, [mutate]);
+
   const resolveConflict = useCallback((areaId, paramId, chosenValue) => {
     mutate((c) => {
       const a = c.areas.find((x) => x.area_id === areaId);
@@ -202,7 +210,7 @@ export function useCCMEditor(initial) {
 
   return {
     ccm, dirty, stats, tables, full, removeTable,
-    editParam, resolveConflict, acknowledgeParam, acknowledgeAllBlanks,
+    editParam, confirmCarried, resolveConflict, acknowledgeParam, acknowledgeAllBlanks,
     addParam, deleteParam, addArea, renameArea, deleteArea,
     addNarrative, editNarrative, deleteNarrative,
     editSubject,

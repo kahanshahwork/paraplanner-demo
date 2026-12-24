@@ -20,8 +20,11 @@ and the pet list is held in memory.
 from __future__ import annotations
 
 import hmac
+import logging
 import os
+import secrets
 import time
+from pathlib import Path
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -31,6 +34,7 @@ from app.routers.auth import current_user
 from app.services import activity, fleet, pets_prefs
 
 pets_router = APIRouter(prefix="/api/pets", tags=["pets"])
+log = logging.getLogger("paraplanner.pets")
 
 TOKEN_ENV = "PARAIQ_OVERLAY_TOKEN"
 TOKEN_HEADER = "X-Overlay-Token"
@@ -53,6 +57,29 @@ def _overlay_running() -> bool:
 
 def _windows() -> bool:
     return os.name == "nt"
+
+
+_supervisor = None
+
+
+def _start_overlay(request: Request) -> None:
+    """The installed app's tray program starts the desktop pets. Run any other way (a
+    terminal, a browser only) nothing did, so the app starts them itself, the first
+    time a page on this PC asks."""
+    global _supervisor
+    if _supervisor or overlay_token() or not _windows() or not activity.request_is_local(request):
+        return
+    port = (request.scope.get("server") or (None, None))[1]
+    if not port:
+        return
+    try:
+        from app.overlay import supervisor
+        os.environ[TOKEN_ENV] = secrets.token_urlsafe(32)
+        _supervisor = supervisor.Supervisor(lambda: pets_prefs.load()["enabled"],
+                                            supervisor.spawn_real(port, Path(__file__).resolve().parents[2]))
+        _supervisor.start_thread()
+    except Exception:                                          # noqa: BLE001 - pets never stop the app
+        log.warning("the desktop pets could not be started", exc_info=True)
 
 
 class PrefsIn(BaseModel):
@@ -121,6 +148,7 @@ def pet_clicked(body: ClickIn, request: Request):
 def pet_click_poll(request: Request, since: int = -1, user=Depends(current_user)):
     """An open page asks whether a pet was clicked since it last looked. The first
     answer (since < 0) only sets its baseline."""
+    _start_overlay(request)
     if not activity.request_is_local(request):
         return {"id": _click["id"], "page": ""}
     _page_seen["at"] = time.time()

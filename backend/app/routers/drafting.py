@@ -10,8 +10,7 @@ from pydantic import BaseModel, Field
 from app.core.config import DEFAULT_EXTRACTION_MODEL, DEFAULT_FIRM
 from app.routers.auth import current_user
 from app.routers.chat import _case_context, _resource_or_503
-from app.routers.compliance import _prepared
-from app.services import activity, compliance, drafting, readiness, roa_inputs, task_models
+from app.services import activity, compliance, drafting, readiness, roa_case, roa_inputs, task_models
 from app.services import auth as auth_svc
 from app.services.soa import render_ccm_for_prompt, resolve_case
 from app.storage.chat_store import ChatRepo
@@ -99,7 +98,7 @@ def setup(case_id: str, user=Depends(current_user)):
     ccm = CCMRepo(team_id).get_current(client_id, case_id)
     review = readiness.get_review(client_id, case_id, team=team_id)
     open_items = [f for part in ("findings", "confirmations") for f in (review or {}).get(part, []) or []
-                  if f.get("status", "open") == "open"]
+                  if f.get("status", "open") == "open" and not f.get("resolution")]
     roa = roa_inputs.load(team_id, client_id, case_id)
     return {"client_id": client_id, "case_id": case_id,
             "picture_version": ccm.get("_version") if ccm else None,
@@ -172,6 +171,45 @@ def stop_strategy(case_id: str, user=Depends(current_user)):
     return {"stopping": drafting.stop_strategy(case_id)}
 
 
+class ReasonsBody(BaseModel):
+    kind: str = Field("soa", max_length=10)
+
+
+@drafting_router.get("/cases/{case_id}/reasons")
+def get_reasons(case_id: str, user=Depends(current_user)):
+    team_id, client_id = _case(user, case_id)
+    return drafting.get_reasons(team_id, client_id, case_id)
+
+
+@drafting_router.post("/cases/{case_id}/reasons")
+def run_reasons(case_id: str, body: ReasonsBody, request: Request, user=Depends(current_user)):
+    team_id, client_id = _case(user, case_id)
+    kind = body.kind if body.kind in drafting.KINDS else "soa"
+    system, block, _ = _picture(case_id, team_id, client_id, kind)
+    model, effort, event = _model(kind, task_models.STRATEGY)
+    review = readiness.get_review(client_id, case_id, team=team_id)
+    instruction = drafting.reasons_instruction(drafting.get_plan(team_id, client_id, case_id),
+                                               drafting.review_answers(review))
+    drafting.start_reasons(team_id, client_id, case_id, msgs=drafting.messages(system, block, instruction),
+                           model_id=model, effort=effort, user=user,
+                           local=activity.request_is_local(request), event=event)
+    return {"ok": True}
+
+
+class Accept(BaseModel):
+    text: str = Field("", max_length=2000)
+
+
+@drafting_router.put("/cases/{case_id}/reasons/{reason_id}")
+def accept_reason(case_id: str, reason_id: str, body: Accept, user=Depends(current_user)):
+    team_id, client_id = _case(user, case_id)
+    try:
+        drafting.accept_reason(team_id, client_id, case_id, reason_id, body.text)
+    except drafting.Refused as exc:
+        raise _refuse(exc) from exc
+    return drafting.get_reasons(team_id, client_id, case_id)
+
+
 class CheckBody(BaseModel):
     kind: str = Field("soa", max_length=10)
 
@@ -240,7 +278,8 @@ def _write(team_id: str, rec: dict, user, request: Request) -> None:
     instruction = drafting.instruction_text(
         kind, rec["instructions"], rec.get("plan"), answers,
         drafting.chat_extract(_picked(team_id, case_id, rec["chat_ids"])), drafting.review_open(review),
-        drafting.used_suggestion(rec.get("plan"), drafting.get_strategy(team_id, client_id, case_id).get("result")))
+        drafting.used_suggestion(rec.get("plan"), drafting.get_strategy(team_id, client_id, case_id).get("result")),
+        drafting.confirmed_reasons(team_id, client_id, case_id))
     drafting.start(team_id, rec, msgs=drafting.messages(system, block, instruction), model_id=model,
                    effort=effort, user=user, local=activity.request_is_local(request), event=event)
 
@@ -267,8 +306,27 @@ def get_draft(draft_id: str, user=Depends(current_user)):
     carried = [{"id": f.get("finding_id") or f.get("confirmation_id"),
                 "title": f.get("title") or f.get("asked_as") or "", "blocking": f.get("severity") == "blocking"}
                for coll in ("findings", "confirmations") for f in (review or {}).get(coll, []) or []
-               if f.get("status", "open") == "open"]
+               if f.get("status", "open") == "open" and not f.get("resolution")]
     return {**_public(rec), "carried": carried}
+
+
+class Issued(BaseModel):
+    dated: str = Field(..., max_length=10)
+
+
+@drafting_router.post("/drafts/{draft_id}/issued")
+def mark_issued(draft_id: str, body: Issued, user=Depends(current_user)):
+    """This draft, as it stands, is what the client was given."""
+    team_id, client_id, case_id, rec = _draft(user, draft_id)
+    if rec["state"] != "done" or not rec.get("document"):
+        raise HTTPException(409, "There is no written draft to record.")
+    try:
+        return roa_case.mark_issued(team_id, client_id, case_id, text=rec["document"], kind=rec["kind"],
+                                    dated=body.dated, draft_id=draft_id,
+                                    name=f"{drafting.KINDS[rec['kind']]} written here",
+                                    by=user.display_name or user.username)
+    except roa_case.Refused as exc:
+        raise _refuse(exc) from exc
 
 
 @drafting_router.post("/drafts/{draft_id}/run")
@@ -411,9 +469,14 @@ def undo(draft_id: str, user=Depends(current_user)):
         raise _refuse(exc) from exc
 
 
+class CheckCompliance(BaseModel):
+    instructions: str = Field("", max_length=4000)
+
+
 @drafting_router.post("/drafts/{draft_id}/compliance")
-def check_compliance(draft_id: str, user=Depends(current_user)):
-    """Put the draft as it stands up for compliance review, with the case's own documents.
+def check_compliance(draft_id: str, body: Optional[CheckCompliance] = None, user=Depends(current_user)):
+    """Put the draft as it stands up for compliance review. It is checked against what the app
+    already holds about the case: no file is uploaded or sent again.
     Makes the review; the review page starts it."""
     team_id, client_id, case_id, rec = _draft(user, draft_id)
     if rec["state"] != "done":
@@ -424,10 +487,11 @@ def check_compliance(draft_id: str, user=Depends(current_user)):
         (tmp / name).write_text(rec["document"], encoding="utf-8")
         opened = CaseRepo(team_id).get(client_id, case_id)
         review = compliance.create(team_id, client_id, case_id, folder=tmp, names=[name],
-                                   case_files=_prepared(team_id, client_id, case_id), mode="draft",
-                                   supplied="not_stated", use_picture=True,
+                                   case_files=[], mode="draft", supplied="not_stated", use_picture=True,
                                    by=user.display_name or user.username, user_id=user.user_id,
-                                   needs_picture=getattr(opened, "purpose", None) == "compliance")
+                                   needs_picture=getattr(opened, "purpose", None) == "compliance",
+                                   from_app=drafting.KINDS[rec["kind"]], instructions=(body.instructions if body else ""),
+                                   earlier=roa_inputs.earlier_block(team_id, client_id, case_id) if rec["kind"] == "roa" else "")
     except compliance.Refused as exc:
         raise _refuse(exc) from exc
     finally:

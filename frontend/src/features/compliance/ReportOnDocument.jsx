@@ -1,12 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Sparkles } from "lucide-react";
 import { api } from "../../api/client";
+import AskOrin, { OrinButton } from "../../components/AskOrin";
+import OrinWork from "../../components/OrinWork";
 import Annotated from "../annotate/Annotated";
 import RichMessage from "../rich/RichMessage";
 import Confirm from "./Confirm";
 import FixBox, { CopyAll } from "../fixes/FixBox";
-import { openRequests, readyForAll, waitingInputs } from "../fixes/fixes";
+import { decisionRequest, openRequests, readyForAll, requestText, waitingInputs } from "../fixes/fixes";
+import { whoName } from "../annotate/queries";
 import { complianceItems, matterFor } from "./onDocument";
 import { steps } from "./compliance";
 
@@ -18,19 +20,20 @@ function Body({ item, fixBox, onAck, onWithdraw, prepared }) {
   const how = e ? steps(e) : [];
   return (
     <>
-      {fixBox}
-      {item.line && <><h4>{item.source === "practice" ? "What it would add" : "What was found"}</h4><p>{item.line}</p></>}
+      {e?.source_reference && <><h4>What the rule asks</h4><p>{e.title}. {e.source_reference}</p></>}
+      {item.line && <><h4>{item.source === "practice" ? "What it would add" : "What we found"}</h4><p>{item.line}</p></>}
       <Confirm items={e?.confirm} />
       {item.earlier && <p><strong>Already in the draft's notes:</strong> {item.earlier.title} ({item.earlier.status}).</p>}
       {item.figures?.length > 0 && item.source !== "sum" && (
         <><h4>Figures with no clear source</h4>
           <ul>{item.figures.map((f, i) => <li key={i}>{f.what}: {f.value}{f.needed && `. ${f.needed}`}</li>)}</ul></>
       )}
-      {!prepared && how.length > 0 && <><h4>How to fix it</h4><ol>{how.map((s, i) => <li key={i}>{s.action && <strong>{s.action}: </strong>}{s.what}{s.who && ` (${s.who})`}</li>)}</ol></>}
+      {!prepared && how.length > 0 && <><h4>What we need</h4><ol>{how.map((s, i) => <li key={i}>{s.action && <strong>{s.action}: </strong>}{s.what}{s.who && ` (${s.who})`}</li>)}</ol></>}
+      {fixBox}
       {e && (
         <div className="an-actions">
           {e.ack ? <button type="button" className="btn btn-sm" onClick={() => onWithdraw(e.ack)}>Withdraw acknowledgement</button>
-            : <button type="button" className="btn btn-sm" onClick={() => onAck(e)}>Acknowledge</button>}
+            : <button type="button" className="btn btn-sm" onClick={() => onAck(e)}>Not needed</button>}
         </div>
       )}
     </>
@@ -86,15 +89,17 @@ export default function ReportOnDocument({ rec, onAck, onWithdraw }) {
               answer={answers[key] || ""} onApply={() => apply([key])} onAnswer={(a) => save(key, a)} onPrepare={() => prepare([matter(i)])} />
     ) : null);
     const applied = fix?.state === "applied";
-    return { ...i, done: i.done || applied, tag: applied ? "Applied" : i.tag,
-             quick: fix || preparing.includes(key) ? box(false) : null,
+    const first = i.entry ? steps(i.entry)[0] : null;
+    const asked = fix?.state === "need" ? requestText(fix) : fix?.state === "decide" ? requestText(decisionRequest(fix)) : "";
+    return { ...i, done: i.done || applied, tag: applied ? "Applied" : i.tag, answered: !!answers[key],
+             who: whoName(fix?.state === "need" ? fix.from : fix?.state === "decide" ? "adviser" : first?.who),
+             ask: asked || [i.title, i.line, i.how].filter(Boolean).join("\n"), noCopy: !!asked || fix?.state === "ready",
              body: <Body item={i} fixBox={box(true)} prepared={!!fix} onAck={onAck} onWithdraw={onWithdraw} /> };
   });
   const matters = base.map((i) => ({ id: keyOf(i.id), suggestion: SUGGESTED.includes(i.level), done: i.done }));
   const ready = readyForAll(matters, fixes);
   const requests = openRequests(matters, fixes);
   const inputs = waitingInputs(matters, fixes, answers);
-  const unprepared = base.filter((i) => !i.done && !fixes[keyOf(i.id)] && !answers[keyOf(i.id)]);
   const asMatters = (keys) => base.filter((i) => keys.includes(keyOf(i.id))).map((i) => matter(i, answers[keyOf(i.id)]));
   const applied = matters.filter((m) => fixes[m.id]?.state === "applied").length;
 
@@ -104,14 +109,18 @@ export default function ReportOnDocument({ rec, onAck, onWithdraw }) {
     <>
       {error && <p className="muted" role="alert">{error}</p>}
       {draft?.prepare_error && <p className="muted" role="alert">{draft.prepare_error}</p>}
-      {moving && <p className="muted">Orin is working on it.</p>}
+      {moving && <AskOrin><OrinWork label="Orin is updating the draft" /></AskOrin>}
       {applied > 0 && <p className="muted">{applied} applied to the draft. This page shows the words as they were checked. <Link to={`/drafts/${draftId}`}>Open the draft</Link> to check compliance again.</p>}
-      <Annotated items={items} names={NAMES} version={rec.review_id} extra={(ready.length > 0 || requests.length > 0 || inputs.length > 0 || (draft && unprepared.length > 0)) && (
+      <Annotated items={items} names={NAMES} version={rec.review_id} noun="findings"
+                 actions={!moving && inputs.length > 0 && (
+                   <AskOrin>
+                     <OrinButton disabled={busy} onClick={() => prepare(asMatters(inputs), true)}>Ask Orin to add my {inputs.length === 1 ? "answer" : `${inputs.length} answers`} to the draft</OrinButton>
+                   </AskOrin>
+                 )}
+                 extra={(ready.length > 0 || requests.length > 0) && (
         <>
           <CopyAll requests={requests} />
-          {draft && unprepared.length > 0 && <button type="button" className="btn btn-sm" disabled={busy || moving} onClick={() => prepare(unprepared.map((i) => matter(i)))}>Get ready wording ({unprepared.length})</button>}
-          {inputs.length > 0 && <button type="button" className="btn btn-sm btn-primary" disabled={busy || moving} onClick={() => prepare(asMatters(inputs), true)}>Put my answers in ({inputs.length})</button>}
-          {ready.length > 0 && <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => apply(ready)}><Sparkles size={14} aria-hidden="true" />Apply all {ready.length}</button>}
+          {ready.length > 0 && <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => apply(ready)}>Apply all {ready.length}</button>}
         </>
       )}>
         {doc.markdown || doc.text.includes("|---") ? <div className="markdown"><RichMessage text={doc.text} /></div> : <div className="od-plain">{doc.text}</div>}

@@ -1,0 +1,8 @@
+.ao { border: 1.5px solid #c9a8e8; background: #faf6fd; border-radius: 12px; margin: 12px 0; }
+.ao > header { display: flex; align-items: center; gap: 8px; padding: 7px 16px; border-bottom: 1px solid #e7d8f4; color: #4a1d7a; }
+.ao > header span:last-child:not(.ao-mark) { font-size: 12.5px; color: var(--text-dim, #676e71); }
+.ao-body { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; padding: 12px 16px; }
+.ao-mark { display: inline-grid; place-items: center; border-radius: 50%; background: #fff; box-shadow: 0 0 0 1.5px #b98ae0; flex: none; }
+.ao-mark img { width: 88%; height: 88%; }
+.ao-btn { display: inline-flex; align-items: center; gap: 8px; }
+.ao-btn:hover .ao-mark { box-shadow: 0 0 0 3px #c9a8e8; }

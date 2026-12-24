@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../../api/client";
 import Annotated from "../../annotate/Annotated";
-import { CopyAll, CopyButton } from "../../fixes/FixBox";
+import { CopyAll } from "../../fixes/FixBox";
+import { whoName } from "../../annotate/queries";
 import { requestText, reviewRequest } from "../../fixes/fixes";
 import { byOwner, docName, narrativeKind, narrativeText, scopeNames, showValue, sourceText, statusOf, subjectName } from "../record";
 import { reviewItems } from "./onFile";
@@ -66,12 +67,11 @@ function Request({ f }) {
   return (
     <div className="fx">
       <dl className="fx-need">
-        <dt>Needed</dt><dd>{r.what}</dd>
-        {r.from && <><dt>From</dt><dd>{r.from}</dd></>}
-        {r.why && <><dt>Why</dt><dd>{r.why}</dd></>}
-        {r.form && <><dt>As</dt><dd>{r.form}</dd></>}
+        <dt>What we need</dt><dd>{r.what}</dd>
+        {r.from && <><dt>Who from</dt><dd>{r.from}</dd></>}
+        {r.why && <><dt>Why it matters</dt><dd>{r.why}</dd></>}
+        {r.form && <><dt>Send as</dt><dd>{r.form}</dd></>}
       </dl>
-      <CopyButton text={requestText(r)} />
     </div>
   );
 }
@@ -94,11 +94,11 @@ function body(item, onPatch, caseId) {
   }
   return (
     <>
-      {r.query && !item.done && <Request f={r} />}
-      {(r.missing_items?.length > 0 || r.detail || r.means) && <h4>What is not held</h4>}
+      {(r.missing_items?.length > 0 || r.detail || r.means) && <h4>What we found</h4>}
       {r.missing_items?.length > 0 && <ul>{r.missing_items.map((m, i) => <li key={i}>{m}</li>)}</ul>}
       {(r.detail || r.means) && <p>{r.detail || r.means}</p>}
       {r.holds?.length > 0 && <><h4>What the file holds</h4><ul>{r.holds.map((h, i) => <li key={i}>{h}</li>)}</ul></>}
+      {r.query && !item.done && <Request f={r} />}
       <Answer item={item} onPatch={onPatch} />
     </>
   );
@@ -163,9 +163,8 @@ export default function ReviewOnFile({ clientId, caseId, review, onPatch, showDi
       .then((r) => setCcm(r.ccm)).catch(() => setCcm(null));
   }, [clientId, caseId, review.review_id, review.ccm_source]);
   const items = useMemo(() => reviewItems(review, { showDismissed }).map((i) => ({
-    ...i, body: body(i, onPatch, caseId),
-    quick: waiting(i) ? <Request f={i.raw} />
-      : i.source === "candidate" ? <AddStrategy name={i.title} caseId={caseId} /> : null,
+    ...i, body: body(i, onPatch, caseId), who: whoName(i.raw.from),
+    ask: waiting(i) ? requestText(reviewRequest(i.raw)) : "",
   })), [review, showDismissed, onPatch, caseId]);
   const requests = reviewItems(review).filter(waiting).map((i) => reviewRequest(i.raw));
   if (ccm === undefined) return <p className="muted">Opening the client file…</p>;

@@ -88,6 +88,7 @@ class Case(BaseModel):
     updated_at: str = Field(default_factory=_now)
     ccm_version: int = 0                  # 0 = no CCM yet
     purpose: Optional[Literal["compliance"]] = None   # made for a compliance check of uploaded documents
+    parent_case_id: Optional[str] = None  # a record of advice case made from an earlier case
 
 
 class CaseCreate(BaseModel):

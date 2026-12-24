@@ -190,6 +190,118 @@ def plan_text(plan: dict) -> str:
     return "\n".join(out)
 
 
+# ----------------------------------------------------------------- reasons ---
+# Optional, and nothing happens unless it is pressed. It finds directions that carry no
+# reason and offers one for the adviser to accept or change. Only a reason that is given or
+# accepted reaches the draft, so a case where this is never used is drafted as before.
+REASONS_RUN = (
+    "=== RUN: REASONS ===\n"
+    "Write no document. Take each direction to do something that the client information, the "
+    "adviser's plan or their instructions state. For each, say whether a reason for it is stated "
+    "by the adviser (given), stated in the client's documents (documents), not stated but drawn "
+    "by you only from this client's facts, goals and the rules you hold (proposed), or cannot be "
+    "drawn without something only the adviser can tell you (unknown). Never present your own reason as the "
+    "adviser's, and never guess what only the adviser knows: ask for it. Mark switch true where "
+    "the direction leaves or reduces one product and takes up another.\n"
+    'Return only JSON: {"directions": [{"direction": "", "state": "given|documents|proposed|unknown", '
+    '"reason": "", "ask": "", "switch": false}]}'
+)
+
+
+def _reasons_file(team, client_id, case_id) -> Path:
+    return _case_dir(team, client_id, case_id) / "reasons.json"
+
+
+def _reasons_key(case_id: str) -> str:
+    return f"rsn_{case_id}"
+
+
+def reasons_instruction(plan: dict, answers: str) -> str:
+    parts = [REASONS_RUN]
+    if plan.get("steps"):
+        parts.append("=== THE ADVISER'S ORDERED PLAN ===\n" + _squeeze(plan_text(plan)))
+    if answers:
+        parts.append("=== ANSWERS GIVEN TO THE INITIAL REVIEW ===\n" + _squeeze(answers))
+    return "\n\n".join(parts)
+
+
+def tidy_reasons(text: str) -> list[dict]:
+    body = re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip())
+    try:
+        got = json.loads(body[body.find("{"):body.rfind("}") + 1])
+    except ValueError as exc:
+        raise Refused("The reasons came back in a form that could not be read. Please run it again.") from exc
+    out = []
+    for d in _list(got.get("directions")):
+        if not isinstance(d, dict) or not str(d.get("direction") or "").strip():
+            continue
+        direction = str(d["direction"]).strip()[:600]
+        state = d.get("state") if d.get("state") in ("given", "documents", "proposed", "unknown") else "unknown"
+        out.append({"id": "r" + hashlib.sha1(direction.encode("utf-8")).hexdigest()[:10], "direction": direction,
+                    "state": state, "reason": str(d.get("reason") or "").strip()[:2000],
+                    "ask": str(d.get("ask") or "").strip()[:600], "switch": bool(d.get("switch")),
+                    "accepted": ""})
+    return out
+
+
+def get_reasons(team, client_id, case_id) -> dict:
+    progress = live(_reasons_key(case_id))
+    rec = disk.read_json(_reasons_file(team, client_id, case_id), default=None) or {"state": "none"}
+    if progress:
+        rec["state"], rec["progress"] = "running", progress
+    elif rec.get("state") == "running":
+        rec.update(state="failed", error="The app was closed while this was running. Run it again.")
+    rec.setdefault("directions", [])
+    return rec
+
+
+def accept_reason(team, client_id, case_id, reason_id: str, text: str) -> None:
+    """The adviser's own words for it, or the proposed one taken as it stands. Empty takes it back."""
+    path = _reasons_file(team, client_id, case_id)
+    rec = disk.read_json(path, default=None) or {}
+    for d in rec.get("directions", []):
+        if d["id"] == reason_id:
+            d["accepted"] = text.strip()[:2000]
+            disk.write_json(path, rec)
+            return
+    raise Refused("That direction is not in the list any more.")
+
+
+def confirmed_reasons(team, client_id, case_id) -> str:
+    return "\n".join(f"- {d['direction']}\n  Reason: {d['accepted']}"
+                     for d in get_reasons(team, client_id, case_id)["directions"] if d.get("accepted"))
+
+
+def start_reasons(team: str, client_id: str, case_id: str, *, msgs: list[dict], model_id: str, effort, user,
+                  local: bool, event: str, wait: bool = False) -> None:
+    path = _reasons_file(team, client_id, case_id)
+    before = disk.read_json(path, default=None) or {}
+    disk.write_json(path, {**before, "state": "running", "error": None})
+    key, out = _reasons_key(case_id), {}
+
+    def work(token, seen):
+        out["got"] = tidy_reasons(_ask(key, token, seen, model_id=model_id, effort=effort, msgs=msgs,
+                                       response_json=True))
+
+    def done(seen, error):
+        if not path.parent.is_dir():
+            return
+        if error:
+            rec = {**before, "state": "done" if before.get("directions") else "failed", "error": error}
+        else:
+            kept = {d["id"]: d["accepted"] for d in before.get("directions", []) if d.get("accepted")}
+            for d in out["got"]:
+                d["accepted"] = kept.pop(d["id"], "")
+            # One accepted before is kept even where this run worded its direction otherwise.
+            out["got"] += [d for d in before.get("directions", []) if d["id"] in kept]
+            rec = {"state": "done", "directions": out["got"], "at": _now(), "error": None}
+        disk.write_json(path, rec)
+        record_use(event, team, user, model_id, seen, "reasons")
+
+    _background(key, user, "Checking reasons", team=team, client_id=client_id, case_id=case_id,
+                local=local, work=work, done=done, wait=wait)
+
+
 # --------------------------------------------------------------- what is sent ---
 def _squeeze(text: str) -> str:
     """A run line typed or pasted by anyone is defused: only this file places one."""
@@ -248,7 +360,7 @@ ALSO_WORDING = "=== ALSO RETURN: READY WORDING ==="
 
 
 def instruction_text(kind: str, instructions: str, plan: Optional[dict], answers: str, chats: str,
-                     raised: str = "", assessed: bool = False) -> str:
+                     raised: str = "", assessed: bool = False, reasons: str = "") -> str:
     parts = [f"Draft the {KINDS[kind]} for this case."]
     if instructions.strip():
         parts.append("=== THE ADVISER'S INSTRUCTIONS FOR THIS DRAFT ===\n" + _squeeze(instructions.strip()))
@@ -258,6 +370,8 @@ def instruction_text(kind: str, instructions: str, plan: Optional[dict], answers
         parts.append("=== THE ADVISER'S ORDERED PLAN ===\n" + _squeeze(plan_text(plan)))
     if answers:
         parts.append("=== ANSWERS GIVEN TO THE INITIAL REVIEW ===\n" + _squeeze(answers))
+    if reasons:
+        parts.append("=== REASONS THE ADVISER CONFIRMED ===\n" + _squeeze(reasons))
     if raised:
         parts.append("=== MATTERS ALREADY RAISED ===\n" + _squeeze(raised))
     if assessed:
@@ -276,7 +390,7 @@ def messages(system: str, case_block: str, instruction: str) -> list[dict]:
 
 
 # ------------------------------------------------------------ reading the notes ---
-_FIELD = re.compile(r"^\s*(?:[-•]\s*)?\**\s*(where|what|do|level)\s*\**\s*:\s*\**\s*(.*)$", re.I)
+_FIELD = re.compile(r"^\s*(?:[-•]\s*)?\**\s*(where|what|why|do|level)\s*\**\s*:\s*\**\s*(.*)$", re.I)
 _LABEL_RE = re.compile(r"^\*\*(.+?)\*\*\s*:?\s*(.*)$")
 SKIP_GROUPS = ("about you",)
 
@@ -306,6 +420,7 @@ def parse_notes(notes: str) -> list[dict]:
             item["kind"] = "suggestion" if "suggestion" in item["group"].lower() else "matter"
             item["what"] = item["what"].strip()
             item["do"] = item["do"].strip()
+            item["why"] = item["why"].strip()
             seed = f"{item['group']}|{item['title']}|{item['what']}"
             item["id"] = "n" + hashlib.sha1(seed.encode("utf-8")).hexdigest()[:10]
             while any(x["id"] == item["id"] for x in out):
@@ -328,7 +443,7 @@ def parse_notes(notes: str) -> list[dict]:
             body = line[2:].strip()
             m = _LABEL_RE.match(body)
             title, rest = (m.group(1), m.group(2)) if m else (body[:90], body)
-            item = {"group": group, "title": title.strip(" :"), "what": rest, "do": "", "where": "", "said_level": ""}
+            item = {"group": group, "title": title.strip(" :"), "what": rest, "why": "", "do": "", "where": "", "said_level": ""}
             last = "what"
             continue
         if item is None or not line.strip():
@@ -548,12 +663,63 @@ def draft_wording(ready: str, issues: list[dict], held: str) -> dict:
     """The wording and requests that came with the draft, each under its matter. One whose
     label matches no matter is left out; that matter can still be prepared on request."""
     by_label = {_label(i["title"]): i["id"] for i in issues}
-    out = {}
+    out, loose = {}, []
     for label, got in parse_fixes(ready or "").items():
         key = by_label.get(_label(label))
         if key:
             out[key] = _checked(got, held)
+        else:
+            loose.append((label, got))
+    # A label written a little differently still belongs to its matter, so that it is not
+    # left without its wording: most of the words of one are in the other.
+    for label, got in loose:
+        said = set(_label(label).split())
+        score, key = max(((len(said & set(t.split())) / max(1, min(len(said), len(t.split()))), i)
+                          for t, i in by_label.items() if i not in out), default=(0, None))
+        if score >= 0.75 and len(said) > 1:
+            out[key] = _checked(got, held)
     return out
+
+
+def _from_review(fix) -> Optional[dict]:
+    """The ready wording a compliance run returned for one finding, or nothing if it does
+    not hold what its kind needs."""
+    if not isinstance(fix, dict):
+        return None
+    said = lambda *keys: {k: str(fix.get(k) or "").strip() for k in keys}       # noqa: E731
+    if fix.get("kind") == "ready":
+        changes = [{"old": str(c["old"]), "new": str(c.get("new") or "")} for c in fix.get("changes") or []
+                   if isinstance(c, dict) and c.get("old")]
+        return {"kind": "ready", "changes": changes} if changes else None
+    if fix.get("kind") == "need" and said("what")["what"]:
+        return {"kind": "need", **said("what", "from", "why", "form")}
+    if fix.get("kind") == "decide" and said("question")["question"]:
+        return {"kind": "decide", **said("question", "why")}
+    return None
+
+
+def keep_review_fixes(team, client_id, case_id, draft_id, review_id: str, result: dict, held: str = "") -> int:
+    """Puts the wording that came with a compliance run on the draft it checked, each under
+    the name the report page gives that finding, so nothing has to be asked for again."""
+    rec = disk.read_json(_draft_file(team, client_id, case_id, draft_id), default=None)
+    if not rec or rec.get("state") != "done":
+        return 0
+    found = [(e.get("entry_id"), e.get("fix")) for e in result.get("ledger", [])]
+    found += [(t.get("trace_id"), t.get("fix")) for t in result.get("source_trace", [])]
+    found += [(f"sum-{n}", x.get("fix")) for n, x in enumerate(
+        x for x in result.get("cross_checks", []) if isinstance(x, dict) and x.get("agrees") is False)]
+    for name in ("good", "best"):
+        entries = result.get({"good": "good_to_have", "best": "best_practice"}[name], [])
+        found += [(f"{name}-{n}", p.get("fix")) for n, p in enumerate(entries)]
+    held = rec["document"] + "\n" + held
+    fixes, kept = rec.setdefault("fixes", {}), 0
+    for item, raw in found:
+        fix = _from_review(raw)
+        if fix and item:
+            fixes[f"c{review_id[-6:]}-{item}"[:40]] = {**_checked(fix, held), "made_from": ""}
+            kept += 1
+    _save(team, rec)
+    return kept
 
 
 def _checked(got: dict, held: str) -> dict:

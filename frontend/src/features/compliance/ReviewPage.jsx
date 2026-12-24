@@ -7,6 +7,7 @@ import { dateOf, stamp, whenShort } from "../../lib/datetime";
 import { useCrumbs } from "../../components/crumbs";
 import Modal from "../../components/Modal";
 import Working from "../../components/Working";
+import AskOrin, { OrinButton } from "../../components/AskOrin";
 import Confirm from "./Confirm";
 import { Empty, Notice, PageHead, RowMenu, Skeleton } from "../../components/ui";
 import BackLink from "../../components/BackLink";
@@ -288,7 +289,7 @@ export default function ReviewPage() {
       {running && (
         <section className="card cp-run">
           <h2>{STAGE[rec.progress.stage] || "Working"}</h2>
-          <Working task="compliance" />
+          <Working label={rec.progress.stage === "thinking" ? "Orin is reasoning" : "Orin is checking the advice"} />
           <p className="muted">{rec.progress.entries > 0 ? `${count(rec.progress.entries, "requirement")} written so far. ` : ""}Started {whenShort(rec.progress.started)}. You can leave this page; it carries on.</p>
           <button type="button" className="btn" disabled={busy || rec.progress.stage === "stopping"} onClick={() => act(api.stopComplianceReview(reviewId))}>Stop</button>
         </section>
@@ -306,7 +307,9 @@ export default function ReviewPage() {
         <section className="card cp-run">
           <h2>{rec.state === "ready" ? "Ready to start" : rec.state === "stopped" ? "Stopped" : "This review did not finish"}</h2>
           <p>{rec.error || "The documents are read and waiting."}</p>
-          <button type="button" className="btn btn-primary" disabled={busy} onClick={() => act(api.runComplianceReview(reviewId))}>{rec.state === "ready" ? "Start the review" : "Run it again"}</button>
+          <AskOrin>
+            <OrinButton disabled={busy} onClick={() => act(api.runComplianceReview(reviewId))}>{rec.state === "ready" ? "Ask Orin to check compliance" : "Ask Orin to check it again"}</OrinButton>
+          </AskOrin>
         </section>
       )}
       {done && <Report rec={rec} setAcks={(a) => setRec((r) => ({ ...r, acknowledgements: a }))} />}

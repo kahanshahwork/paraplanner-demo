@@ -1,6 +1,6 @@
 // The overview must count what is still open and put what must be fixed first.
 // Run:  node src/features/draft/drafting.test.mjs
-import { byGroup, counts, matterOf, nextStep } from "./drafting.js";
+import { byGroup, counts, matterOf, nextStep, queryPack } from "./drafting.js";
 
 let pass = 0, fail = 0;
 const check = (name, cond) => { if (cond) { pass++; console.log("  ok   " + name); } else { fail++; console.log("  FAIL " + name); } };
@@ -15,6 +15,14 @@ check("the group with something to fix comes first", g[0].items[0].level === "mu
 check("the suggestions group is named plainly", g.some((x) => x.name === "Suggestions"));
 check("an answer goes to the revision with its place", matterOf(issues[1]).answer === "x" && matterOf(issues[1]).where === "q");
 check("a new step assumes nothing from the last", nextStep([{ destination: "Super" }]).source === "" && nextStep([]).source === "");
+
+const many = [1, 2, 3, 4].map((n) => ({ id: `q${n}`, title: `T${n}`, what: `W${n}`, why: `Y${n}`, do: `D${n}`, quote: `Q${n}`, level: n === 4 ? "must" : "good", kind: "matter", status: "open" }));
+const pack = queryPack(many, "Sample");
+check("the adviser's file lists every question first, those to settle before issue at the top",
+  pack.indexOf("- **1**   T4") > 0 && pack.indexOf("- **4**   T3") < pack.indexOf("### 1. T4"));
+check("three questions go to a page", pack.split("<!-- pagebreak -->").length === 3);
+check("each keeps everything known about it and has a box", ["W2", "Y2", "D2", "Q2"].every((t) => pack.includes(t)) && pack.split("@@ANSWER@@").length === 5);
+check("nothing to ask gives no file", queryPack([], "Sample") === "");
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

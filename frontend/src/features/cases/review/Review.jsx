@@ -1,5 +1,5 @@
-import Working from "../../../components/Working";
-import ReasoningPulse from "../../../components/ReasoningPulse";
+import OrinWork from "../../../components/OrinWork";
+import { OrinButton } from "../../../components/AskOrin";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { api } from "../../../api/client";
@@ -230,9 +230,9 @@ export default function Review() {
         {/* One row: the next step, the file to send, and the rest in the menu. No model
             picker: which model runs a review is set by the supplier. */}
         {!review && (
-          <button className="btn btn-primary" onClick={run} disabled={running}>
-            {running ? "Reviewing…" : "Run review"}
-          </button>
+          <OrinButton onClick={run} disabled={running}>
+            {running ? "Reviewing…" : "Ask Orin to review the file"}
+          </OrinButton>
         )}
         {/* Beside the title, not hidden in the live panel: a review runs for minutes
             and the person who wants to stop it is looking here. */}
@@ -262,7 +262,7 @@ export default function Review() {
         <details className="rv-message rv-again no-print">
           <summary>Run the review again</summary>
           <RunMessage kind="review" value={message} onChange={setMessage} />
-          <button className="btn btn-primary" onClick={run}>Run again</button>
+          <OrinButton onClick={run}>Ask Orin to review again</OrinButton>
         </details>
       ) : (
         <div className="no-print rv-message">
@@ -284,42 +284,14 @@ export default function Review() {
 
       {live && (
         <div className="rs no-print">
-          {/* THE COUNTS WERE THE MESSY PART. Three running totals crammed into
-              the header competed with the message for the same line and wrapped
-              on a narrow window. They are a footer now: still there for anyone
-              watching cost, no longer the loudest thing on a screen whose job
-              is to say what is happening. */}
           <div className="rs-head">
             <strong>{live.message}</strong>
             <div className="spacer" />
             {!live.done && <span className="rs-caret">▊</span>}
           </div>
 
-          {/* THE WAITING MESSAGE STAYS UP WHILE THE MODEL THINKS. It used to
-              be hidden by live.think, so it disappeared the moment reasoning
-              started — which is the moment the wait really begins. Reasoning is
-              not the review; the first OUTPUT token ends the wait. */}
-          {running && !live.out && !live.thinkSince && <Working />}
-
-          {/* The model's reasoning is never shown — only that it is happening. */}
-          {running && live.thinkSince && !live.out && (
-            <ReasoningPulse since={live.thinkSince} lastAt={live.thinkAt} />
-          )}
-
-          {live.out && (
-            <div className="rs-body">
-              <pre className="rs-out">{live.out.slice(-1500)}</pre>
-            </div>
-          )}
-
-          <div className="rs-foot muted">
-            {/* ACTUAL USAGE ONLY. Before the provider reports a count there is nothing true to
-                show, so it shows a dash; the size of the instructions the app worked out for itself
-                was an estimate and is not displayed. */}
-            <span>in {live.tokens_in ? live.tokens_in.toLocaleString() : "—"}</span>
-            <span>reasoning {(live.reasoning_tokens || 0).toLocaleString()}</span>
-            <span>out {(live.tokens_out || 0).toLocaleString()}</span>
-          </div>
+          {running && <OrinWork label={live.thinkSince && !live.out ? "Orin is reasoning" : live.out ? "Orin is writing the queries" : "Orin is working"}
+                                since={live.thinkSince || undefined} lastAt={live.out ? undefined : live.thinkAt} />}
         </div>
       )}
 

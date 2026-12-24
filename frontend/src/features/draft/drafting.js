@@ -2,6 +2,8 @@
  * The words and the sorting for the SoA and RoA section, and the turning of each source's
  * matters into comments. No screen and no network, so it is tested on its own.
  */
+import { ANSWER_CELL } from "../rich/answerCell.js";
+
 export const KIND = { soa: "Statement of Advice", roa: "Record of Advice" };
 export const STATUS = { open: "Open", answered: "Answer saved", dismissed: "Set aside", settled: "Settled" };
 export const isDone = (i) => i.status === "settled" || i.status === "dismissed";
@@ -64,30 +66,40 @@ export const emptyStep = () => Object.fromEntries(STEP_FIELDS.map(([k]) => [k, "
 /** A new step assumes nothing about the one before it. */
 export const nextStep = () => emptyStep();
 
-/** The open matters as a note to the adviser, group by group, each with room to answer. */
+/**
+ * The Word file for the adviser: the questions on one page, then about three to a page, each
+ * with everything known about it and a box to answer in. A matter whose wording is ready
+ * needs nothing from the adviser.
+ */
 export function queryPack(issues, title, fixes = {}) {
-  const L = [`# Queries on the draft: ${title}`, "", "Please answer under each numbered item and return this file.", ""];
-  let n = 0;
-  // A matter whose wording is ready needs nothing from the adviser.
-  for (const g of byGroup(issues.filter((i) => !isDone(i) && i.kind !== "suggestion" && !["ready", "applied"].includes(fixes[i.id]?.state)))) {
-    L.push(`## ${g.name}`, "");
-    for (const i of g.items) {
-      n += 1;
-      const f = fixes[i.id];
-      if (f?.state === "need") {
-        L.push(`### ${n}. ${i.title}`, "", `**Needed:** ${f.what}`, "");
-        if (f.why) L.push(`**Why:** ${f.why}`, "");
-        if (f.form) L.push(`**Please send:** ${f.form}`, "");
-      } else if (f?.state === "decide") {
-        L.push(`### ${n}. ${i.title}`, "", `**Your decision:** ${f.question}`, "");
-        if (f.why) L.push(`**What turns on it:** ${f.why}`, "");
-      } else {
-        L.push(`### ${n}. ${i.title}`, "", i.what, "");
-        if (i.quote) L.push(`In the draft: “${i.quote}”`, "");
-        if (i.do) L.push(`**How to settle it:** ${i.do}`, "");
-      }
-      L.push("**Answer:**", "");
-    }
+  const rank = { must: 0, good: 1, best: 2 };
+  const asked = issues.filter((i) => !isDone(i) && i.kind !== "suggestion" && !["ready", "applied"].includes(fixes[i.id]?.state))
+    .sort((a, b) => rank[a.level] - rank[b.level]);
+  if (!asked.length) return "";
+  const when = (i) => (i.level === "must" ? "Before issue" : "Worth checking");
+  const many = (n, one) => `${n} ${one}${n === 1 ? "" : "s"}`;
+  const must = asked.filter((i) => i.level === "must").length;
+  const L = ["# Questions for you", "", title, "",
+    `There ${asked.length === 1 ? "is" : "are"} **${many(asked.length, "question")}** for you. Each one has a box for your answer.`
+      + (must ? ` ${must} must be answered before the advice can be issued.` : ""), "",
+  ];
+  for (const name of ["Before issue", "Worth checking"]) {
+    const rows = asked.flatMap((i, n) => (when(i) === name ? [`- **${n + 1}**   ${i.title}`] : []));
+    if (rows.length) L.push(`**${name}**`, "", ...rows, "");
   }
-  return n ? L.join("\n") : "";
+  asked.forEach((i, n) => {
+    const f = fixes[i.id];
+    L.push("", n % 3 ? "---" : "<!-- pagebreak -->", "", `### ${n + 1}. ${i.title}`, "", i.what, "");
+    if (f?.state === "need") {
+      L.push(`**Please send:** ${[f.what, f.form].filter(Boolean).join(" ")}`, "");
+    } else if (f?.state === "decide") {
+      L.push(`**Your decision:** ${f.question}`, "");
+    } else if (i.do) L.push(`**What we need:** ${i.do}`, "");
+    const why = [...new Set([i.why, f?.why].filter(Boolean))].join(" ");
+    if (why) L.push(`**Why:** ${why}`, "");
+    if (i.quote) L.push(`> **In the advice:** “${i.quote}”`, "");
+    else if (i.heading) L.push(`> **In the advice:** ${i.heading}`, "");
+    L.push("| Your answer |", "|---|", `| ${ANSWER_CELL} |`);
+  });
+  return L.join("\n");
 }

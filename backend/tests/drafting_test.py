@@ -252,6 +252,30 @@ with TestClient(app) as c:
     check("the review knows its draft and shows the words checked",
           rev["draft_id"] == did and words["markdown"] and "Added by hand." in words["text"], str(words)[:200])
 
+    rid3 = c.post(f"{D}/drafts/{did}/compliance", json={"instructions": "Look closely at the fees."}).json()["review_id"]
+    for _ in range(300):
+        if c.get(f"/api/compliance/reviews/{rid3}").json()["state"] != "preparing":
+            break
+        time.sleep(0.02)
+    before_run = len(sent)
+    c.post(f"/api/compliance/reviews/{rid3}/run")
+    for _ in range(300):
+        if len(sent) > before_run:
+            break
+        time.sleep(0.02)
+    asked = str(sent[-1])
+    check("the check is told the work was made here, asks for ready wording and carries the instructions",
+          all(t in asked for t in ("Made in this product: yes", "=== ALSO RETURN: READY WORDING ===", "Look closely at the fees.")), asked[:300])
+    wait(c, f"/api/compliance/reviews/{rid3}", lambda x: x["state"] == "running")
+    line = drafting.get(team, cid, k, did)["document"].strip().splitlines()[0]
+    n = drafting.keep_review_fixes(team, cid, k, did, "review-abcdef123456", {
+        "ledger": [{"entry_id": "e1", "fix": {"kind": "ready", "changes": [{"old": line, "new": line + " and $91,117"}]}},
+                   {"entry_id": "e2", "fix": {"kind": "need", "what": "The signed consent.", "from": "The adviser."}},
+                   {"entry_id": "e3", "fix": {"kind": "ready", "changes": []}}]})
+    got = c.get(f"{D}/drafts/{did}").json()["fixes"]
+    check("wording that comes back with the check is kept on the draft under the report's names",
+          n == 2 and got["c123456-e1"]["kind"] == "ready" and got["c123456-e1"].get("unheld") and got["c123456-e2"]["what"], str(got)[:300])
+
     print("\n-- a record of advice goes the same way --")
     check("without the earlier advice it is refused in words",
           c.post(f"{D}/drafts", json={"case_id": k, "kind": "roa"}).status_code == 409)
@@ -294,6 +318,9 @@ with TestClient(app) as c:
     check("a deleted draft is gone", did not in [d["draft_id"] for d in c.get(f"{D}/drafts").json()["drafts"]])
     c.cookies.clear()
     check("nobody signed out can read drafts", c.get(f"{D}/drafts").status_code == 401)
+
+check("a matter says why it matters when the notes do, and is whole without it",
+      [m["why"] for m in drafting.parse_notes("### F\n- **A**\n  What: x\n  Why: y\n- **B**\n  What: z\n")] == ["y", ""])
 
 print(f"\n{len(PASS)} passed, {len(FAIL)} failed")
 raise SystemExit(1 if FAIL else 0)
