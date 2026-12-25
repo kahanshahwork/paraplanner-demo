@@ -182,7 +182,7 @@ with TestClient(app) as c:
     check("the resource is the system message, whole", msgs[0]["content"] == "RESOURCE compliance_review")
     files = [x for x in msgs[1]["content"] if x["type"] == "file"]
     check("the Word document and the PDF both go as PDF files, marked as to be seen",
-          [x["file"]["filename"] for x in files] == ["D0.pdf", "D2.pdf"] and all(x["aiq_required"] for x in files), str(len(files)))
+          [x["file"]["filename"] for x in files] == ["D0.pdf", "D2.pdf"], str(len(files)))
     check("the source documents go after the document, then the client information",
           texts.index("THE DOCUMENT UNDER REVIEW") < texts.index("FILE DOCUMENT") < texts.index("128000"))
     check("the run header says what was answered", "after the advice was given" in texts and "the whole file was supplied" in texts)

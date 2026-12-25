@@ -26,8 +26,6 @@ pillow==13.0.0              # was 10.4.0: four advisories (incl. EPS/FlashPix co
 
 # Reads the produced PDF back to verify the conversion carried the content.
 pypdf==7.2.0                # was 5.1.0: 39 advisories (crafted-PDF hangs and memory exhaustion)
-# Draws PDF pages as pictures for a model that reads pictures but not PDF files.
-pypdfium2==5.15.2            # BSD / Apache-2.0
 
 # --- Windows only: native Office automation -----------------------------
 # Word, Excel and PowerPoint are the reference implementation of their own
