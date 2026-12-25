@@ -2,6 +2,9 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../../api/client";
 import Annotated from "../../annotate/Annotated";
+import Points from "../../annotate/Points";
+import { fresh, points } from "../../annotate/words";
+import { ask } from "../../../lib/ask";
 import { CopyAll } from "../../fixes/FixBox";
 import { whoName } from "../../annotate/queries";
 import { requestText, reviewRequest } from "../../fixes/fixes";
@@ -31,7 +34,12 @@ function Answer({ item, onPatch }) {
                 onClick={() => send({ resolution: text.trim(), status: "resolved" })}>Record answer</button>
         {item.source === "finding" && (
           <button type="button" className="btn btn-sm" disabled={busy}
-                  onClick={() => send({ status: raw.status === "dismissed" ? "open" : "dismissed" })}>
+                  onClick={async () => {
+                    if (raw.status === "dismissed") return send({ status: "open" });
+                    const reason = await ask({ title: "Set this query aside?", action: "Set aside", field: { label: "Why is it set aside?" },
+                      body: "It stays in the Set aside list on this case. Later runs are told not to raise it unless the facts change." });
+                    if (reason) await send({ status: "dismissed", reason: String(reason).trim() });
+                  }}>
             {raw.status === "dismissed" ? "Restore" : "Set aside"}
           </button>
         )}
@@ -67,9 +75,9 @@ function Request({ f }) {
   return (
     <div className="fx">
       <dl className="fx-need">
-        <dt>What we need</dt><dd>{r.what}</dd>
+        <dt>What we need</dt><dd><Points text={r.what} /></dd>
         {r.from && <><dt>Who from</dt><dd>{r.from}</dd></>}
-        {r.why && <><dt>Why it matters</dt><dd>{r.why}</dd></>}
+        {r.why && <><dt>Why it matters</dt><dd><Points text={r.why} /></dd></>}
         {r.form && <><dt>Send as</dt><dd>{r.form}</dd></>}
       </dl>
     </div>
@@ -84,7 +92,7 @@ function body(item, onPatch, caseId) {
     return (
       <>
         <p>An observation from the client's own facts, not a recommendation.</p>
-        {r.unheld_items?.length > 0 && <><h4>Not held</h4><ul>{r.unheld_items.map((m, i) => <li key={i}>{m}</li>)}</ul></>}
+        {r.unheld_items?.length > 0 && <><h4>Not held</h4><Points list={r.unheld_items} /></>}
         <div className="an-actions">
           <AddStrategy name={item.title} caseId={caseId} />
           <Link className="btn btn-sm" to={`/drafts/new?kind=soa&case=${caseId}`}>Compare now</Link>
@@ -92,12 +100,14 @@ function body(item, onPatch, caseId) {
       </>
     );
   }
+  const seen = new Set();
+  const say = (list) => fresh((list || []).flatMap(points), seen);
+  const found = say([...(r.missing_items || []), r.detail || r.means]), holds = say(r.holds);
   return (
     <>
-      {(r.missing_items?.length > 0 || r.detail || r.means) && <h4>What we found</h4>}
-      {r.missing_items?.length > 0 && <ul>{r.missing_items.map((m, i) => <li key={i}>{m}</li>)}</ul>}
-      {(r.detail || r.means) && <p>{r.detail || r.means}</p>}
-      {r.holds?.length > 0 && <><h4>What the file holds</h4><ul>{r.holds.map((h, i) => <li key={i}>{h}</li>)}</ul></>}
+      {found.length > 0 && <><h4>What we found</h4><Points list={found} /></>}
+      {holds.length > 0 && <><h4>What the file holds</h4><Points list={holds} /></>}
+      {r.status === "dismissed" && r.set_aside_reason && <><h4>Set aside because</h4><p>{r.set_aside_reason}</p></>}
       {r.query && !item.done && <Request f={r} />}
       <Answer item={item} onPatch={onPatch} />
     </>
@@ -155,22 +165,29 @@ function ClientFile({ ccm }) {
   );
 }
 
-export default function ReviewOnFile({ clientId, caseId, review, onPatch, showDismissed }) {
+export default function ReviewOnFile({ clientId, caseId, review, onPatch }) {
   const [ccm, setCcm] = useState(undefined);
+  const [aside, setAsideRows] = useState([]);
+  useEffect(() => {
+    api.getReview(clientId, caseId).then((r) => setAsideRows(r.set_aside || [])).catch(() => {});
+  }, [clientId, caseId, review]);
   useEffect(() => {
     setCcm(undefined);
     api.getVerifySource(clientId, caseId, review.ccm_source === "draft" ? "draft" : undefined)
       .then((r) => setCcm(r.ccm)).catch(() => setCcm(null));
   }, [clientId, caseId, review.review_id, review.ccm_source]);
-  const items = useMemo(() => reviewItems(review, { showDismissed }).map((i) => ({
-    ...i, body: body(i, onPatch, caseId), who: whoName(i.raw.from),
+  const items = useMemo(() => reviewItems(review, { showDismissed: true }).map((i) => ({
+    ...i, body: body(i, onPatch, caseId), who: whoName(i.raw.from, (ccm?.subjects || []).map((s) => s.display_name)),
+    aside: i.raw.status === "dismissed", about: [...(i.raw.missing_items || []), ...(i.raw.holds || []), i.raw.why].filter(Boolean).join(" "),
     ask: waiting(i) ? requestText(reviewRequest(i.raw)) : "",
-  })), [review, showDismissed, onPatch, caseId]);
+  })), [review, ccm, onPatch, caseId]);
   const requests = reviewItems(review).filter(waiting).map((i) => reviewRequest(i.raw));
   if (ccm === undefined) return <p className="muted">Opening the client file…</p>;
   if (!ccm) return <p className="muted">The client file could not be opened. Use the list view.</p>;
   return (
-    <Annotated items={items} names={NAMES} version={review.review_id} extra={<CopyAll requests={requests} />}>
+    <Annotated items={items} names={NAMES} version={review.review_id} aside={aside}
+              onRaise={(title, id) => (id ? onPatch(id, { status: "open" })
+                : api.restoreSetAside(caseId, title).then((r) => setAsideRows(r.set_aside)))} extra={<CopyAll requests={requests} />}>
       <ClientFile ccm={ccm} />
     </Annotated>
   );

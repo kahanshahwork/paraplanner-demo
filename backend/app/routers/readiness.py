@@ -35,7 +35,7 @@ def _team_of(user, requested: Optional[str] = None) -> str:
 
 from app.core.config import DEFAULT_EXTRACTION_MODEL
 from app.storage.repositories import CaseRepo
-from app.services import readiness, run_history, answers_import, run_instruction
+from app.services import readiness, run_history, answers_import, run_instruction, date_checks, set_aside
 
 readiness_router = APIRouter(prefix="/api", tags=["readiness"])
 
@@ -54,7 +54,9 @@ def get_review(client_id: str, case_id: str, user=Depends(current_user), team: O
     if not CaseRepo(team_id).get(client_id, case_id):
         raise HTTPException(404, "case not found")
     review = readiness.get_review(client_id, case_id, team=team_id)
-    return {"review": review}
+    if review:
+        readiness.check_dates(client_id, case_id, review, team=team_id)
+    return {"review": review, "set_aside": set_aside.read(team_id, client_id, case_id)}
 
 
 @readiness_router.get("/clients/{client_id}/cases/{case_id}/review/stream")
@@ -176,6 +178,7 @@ def stream_review(client_id: str, case_id: str, request: Request,
 
 
 class FindingPatch(BaseModel):
+    reason: Optional[str] = None      # why it was set aside
     status: Optional[str] = None      # open | dismissed | resolved | answered
     query: Optional[str] = None
     resolution: Optional[str] = None  # the adviser's answer, recorded verbatim
@@ -192,9 +195,16 @@ def patch_finding(client_id: str, case_id: str, finding_id: str, body: FindingPa
     """
     team_id = _team_of(user, team)
     patch = {k: v for k, v in body.model_dump().items() if v is not None}
+    reason = patch.pop("reason", "")
     review = readiness.patch_finding(client_id, case_id, finding_id, patch, team=team_id)
     if review is None:
         raise HTTPException(404, "finding not found")
+    f = next((x for x in review.get("findings", []) if x.get("finding_id") == finding_id), None)
+    if f and patch.get("status") == "dismissed":
+        set_aside.add(team_id, client_id, case_id, title=f.get("title") or f.get("query"), what=f.get("query", ""),
+                      reason=reason, by=user.display_name or user.username, source="review")
+    elif f and (patch.get("status") or patch.get("resolution")):
+        set_aside.remove(team_id, client_id, case_id, f.get("title") or f.get("query"))
     return review
 
 

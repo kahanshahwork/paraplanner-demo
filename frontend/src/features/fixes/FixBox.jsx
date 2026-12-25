@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import Points from "../annotate/Points";
+import { fresh, points } from "../annotate/words";
 import { Check, Copy } from "lucide-react";
 import RichMessage from "../rich/RichMessage";
 import { OrinButton } from "../../components/AskOrin";
@@ -63,7 +65,11 @@ function Wording({ changes, full }) {
  * The next step for one matter: apply the wording, send the request, or decide.
  * `full` shows the passage as it stands beside the new one.
  */
-export default function FixBox({ fix, suggestion, answer, preparing, busy, full = false, onApply, onAnswer, onPrepare }) {
+export default function FixBox({ fix, suggestion, answer, preparing, busy, full = false, said = [], onApply, onAnswer, onPrepare }) {
+  // What the card has already said is not said a second time.
+  const heard = new Set();
+  fresh(said, heard);
+  const tell = (text) => <Points list={fresh(points(text), heard)} />;
   const [changing, setChanging] = useState(false);
   if (preparing) return <OrinWork small label="Orin is preparing this" />;
   if (!fix) {
@@ -92,9 +98,9 @@ export default function FixBox({ fix, suggestion, answer, preparing, busy, full 
     return (
       <div className="fx">
         <dl className="fx-need">
-          <dt>What we need</dt><dd>{fix.what}</dd>
+          <dt>What we need</dt><dd>{tell(fix.what)}</dd>
           {fix.from && <><dt>Who from</dt><dd>{fix.from}</dd></>}
-          {fix.why && <><dt>Why it matters</dt><dd>{fix.why}</dd></>}
+          {fix.why && <><dt>Why it matters</dt><dd>{tell(fix.why)}</dd></>}
           {fix.form && <><dt>Send as</dt><dd>{fix.form}</dd></>}
         </dl>
         <CopyButton text={requestText(fix)} />
@@ -107,7 +113,7 @@ export default function FixBox({ fix, suggestion, answer, preparing, busy, full 
     return (
       <div className="fx">
         <p className="fx-question"><strong>The adviser decides:</strong> {fix.question}</p>
-        {fix.why && <p className="fx-why">{fix.why}</p>}
+        {fix.why && <div className="fx-why">{tell(fix.why)}</div>}
         <CopyButton text={requestText(decisionRequest(fix))} />
         {answer && <p className="fx-done">Your decision is saved: {answer}</p>}
         {onAnswer && <Answer value={answer} label="Save decision" placeholder="Type the adviser's decision" busy={busy} onSave={onAnswer} />}

@@ -6,6 +6,7 @@ import OrinWork from "../../components/OrinWork";
 import Annotated from "../annotate/Annotated";
 import RichMessage from "../rich/RichMessage";
 import Confirm from "./Confirm";
+import Points from "../annotate/Points";
 import FixBox, { CopyAll } from "../fixes/FixBox";
 import { decisionRequest, openRequests, readyForAll, requestText, waitingInputs } from "../fixes/fixes";
 import { whoName } from "../annotate/queries";
@@ -21,7 +22,7 @@ function Body({ item, fixBox, onAck, onWithdraw, prepared }) {
   return (
     <>
       {e?.source_reference && <><h4>What the rule asks</h4><p>{e.title}. {e.source_reference}</p></>}
-      {item.line && <><h4>{item.source === "practice" ? "What it would add" : "What we found"}</h4><p>{item.line}</p></>}
+      {item.line && <><h4>{item.source === "practice" ? "What it would add" : "What we found"}</h4><Points text={item.line} /></>}
       <Confirm items={e?.confirm} />
       {item.earlier && <p><strong>Already in the draft's notes:</strong> {item.earlier.title} ({item.earlier.status}).</p>}
       {item.figures?.length > 0 && item.source !== "sum" && (
@@ -94,7 +95,7 @@ export default function ReportOnDocument({ rec, onAck, onWithdraw }) {
     return { ...i, done: i.done || applied, tag: applied ? "Applied" : i.tag, answered: !!answers[key],
              who: whoName(fix?.state === "need" ? fix.from : fix?.state === "decide" ? "adviser" : first?.who),
              ask: asked || [i.title, i.line, i.how].filter(Boolean).join("\n"), noCopy: !!asked || fix?.state === "ready",
-             body: <Body item={i} fixBox={box(true)} prepared={!!fix} onAck={onAck} onWithdraw={onWithdraw} /> };
+             about: i.how || "", body: <Body item={i} fixBox={box(true)} prepared={!!fix} onAck={onAck} onWithdraw={onWithdraw} /> };
   });
   const matters = base.map((i) => ({ id: keyOf(i.id), suggestion: SUGGESTED.includes(i.level), done: i.done }));
   const ready = readyForAll(matters, fixes);

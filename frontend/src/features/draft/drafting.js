@@ -3,6 +3,7 @@
  * matters into comments. No screen and no network, so it is tested on its own.
  */
 import { ANSWER_CELL } from "../rich/answerCell.js";
+import { fresh, points } from "../annotate/words.js";
 
 export const KIND = { soa: "Statement of Advice", roa: "Record of Advice" };
 export const STATUS = { open: "Open", answered: "Answer saved", dismissed: "Set aside", settled: "Settled" };
@@ -89,14 +90,21 @@ export function queryPack(issues, title, fixes = {}) {
   }
   asked.forEach((i, n) => {
     const f = fixes[i.id];
-    L.push("", n % 3 ? "---" : "<!-- pagebreak -->", "", `### ${n + 1}. ${i.title}`, "", i.what, "");
+    const seen = new Set();
+    const put = (label, text) => {
+      const list = fresh(points(text), seen);
+      if (!list.length) return;
+      if (label) L.push(`**${label}:**`, "");
+      L.push(...(list.length === 1 && !label ? list : list.map((p) => `- ${p}`)), "");
+    };
+    L.push("", n % 3 ? "---" : "<!-- pagebreak -->", "", `### ${n + 1}. ${i.title}`, "");
+    put("", i.what);
     if (f?.state === "need") {
-      L.push(`**Please send:** ${[f.what, f.form].filter(Boolean).join(" ")}`, "");
+      put("Please send", [f.what, f.form].filter(Boolean).join("\n"));
     } else if (f?.state === "decide") {
-      L.push(`**Your decision:** ${f.question}`, "");
-    } else if (i.do) L.push(`**What we need:** ${i.do}`, "");
-    const why = [...new Set([i.why, f?.why].filter(Boolean))].join(" ");
-    if (why) L.push(`**Why:** ${why}`, "");
+      put("Your decision", f.question);
+    } else put("What we need", i.do);
+    put("Why", [i.why, f?.why].filter(Boolean).join("\n"));
     if (i.quote) L.push(`> **In the advice:** “${i.quote}”`, "");
     else if (i.heading) L.push(`> **In the advice:** ${i.heading}`, "");
     L.push("| Your answer |", "|---|", `| ${ANSWER_CELL} |`);

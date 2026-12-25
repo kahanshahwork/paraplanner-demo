@@ -12,5 +12,7 @@ check("an instruction that names nobody gives nobody", askedIn("Confirm the date
 check("groups keep the order they first appear",
   byWho([{ w: "b" }, { w: "a" }, { w: "b" }], (i) => i.w).map(([k, v]) => k + v.length).join() === "b2,a1");
 check("one email numbers each request", asEmail([{ ask: "A\nWhy: x" }, { ask: "B" }]) === "1. A\n   Why: x\n\n2. B");
+check("the client by name, through anyone, is the client", whoName("Jo, through you, with the answer on file", ["Jo Lee"]) === "Ask the client");
+check("a long sentence is not used as a group name", whoName("The person who keeps the records of the old employer plan").length < 30);
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

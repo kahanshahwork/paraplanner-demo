@@ -14,8 +14,10 @@ import "./annotate.css";
  * one at a time (the query beside the passage it is about), and the whole list.
  *
  * `items`: { id, level, title, line, quote?, keys?, heading?, done?, answered?, tag?, who?,
- *            ask?, body } — `who` is who can answer, `ask` the words to send them, `body` what
- *            shows when the query is open. The page is never edited to draw the marks.
+ *            ask?, body, about?, aside? } — `who` is who can answer, `ask` the words to send them,
+ *            `body` what shows when the query is open, `about` more of what it says, used to find
+ *            its place, `aside` set on one the person has set aside. The page is never edited to
+ *            draw the marks. `aside` (the prop) is what is set aside on the whole case.
  */
 export const LEVELS = [
   { id: "mine", label: "Your comment" },
@@ -34,6 +36,13 @@ const depth = (h) => +h.tagName[1];
 const headingsOf = (root) => {
   const all = [...root.querySelectorAll(HEADINGS)];
   return all.length > 1 && all.slice(1).every((h) => depth(h) > depth(all[0])) ? all.slice(1) : all;
+};
+const squash = (title) => String(title || "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+/** The contents: each main heading, with the headings under it numbered from 1. */
+const contentsOf = (heads) => {
+  const top = Math.min(...heads.map(depth));
+  let n = 0;
+  return heads.map((h) => ({ text: h.textContent, sub: depth(h) > top, n: depth(h) > top ? ++n : (n = 0) }));
 };
 const above = (heads, at) => {
   let found = null;
@@ -99,7 +108,7 @@ function Passage({ page, item, version }) {
 }
 
 export default function Annotated({ items, children, extra = null, actions = null, version = "", names = null,
-                                    onComment = null, noun = "queries" }) {
+                                    onComment = null, noun = "queries", aside = null, onRaise = null }) {
   const named = useMemo(() => ({ ...NAME, ...names }), [names]);
   const [on, setOn] = useState(false);
   const [view, setView] = useState("doc");
@@ -113,9 +122,18 @@ export default function Annotated({ items, children, extra = null, actions = nul
   const [here, setHere] = useState(0);                      // the heading being read
   const box = useRef(null), page = useRef(null), card = useRef(null);
 
+  // What is set aside keeps its own group: it is not on the page and not in the counts.
+  const live = useMemo(() => items.filter((i) => !i.aside), [items]);
+  const set = useMemo(() => {
+    const rows = (aside || []).map((r) => ({ ...r, item: items.find((i) => i.aside && squash(i.title) === squash(r.title)) }));
+    for (const item of items) {
+      if (item.aside && !rows.some((r) => r.item === item)) rows.push({ title: item.title, item });
+    }
+    return rows;
+  }, [aside, items]);
   // One meaning of "open" for every count on the screen: neither settled nor answered.
-  const open = items.filter((i) => !i.done && !i.answered);
-  const dealt = items.length - open.length;
+  const open = live.filter((i) => !i.done && !i.answered);
+  const dealt = live.length - open.length;
 
   const measure = useCallback(() => {
     const root = page.current, frame = box.current;
@@ -123,7 +141,7 @@ export default function Annotated({ items, children, extra = null, actions = nul
     setWidth(frame.clientWidth);
     const base = frame.getBoundingClientRect(), index = indexText(root), heads = headingsOf(root);
     const marks = {}, section = {}, at = {};
-    for (const item of items) {
+    for (const item of live) {
       const where = place(root, item, index);
       if (!where) continue;
       const rects = rectsOf(where, base);
@@ -133,9 +151,9 @@ export default function Annotated({ items, children, extra = null, actions = nul
       at[item.id] = rects[0].top * 10000 + rects[0].left;
     }
     // Numbers run down the page. Queries about the whole document come first.
-    const order = [...items].sort((a, b) => (at[a.id] ?? -1) - (at[b.id] ?? -1)).map((i) => i.id);
-    setLayout({ marks, section, order, heads: heads.map((h) => ({ text: h.textContent, sub: depth(h) > Math.min(...heads.map(depth)) })) });
-  }, [items]);
+    const order = [...live].sort((a, b) => (at[a.id] ?? -1) - (at[b.id] ?? -1)).map((i) => i.id);
+    setLayout({ marks, section, order, heads: contentsOf(heads) });
+  }, [live]);
 
   useLayoutEffect(() => { measure(); }, [measure, on, view, version]);
   useEffect(() => {
@@ -150,12 +168,34 @@ export default function Annotated({ items, children, extra = null, actions = nul
     return () => { clearTimeout(timer); size.disconnect(); change.disconnect(); };
   }, [measure]);
 
+  // Where a heading has to land to be clear of the app's header and the bar stuck under it.
+  const picked = useRef(0), toc = useRef(null);
+  const clear = () => {
+    const bar = box.current?.parentElement?.querySelector(".an-bar");
+    // The bar sticks under the app's header, so both heights count.
+    return bar ? (parseFloat(getComputedStyle(bar).top) || 0) + bar.offsetHeight + 16 : 0;
+  };
+  const jump = (i) => {
+    const head = headingsOf(page.current)[i];
+    if (!head) return;
+    picked.current = Date.now() + 1200;                       // the one pressed stays lit while the page moves
+    setHere(i);
+    head.style.scrollMarginTop = `${clear()}px`;
+    head.scrollIntoView({ block: "start", behavior: "smooth" });
+  };
+  useEffect(() => {
+    const list = toc.current, lit = list?.querySelector("button.on");
+    if (!lit) return;
+    const a = lit.getBoundingClientRect(), b = list.getBoundingClientRect();
+    if (a.top < b.top || a.bottom > b.bottom) list.scrollTop += a.top - b.top - list.clientHeight / 3;
+  }, [here]);
+
   useEffect(() => {
     const spy = () => {
-      if (!page.current) return;
-      const heads = headingsOf(page.current);
+      if (!page.current || Date.now() < picked.current) return;
+      const heads = headingsOf(page.current), line = clear() + 24;
       let n = 0;
-      heads.forEach((h, i) => { if (h.getBoundingClientRect().top < 160) n = i; });
+      heads.forEach((h, i) => { if (h.getBoundingClientRect().top < line) n = i; });
       setHere(n);
     };
     window.addEventListener("scroll", spy, true);
@@ -165,7 +205,8 @@ export default function Annotated({ items, children, extra = null, actions = nul
   const byId = useMemo(() => new Map(items.map((i) => [i.id, i])), [items]);
   const ordered = layout.order.map((id) => byId.get(id)).filter(Boolean);
   const walk = ordered.filter((i) => !i.done || showDone || i.id === active);
-  const current = byId.get(active) || walk.find((i) => !i.done) || walk[0];
+  const picked_ = byId.get(active);
+  const current = (picked_ && (!picked_.aside || view === "one") ? picked_ : null) || walk.find((i) => !i.done) || walk[0];
   const number = (item) => layout.order.indexOf(item.id) + 1;
 
   const narrow = width < 860, roomy = width >= 1060;
@@ -225,8 +266,9 @@ export default function Annotated({ items, children, extra = null, actions = nul
 
   const open_ = current && (
     <article className={`an-card an-${current.level}`} key={current.id} ref={card}>
-      <p className="an-kick">{pill(current)}<span>{number(current)} of {items.length}</span><span>{whoOf(current)}</span>
-        {current.tag && !current.done && <span className="an-status">{current.tag}</span>}</p>
+      <p className="an-kick">{current.aside ? <span className="an-tag an-done">Set aside</span> : pill(current)}
+        {!current.aside && <span>{number(current)} of {live.length}</span>}<span>{whoOf(current)}</span>
+        {current.tag && !current.done && !current.aside && <span className="an-status">{current.tag}</span>}</p>
       <h3>{current.title}</h3>
       <div className="an-body">{current.body}</div>
       {current.ask && !current.done && !current.noCopy && <CopyButton text={current.ask} label="Copy question" />}
@@ -242,14 +284,14 @@ export default function Annotated({ items, children, extra = null, actions = nul
       <div className="an-bar" role="toolbar" aria-label={noun}>
         {!on ? (
           <>
-            <span className="an-summary">{items.length
-              ? <><b>{open.length}</b> {noun} open{counted.map(([l, n]) => <span key={l}> · {n} {named[l].toLowerCase()}</span>)}{dealt > 0 && <span> · {dealt} done</span>}</>
+            <span className="an-summary">{live.length || set.length
+              ? <><b>{open.length}</b> {noun} open{counted.map(([l, n]) => <span key={l}> · {n} {named[l].toLowerCase()}</span>)}{dealt > 0 && <span> · {dealt} done</span>}{set.length > 0 && <span> · {set.length} set aside</span>}</>
               : `No ${noun} on this document.`}</span>
-            {items.length > 0 && <button type="button" className="btn btn-primary an-see" onClick={seeQueries}>See {noun} <b>{open.length}</b></button>}
+            {live.length + set.length > 0 && <button type="button" className="btn btn-primary an-see" onClick={seeQueries}>See {noun} <b>{open.length}</b></button>}
           </>
         ) : (
           <>
-            <span className="an-progress"><span><b>{dealt}</b> of {items.length} done</span><i><i style={{ width: `${items.length ? (100 * dealt) / items.length : 0}%` }} /></i></span>
+            <span className="an-progress"><span><b>{dealt}</b> of {live.length} done{set.length > 0 && ` · ${set.length} set aside`}</span><i><i style={{ width: `${live.length ? (100 * dealt) / live.length : 0}%` }} /></i></span>
             <span className="an-seg" role="group" aria-label={`How to go through the ${noun}`}>
               {VIEWS.map(([id, label]) => <button key={id} type="button" aria-pressed={view === id} onClick={() => { setView(id); if (id === "doc" && current) scrollTo(`[data-mark="${current.id}"]`); }}>{label}</button>)}
             </span>
@@ -262,14 +304,14 @@ export default function Annotated({ items, children, extra = null, actions = nul
       <div className={`an-frame view-${on ? view : "doc"}${showContents ? " contents" : ""}${beside ? " beside" : ""}${narrow ? " narrow" : ""}`} ref={box}>
         {showContents && (
           <nav className="an-toc" aria-label="Contents">
-            <div>
+            <div ref={toc}>
               <h4>Contents</h4>
               {layout.heads.map((h, i) => {
                 const n = on ? open.filter((q) => layout.section[q.id] === h.text).length : 0;
                 return (
-                  <button key={i} type="button" className={`${h.sub ? "sub" : ""}${here === i ? " on" : ""}`}
-                          onClick={() => headingsOf(page.current)[i]?.scrollIntoView({ block: "start", behavior: "smooth" })}>
-                    <span>{h.text}</span>{n > 0 && <i>{n}</i>}
+                  <button key={i} type="button" className={`${h.sub ? "sub" : "top"}${here === i ? " on" : ""}`}
+                          aria-current={here === i ? "location" : undefined} onClick={() => jump(i)}>
+                    <b aria-hidden="true">{h.sub ? `${h.n}.` : "•"}</b><span>{h.text}</span>{n > 0 && <i title={`${n} open here`}>{n}</i>}
                   </button>
                 );
               })}
@@ -344,7 +386,7 @@ export default function Annotated({ items, children, extra = null, actions = nul
           <div className="an-list">
             <div className="an-filters">
               <span className="an-seg" role="group" aria-label="Which to show">
-                {[["all", `All ${items.length}`], ...counted.map(([l, n]) => [l, `${named[l]} ${n}`]), ["open", `Not answered ${open.length}`]]
+                {[["all", `All ${live.length}`], ...counted.map(([l, n]) => [l, `${named[l]} ${n}`]), ["open", `Not answered ${open.length}`]]
                   .map(([id, label]) => <button key={id} type="button" aria-pressed={only === id} onClick={() => setOnly(id)}>{label}</button>)}
               </span>
               <span className="an-seg" role="group" aria-label="Group by">
@@ -372,6 +414,21 @@ export default function Annotated({ items, children, extra = null, actions = nul
               );
             })}
             {!listed.length && <p className="an-none">Nothing to show here.</p>}
+            {set.length > 0 && only === "all" && (
+              <section className="an-aside">
+                <header><h4>Set aside on this case <span>{set.length}</span></h4></header>
+                {set.map((r) => (
+                  <div key={squash(r.title)} className="an-setrow">
+                    <div>
+                      <p>{r.title}</p>
+                      <small>{[r.reason || r.item?.why_aside, r.by, r.at && new Date(r.at).toLocaleDateString("en-AU")].filter(Boolean).join(" · ")}</small>
+                    </div>
+                    {r.item && <button type="button" className="btn btn-sm" onClick={() => choose(r.item, "one")}>View</button>}
+                    {onRaise && <button type="button" className="btn btn-sm" onClick={() => onRaise(r.title, r.item?.id)}>Raise again</button>}
+                  </div>
+                ))}
+              </section>
+            )}
           </div>
         )}
       </div>
