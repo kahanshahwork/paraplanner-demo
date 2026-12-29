@@ -22,6 +22,10 @@ check("the adviser's file lists every question first, those to settle before iss
   pack.indexOf("- **1**   T4") > 0 && pack.indexOf("- **4**   T3") < pack.indexOf("### 1. T4"));
 check("three questions go to a page", pack.split("<!-- pagebreak -->").length === 3);
 check("each keeps everything known about it and has a box", ["W2", "Y2", "D2", "Q2"].every((t) => pack.includes(t)) && pack.split("@@ANSWER@@").length === 5);
+const one = queryPack([{ id: "z", title: "T", what: "What was found", level: "must", kind: "matter", status: "open",
+  asks: [{ ask: "Which fund is it?", answer: "choose", options: ["A", "B"], known: ["Both are named."] }] }], "Sample");
+check("a written question comes first, with its boxes, and the detail after the answer",
+  one.indexOf("**Which fund is it?**") < one.indexOf("☐ A<br>☐ B") && one.indexOf("@@ANSWER@@") < one.indexOf("What was found"));
 check("nothing to ask gives no file", queryPack([], "Sample") === "");
 
 console.log(`\n${pass} passed, ${fail} failed`);

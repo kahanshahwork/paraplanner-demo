@@ -36,7 +36,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from app.core.config import DEFAULT_FIRM
-from app.services import activity, cancel, set_aside, telemetry
+from app.services import activity, asks, cancel, set_aside, telemetry
 from app.services.artefact_split import SplitStream
 from app.services.model_router import router
 from app.services.public_error import public_error
@@ -392,7 +392,7 @@ def messages(system: str, case_block: str, instruction: str) -> list[dict]:
 
 
 # ------------------------------------------------------------ reading the notes ---
-_FIELD = re.compile(r"^\s*(?:[-•]\s*)?\**\s*(where|what|why|do|level)\s*\**\s*:\s*\**\s*(.*)$", re.I)
+_FIELD = re.compile(r"^\s*(?:[-•]\s*)?\**\s*(where|what|why|do|level|ask|answer|known)\s*\**\s*:\s*\**\s*(.*)$", re.I)
 _LABEL_RE = re.compile(r"^\*\*(.+?)\*\*\s*:?\s*(.*)$")
 SKIP_GROUPS = ("about you",)
 
@@ -423,6 +423,7 @@ def parse_notes(notes: str) -> list[dict]:
             item["what"] = item["what"].strip()
             item["do"] = item["do"].strip()
             item["why"] = item["why"].strip()
+            item["asks"] = asks.from_lines("\n".join(item.pop("asked")))
             seed = f"{item['group']}|{item['title']}|{item['what']}"
             item["id"] = "n" + hashlib.sha1(seed.encode("utf-8")).hexdigest()[:10]
             while any(x["id"] == item["id"] for x in out):
@@ -445,15 +446,20 @@ def parse_notes(notes: str) -> list[dict]:
             body = line[2:].strip()
             m = _LABEL_RE.match(body)
             title, rest = (m.group(1), m.group(2)) if m else (body[:90], body)
-            item = {"group": group, "title": title.strip(" :"), "what": rest, "why": "", "do": "", "where": "", "said_level": ""}
+            item = {"group": group, "title": title.strip(" :"), "what": rest, "why": "", "do": "", "where": "", "said_level": "", "asked": []}
             last = "what"
             continue
         if item is None or not line.strip():
             continue
         f = _FIELD.match(line)
-        if f:
+        if f and f.group(1).lower() in ("ask", "answer", "known"):
+            item["asked"].append(line.strip())
+            last = "asked"
+        elif f:
             last = {"level": "said_level"}.get(f.group(1).lower(), f.group(1).lower())
             item[last] = (item[last] + " " + f.group(2)).strip() if item[last] else f.group(2).strip()
+        elif last == "asked":
+            item["asked"][-1] += " " + line.strip()
         else:
             item[last or "what"] += "\n" + line.strip()
     close()
@@ -694,10 +700,13 @@ def _from_review(fix) -> Optional[dict]:
         changes = [{"old": str(c["old"]), "new": str(c.get("new") or "")} for c in fix.get("changes") or []
                    if isinstance(c, dict) and c.get("old")]
         return {"kind": "ready", "changes": changes} if changes else None
-    if fix.get("kind") == "need" and said("what")["what"]:
-        return {"kind": "need", **said("what", "from", "why", "form")}
-    if fix.get("kind") == "decide" and said("question")["question"]:
-        return {"kind": "decide", **said("question", "why")}
+    asked = asks.clean(fix.get("asks"))
+    if fix.get("kind") == "need" and (said("what")["what"] or asked):
+        got = said("what", "from", "why", "form")
+        return {"kind": "need", **got, "what": got["what"] or asks.joined(asked), "asks": asked}
+    if fix.get("kind") == "decide" and (said("question")["question"] or asked):
+        got = said("question", "why")
+        return {"kind": "decide", **got, "question": got["question"] or asks.joined(asked), "asks": asked}
     return None
 
 
@@ -735,7 +744,7 @@ def _checked(got: dict, held: str) -> dict:
 
 _BLOCK = re.compile(r"^===REPLACE===[ \t]*\n(.*?)\n===WITH===[ \t]*\n(.*?)\n?===END===[ \t]*$", re.S | re.M)
 _SECTION = re.compile(r"^===(FIX|NEED|DECIDE) +(.+?)===[ \t]*$", re.M)
-_LINE = re.compile(r"^\s*(what|from|why|form|question)\s*:\s*(.*)$", re.I)
+_LINE = re.compile(r"^\s*(what|from|why|form|question|ask|answer|known)\s*:\s*(.*)$", re.I)
 _NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
 
 
@@ -782,11 +791,13 @@ def parse_fixes(text: str) -> dict:
             if changes:
                 out[key] = {"kind": "ready", "changes": changes}
         else:
-            got = _labelled(body)
-            if kind == "NEED" and got.get("what"):
-                out[key] = {"kind": "need", **{k: got.get(k, "") for k in ("what", "from", "why", "form")}}
-            elif kind == "DECIDE" and got.get("question"):
-                out[key] = {"kind": "decide", "question": got["question"], "why": got.get("why", "")}
+            got, asked = _labelled(body), asks.from_lines(body)
+            if kind == "NEED" and (got.get("what") or asked):
+                out[key] = {"kind": "need", **{k: got.get(k, "") for k in ("what", "from", "why", "form")}, "asks": asked}
+                out[key]["what"] = out[key]["what"] or asks.joined(asked)
+            elif kind == "DECIDE" and (got.get("question") or asked):
+                out[key] = {"kind": "decide", "question": got.get("question") or asks.joined(asked),
+                            "why": got.get("why", ""), "asks": asked}
     return out
 
 

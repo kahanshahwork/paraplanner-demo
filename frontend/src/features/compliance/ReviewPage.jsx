@@ -9,6 +9,9 @@ import Modal from "../../components/Modal";
 import Working from "../../components/Working";
 import AskOrin, { OrinButton } from "../../components/AskOrin";
 import Confirm from "./Confirm";
+import Asks from "../fixes/Asks";
+import SuggestionChoice from "./Suggestion";
+import { asksOf, headline as askLine } from "../annotate/asks";
 import { Empty, Notice, PageHead, RowMenu, Skeleton } from "../../components/ui";
 import BackLink from "../../components/BackLink";
 import { useAuth } from "../auth/AuthContext";
@@ -35,14 +38,16 @@ function Evidence({ items, documents }) {
 
 function Finding({ e, documents, onAck, onWithdraw }) {
   const st = statusOf(e), todo = steps(e), why = tests(e);
+  const asks = isOpen(e) ? asksOf(e) : [];
   return (
     <details className="cp-item">
       <summary>
         <ChevronRight size={17} aria-hidden="true" />
-        <span className="cp-title"><strong>{e.title}</strong><span className="cp-line">{e.finding}</span></span>
+        <span className="cp-title"><strong>{e.title}</strong><span className="cp-line">{askLine(asks) || e.finding}</span></span>
         <span className={`badge badge-${st.tone}`}>{st.label}</span>
       </summary>
       <div className="cp-body">
+        {asks.length > 0 && <Asks asks={asks} />}
         <p>{e.finding}</p>
         <Confirm items={e.confirm} />
         <Evidence items={e.evidence} documents={documents} />
@@ -146,14 +151,15 @@ function Figures({ result, documents }) {
 }
 
 const WEIGHT = { high: 0, medium: 1, low: 2 };
-function Practices({ items, title, about }) {
+function Practices({ items, title, about, chosen, onChoose }) {
   if (!items.length) return <Empty icon={FileText} title={`No ${title.toLowerCase()} suggestions`}>Nothing was suggested for this file.</Empty>;
   return (
     <>
       <p className="muted cp-about">{about}</p>
       <ul className="cp-plain">
         {[...items].sort((a, b) => (WEIGHT[a.weight] ?? 3) - (WEIGHT[b.weight] ?? 3)).map((p, i) => (
-          <li key={i}><strong>{p.practice}</strong><p>{p.what_it_would_add}</p><p className="muted cp-small">{[p.area, p.source].filter(Boolean).join(", ")}</p></li>
+          <li key={i}><strong>{p.practice}</strong><p>{p.what_it_would_add}</p><p className="muted cp-small">{[p.area, p.source].filter(Boolean).join(", ")}</p>
+            <SuggestionChoice held={chosen[p.practice]} onChoose={(c, t) => onChoose(p.practice, c, t)} /></li>
         ))}
       </ul>
     </>
@@ -178,7 +184,7 @@ function Everything({ result, sorted, documents }) {
   );
 }
 
-function Report({ rec, setAcks }) {
+function Report({ rec, setAcks, setChosen }) {
   const { result, documents, acknowledgements } = rec;
   const [view, setView] = useState("document");
   const [ackFor, setAckFor] = useState(null);
@@ -196,6 +202,11 @@ function Report({ rec, setAcks }) {
     catch (e) { tell({ title: "That did not work", body: String(e.message || e) }); }
   };
   const shared = { documents, onAck: setAckFor, onWithdraw: withdraw };
+  const choose = async (title, choice, text) => {
+    try { setChosen((await api.chooseSuggestion(rec.review_id, { title, choice, text })).suggestions); return true; }
+    catch (e) { tell({ title: "That did not work", body: String(e.message || e) }); return false; }
+  };
+  const picking = { chosen: rec.suggestions || {}, onChoose: choose };
   const tone = { critical: "red", material: "amber" };
   return (
     <>
@@ -215,7 +226,7 @@ function Report({ rec, setAcks }) {
         </div>
       )}
       <div key={view} className={`cp-view${view === "document" ? " wide" : ""}`}>
-        {view === "document" && <ReportOnDocument rec={rec} onAck={setAckFor} onWithdraw={withdraw} />}
+        {view === "document" && <ReportOnDocument rec={rec} onAck={setAckFor} onWithdraw={withdraw} onChoose={choose} />}
         {view === "mandatory" && (
           <>
             {views[1][2] === 0 && <Empty icon={FileText} title="No open requirements">Every requirement that applies was found in the file. Look at the figures too.</Empty>}
@@ -226,8 +237,8 @@ function Report({ rec, setAcks }) {
           </>
         )}
         {view === "figures" && <Figures result={result} documents={documents} />}
-        {view === "good" && <Practices title="Good to have" items={result.good_to_have} about="Not required. Things that would make this file stronger if anyone looks at it later." />}
-        {view === "best" && <Practices title="Best practice" items={result.best_practice} about="Not required. How the strongest files handle the same thing." />}
+        {view === "good" && <Practices {...picking} title="Good to have" items={result.good_to_have} about="Not required. Things that would make this file stronger if anyone looks at it later." />}
+        {view === "best" && <Practices {...picking} title="Best practice" items={result.best_practice} about="Not required. How the strongest files handle the same thing." />}
         {view === "all" && <Everything result={result} sorted={sorted} documents={documents} />}
       </div>
       {ackFor && <AckDialog entry={ackFor} reviewId={rec.review_id} onClose={() => setAckFor(null)} onSaved={(a) => { setAcks(a); setAckFor(null); }} />}
@@ -312,7 +323,8 @@ export default function ReviewPage() {
           </AskOrin>
         </section>
       )}
-      {done && <Report rec={rec} setAcks={(a) => setRec((r) => ({ ...r, acknowledgements: a }))} />}
+      {done && <Report rec={rec} setAcks={(a) => setRec((r) => ({ ...r, acknowledgements: a }))}
+                       setChosen={(s) => setRec((r) => ({ ...r, suggestions: s }))} />}
 
       <section className="cp-given">
         <h2>What was reviewed</h2>

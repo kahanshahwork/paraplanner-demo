@@ -47,6 +47,29 @@ def _norm(s: str) -> str:
     return re.sub(r"[\s:]+$", "", s)
 
 
+_BOXES = {"2610": "☐", "2612": "☒", "2611": "☒"}
+_TICKED = ("☒", "☑")
+
+
+def _picked(cell: str) -> list[str]:
+    return [line.strip()[1:].strip() for line in cell.splitlines() if line.strip().startswith(_TICKED)]
+
+
+def _ticks(rows) -> list[str]:
+    """What was ticked in a per-query table, each with its question where there are several."""
+    several = sum(1 for r in rows if r and re.fullmatch(r"question \d+", _norm(r[0]))) > 1
+    question, out = "", []
+    for r in rows:
+        label = _norm(r[0]) if r else ""
+        if label.startswith("question"):
+            question = r[1].strip() if len(r) > 1 else ""
+        elif label.startswith("tick") and len(r) > 1:
+            picked = ", ".join(_picked(r[1]))
+            if picked:
+                out.append(f"{question} {picked}" if several else picked)
+    return out
+
+
 def _para_text(p) -> str:
     out = []
     for el in p.iter():
@@ -57,6 +80,8 @@ def _para_text(p) -> str:
             out.append(" ")
         elif tag == W + "br" or tag == W + "cr":
             out.append("\n")
+        elif tag == W + "sym":                     # a tick box is drawn as a symbol
+            out.append(_BOXES.get((el.get(W + "char") or "").upper(), ""))
     return "".join(out)
 
 
@@ -121,7 +146,8 @@ def extract_answers(data: bytes) -> dict:
         labels = {_norm(r[0]): (r[1] if len(r) > 1 else "") for r in rows if r}
         if "reference" in labels and any(k.startswith("adviser's answer") for k in labels):
             ref = labels["reference"].strip()
-            ans = next(v for k, v in labels.items() if k.startswith("adviser's answer")).strip()
+            typed = next(v for k, v in labels.items() if k.startswith("adviser's answer")).strip()
+            ans = "\n".join([*_ticks(rows), typed] if typed else _ticks(rows))
             if ref:
                 if ans:
                     items.append({"ref": ref, "kind": "finding", "answer": ans})
@@ -133,10 +159,13 @@ def extract_answers(data: bytes) -> dict:
         if "ref" in header and any(h.startswith("adviser's answer") or h.startswith("answer") for h in header):
             ri = header.index("ref")
             ai = next(i for i, h in enumerate(header) if h.startswith("adviser's answer") or h.startswith("answer"))
+            ti = next((i for i, h in enumerate(header) if h.startswith("tick")), None)
             for r in rows[1:]:
                 if len(r) <= max(ri, ai):
                     continue
                 ref, ans = r[ri].strip(), r[ai].strip()
+                picked = _picked(r[ti]) if ti is not None and len(r) > ti else []
+                ans = "\n".join([", ".join(picked), ans] if picked and ans else picked or [ans])
                 if not ref:
                     continue
                 if ans:

@@ -4,6 +4,15 @@ One file, newest first. Each section is the former `docs/ParaIQ-Changelog-v<vers
 
 ---
 
+# Next: the question first, plain words, and accept, change or reject
+
+- Initial review, draft and compliance: each query shows its question first, to put to the adviser, answered with a press or a line. What was found and why sits under "Full detail".
+- Everything Orin says, other than SoA and RoA text, follows one plain-language standard. Around 20 to 35 words is a guide, not a limit.
+- A compliance suggestion can be accepted, changed or rejected. The choice is kept with the review.
+- The Word query files carry tick boxes, and the initial review file reads the ticks back.
+- Records made before this show as they did.
+- Not yet run on a model: the new questions come from the kits that go with this.
+
 # Next: one press for answers and comments, editing the draft, optional strategies
 
 - A draft can be edited where it stands: words, bold and italics. Selecting words adds a comment on them, and a box takes instructions for the whole document. None of this costs an AI call.

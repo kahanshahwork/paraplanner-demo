@@ -23,3 +23,22 @@
 .fx-done { display: flex; align-items: center; gap: 5px; color: #156b43; }
 .an-quick { padding: 0 12px 10px; font-size: .84rem; }
 .fx-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* A query: the question first, the detail closed below it. */
+.fx-asks { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.fx-asks fieldset { border: 0; padding: 0; margin: 0; width: 100%; min-width: 0; }
+.fx-asks legend { font-size: 1.05rem; font-weight: 600; padding: 0; margin-bottom: 6px; }
+.fx-asks textarea { width: 100%; margin-top: 6px; }
+.fx-known { margin: 0 0 6px; padding-left: 18px; font-size: .88rem; opacity: .8; }
+p.fx-known { padding-left: 0; }
+.fx-picks { display: flex; flex-wrap: wrap; gap: 6px; }
+.fx-picks .btn[aria-pressed="true"] { outline: 2px solid currentColor; font-weight: 600; }
+.fx-saved { white-space: pre-line; }
+.fx-full { margin-top: 10px; width: 100%; }
+.fx-full > summary { cursor: pointer; font-size: .88rem; }
+
+/* The printed pack shows everything, so nothing stays closed on paper. */
+@media print {
+  .fx-full::details-content { content-visibility: visible; }
+  .fx-full > summary, .fx-picks, .fx-asks > .btn, .fx-asks textarea { display: none; }
+}

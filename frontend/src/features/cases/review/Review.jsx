@@ -9,6 +9,8 @@ import { exportToWord } from "../../rich/exportWord";
 import RunHistory from "../RunHistory";
 import RunMessage from "../RunMessage";
 import AnswersImport from "./AnswersImport";
+import Asks, { FullDetail } from "../../fixes/Asks";
+import { asksOf, confirmAsks, headline } from "../../annotate/asks";
 import ReviewOnFile from "./ReviewOnFile";
 import StrategySection from "./StrategySection";
 import { FileUp, Printer } from "lucide-react";
@@ -533,6 +535,7 @@ function FindingRow({ f, n, onPatch, open, onToggle }) {
   const [draft, setDraft] = useState(f.query || "");
   const dismissed = f.status === "dismissed";
   const answered = !!f.resolution || f.status === "resolved";
+  const asks = asksOf(f);
 
   const save = () => { onPatch(f.finding_id, { query: draft }); setEditing(false); };
 
@@ -543,11 +546,23 @@ function FindingRow({ f, n, onPatch, open, onToggle }) {
           aria-expanded={open}
           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onToggle(); } }}>
           <span className="rv-caret no-print">{open ? "▾" : "▸"}</span>
-          <span className="rv-num">{n}</span>{f.title}
+          <span className="rv-num">{n}</span>{!open && headline(asks) ? headline(asks) : f.title}
           {f.authored_by === "paraplanner" && <span className="rv-pptag">yours</span>}
           {answered && <span className="rv-anstag no-print">answered</span>}
         </div>
         <div className="rv-body">
+        {asks.length > 0 && !editing && (
+          <>
+            <Asks asks={asks} saved={f.resolution} onSave={dismissed ? null : (resolution) => onPatch(f.finding_id, { resolution, status: "resolved" })} />
+            {f.resolution && <p className="muted">{f.answered_at ? `Recorded ${whenShort(f.answered_at)}` : "Recorded"}{f.answer_source === "word" ? " from the returned Word file" : ""}</p>}
+          </>
+        )}
+        <Detail closed={asks.length > 0}>
+        {asks.length > 0 && !editing && f.why && <div className="rv-finding-detail">{f.why}</div>}
+        {asks.length > 0 && !editing && (
+          <button type="button" className="btn btn-sm no-print"
+            onClick={() => { setDraft(f.query || ""); setEditing(true); }}>Edit the question</button>
+        )}
         {f.holds?.length > 0 && (
           <div className="rv-holds">
             <span className="rv-list-label">The picture holds</span>
@@ -574,7 +589,7 @@ function FindingRow({ f, n, onPatch, open, onToggle }) {
             </div>
           </div>
         ) : (
-          f.query && (
+          f.query && !asks.length && (
             <div className="rv-query" title="Click to edit this query"
               onClick={() => { setDraft(f.query); setEditing(true); }}>
               <span className="rv-query-label">Query</span>{f.query}
@@ -590,7 +605,8 @@ function FindingRow({ f, n, onPatch, open, onToggle }) {
             {f.about?.name ? ` · ${f.about.name}` : ""}
           </div>
         )}
-        <AnswerBox item={f} id={f.finding_id} onPatch={onPatch} />
+        </Detail>
+        {!asks.length && <AnswerBox item={f} id={f.finding_id} onPatch={onPatch} />}
         </div>
       </div>
 
@@ -608,7 +624,11 @@ function FindingRow({ f, n, onPatch, open, onToggle }) {
   );
 }
 
+/** Behind a question the detail waits closed. A matter without one shows it as before. */
+const Detail = ({ closed, children }) => (closed ? <FullDetail>{children}</FullDetail> : <>{children}</>);
+
 function ConfirmationRow({ c, n, onPatch, open, onToggle }) {
+  const asks = confirmAsks(c);
   return (
     <div className={"rv-finding" + (c.status !== "open" ? " rv-dismissed" : "") + (open ? " rv-open" : " rv-shut")}>
       <div className="rv-finding-main">
@@ -620,8 +640,8 @@ function ConfirmationRow({ c, n, onPatch, open, onToggle }) {
           {c.resolution && <span className="rv-anstag no-print">answered</span>}
         </div>
         <div className="rv-body">
-          <div className="rv-finding-detail muted">{c.means}</div>
-          <AnswerBox item={c} id={c.confirmation_id} onPatch={onPatch} />
+          {asks.length ? <Asks asks={asks} saved={c.resolution} onSave={(resolution) => onPatch(c.confirmation_id, { resolution, status: "resolved" })} />
+            : <><div className="rv-finding-detail muted">{c.means}</div><AnswerBox item={c} id={c.confirmation_id} onPatch={onPatch} /></>}
         </div>
       </div>
       <div className="rv-finding-side no-print">

@@ -7,6 +7,7 @@
  * where it stands there instead of arriving as new.
  */
 import { squash } from "../annotate/anchors.js";
+import { asksOf } from "../annotate/asks.js";
 import { settled, statusOf, steps } from "./compliance.js";
 
 const DOCUMENT_ACTIONS = ["add_to_document", "correct_document", "remove_from_document"];
@@ -33,26 +34,27 @@ export function complianceItems(result, documents, acknowledgements = [], review
       id: e.entry_id, source: "requirement", level: e.confirm && e.status === "adviser_to_confirm" ? "figure" : "must", title: e.title, line: e.finding, quote,
       heading: (e.evidence || []).find((x) => x?.document === docId && x.location)?.location || "",
       done: !!ack, tag: ack ? "Acknowledged" : seen ? "Raised at drafting" : statusOf(e).label,
-      entry: { ...e, ack }, earlier: seen || null, figures: [],
+      entry: { ...e, ack }, earlier: seen || null, figures: [], asks: asksOf(e),
       fixable: changesDocument(e), how: steps(e).map((s) => [s.action, s.what].filter(Boolean).join(": ")).join("\n"),
     });
   }
 
-  const joinOrAdd = (value, note, make) => {
+  const joinOrAdd = (value, note, make, asks) => {
     const host = items.find((i) => i.source === "requirement" && i.quote && squash(value).length > 2 && squash(i.quote).includes(squash(value)));
-    if (host) host.figures.push(note);
-    else items.push({ level: "figure", quote: value, figures: [note], ...make });
+    // The question of a figure goes with whichever comment now holds it.
+    if (host) { host.figures.push(note); host.asks = [...(host.asks || []), ...asks]; }
+    else items.push({ level: "figure", quote: value, figures: [note], asks, ...make });
   };
   for (const t of result.source_trace.filter((x) => !settled(x))) {
     const note = { what: t.item, value: t.document_value, needed: t.source_needed || "" };
     joinOrAdd(t.document_value, note, { id: t.trace_id, source: "figure", title: t.item, quote: quoteIn(t.evidence, docId) || t.document_value,
       line: t.source_needed || "Nothing in the file supports this figure as it stands.",
-      heading: t.document_locations?.[0] || "", tag: t.outcome === "contradicted" ? "Contradicted" : "No source", fixable: false });
+      heading: t.document_locations?.[0] || "", tag: t.outcome === "contradicted" ? "Contradicted" : "No source", fixable: false }, asksOf(t));
   }
   result.cross_checks.filter((x) => x.agrees === false).forEach((x, n) => {
     const note = { what: x.what, value: x.document_value, needed: `Worked out again, it is ${x.recomputed_value}. ${x.working || ""}` };
     joinOrAdd(x.document_value, note, { id: `sum-${n}`, source: "sum", quote: quoteIn(x.evidence, docId) || x.document_value, title: x.what, line: note.needed, tag: "Sum does not agree",
-      fixable: true, how: `The figure should be ${x.recomputed_value}. ${x.working || ""}` });
+      fixable: true, how: `The figure should be ${x.recomputed_value}. ${x.working || ""}` }, asksOf(x));
   });
 
   const byEntry = new Map(result.ledger.map((e) => [e.entry_id, e]));

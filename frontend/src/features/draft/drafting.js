@@ -2,6 +2,7 @@
  * The words and the sorting for the SoA and RoA section, and the turning of each source's
  * matters into comments. No screen and no network, so it is tested on its own.
  */
+import { asksOf } from "../annotate/asks.js";
 import { ANSWER_CELL } from "../rich/answerCell.js";
 import { fresh, points } from "../annotate/words.js";
 
@@ -90,6 +91,7 @@ export function queryPack(issues, title, fixes = {}) {
   }
   asked.forEach((i, n) => {
     const f = fixes[i.id];
+    const asks = asksOf(f).length ? asksOf(f) : asksOf(i);
     const seen = new Set();
     const put = (label, text) => {
       const list = fresh(points(text), seen);
@@ -98,6 +100,21 @@ export function queryPack(issues, title, fixes = {}) {
       L.push(...(list.length === 1 && !label ? list : list.map((p) => `- ${p}`)), "");
     };
     L.push("", n % 3 ? "---" : "<!-- pagebreak -->", "", `### ${n + 1}. ${i.title}`, "");
+    // A query with its question written: the question, its boxes, then everything behind it.
+    if (asks.length) {
+      asks.forEach((a) => {
+        L.push(`**${a.ask}**`, "");
+        if (a.known.length) L.push(...a.known.map((k) => `- ${k}`), "");
+        const choices = a.answer === "choose" ? a.options : { confirm: ["Yes", "No"], send: ["Sent", "Not available"] }[a.answer] || [];
+        if (choices.length) L.push("| Tick one |", "|---|", `| ${choices.map((o) => `☐ ${o.replace(/\|/g, "\\|")}`).join("<br>")} |`, "");
+      });
+      L.push("| Your answer |", "|---|", `| ${ANSWER_CELL} |`, "", "**Detail**", "");
+      put("", i.what);
+      put("Why", [i.why, f?.why].filter(Boolean).join("\n"));
+      if (i.quote) L.push(`> **In the advice:** “${i.quote}”`, "");
+      else if (i.heading) L.push(`> **In the advice:** ${i.heading}`, "");
+      return;
+    }
     put("", i.what);
     if (f?.state === "need") {
       put("Please send", [f.what, f.form].filter(Boolean).join("\n"));

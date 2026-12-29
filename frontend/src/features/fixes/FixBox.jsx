@@ -6,6 +6,7 @@ import RichMessage from "../rich/RichMessage";
 import { OrinButton } from "../../components/AskOrin";
 import OrinWork from "../../components/OrinWork";
 import { allRequestsText, decisionRequest, requestText } from "./fixes";
+import Asks from "./Asks";
 import "./fixes.css";
 
 export function CopyButton({ text, label = "Copy request", className = "btn btn-sm" }) {
@@ -38,7 +39,7 @@ export function Answer({ value = "", label, placeholder, busy, onSave }) {
 }
 
 /** The new wording. In a comment card only its start shows, with a way to see the rest. */
-function Wording({ changes, full }) {
+export function Wording({ changes, full }) {
   const box = useRef(null);
   const [cut, setCut] = useState(false);
   const [all, setAll] = useState(false);
@@ -65,13 +66,17 @@ function Wording({ changes, full }) {
  * The next step for one matter: apply the wording, send the request, or decide.
  * `full` shows the passage as it stands beside the new one.
  */
-export default function FixBox({ fix, suggestion, answer, preparing, busy, full = false, said = [], onApply, onAnswer, onPrepare }) {
+export default function FixBox({ fix, suggestion, answer, preparing, busy, full = false, said = [], asks = [], onApply, onAnswer, onPrepare }) {
   // What the card has already said is not said a second time.
   const heard = new Set();
   fresh(said, heard);
   const tell = (text) => <Points list={fresh(points(text), heard)} />;
   const [changing, setChanging] = useState(false);
   if (preparing) return <OrinWork small label="Orin is preparing this" />;
+  // Where Orin still needs something from the adviser, the question is the whole box.
+  if (!suggestion && asks.length && (!fix || fix.state === "need" || fix.state === "decide")) {
+    return <div className="fx"><Asks asks={asks} saved={answer} busy={busy} onSave={onAnswer} /></div>;
+  }
   if (!fix) {
     return (
       <div className="fx">
