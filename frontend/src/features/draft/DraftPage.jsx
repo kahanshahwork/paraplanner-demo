@@ -20,6 +20,7 @@ import { asksOf, headline } from "../annotate/asks";
 import { FullDetail } from "../fixes/Asks";
 import { KIND, STATUS, WHOLE, commentMatter, isDone, matterOf, queryPack } from "./drafting";
 import DraftEditor from "./DraftEditor";
+import Figures from "./Figures";
 import { useAuth } from "../auth/AuthContext";
 import { withAuthority } from "./authority";
 import "./draft.css";
@@ -331,7 +332,8 @@ export default function DraftPage() {
             </AskOrin>
           )}
           <div className="dr-tabs" role="group" aria-label="Parts of this draft">
-            {[["document", "The document"], ["notes", "Full notes"]].map(([id, text]) => (
+            {[["document", "The document"], ["notes", "Full notes"],
+              ...(rec.calculations?.length ? [["figures", "Figures worked out"]] : [])].map(([id, text]) => (
               <button key={id} type="button" aria-pressed={view === id} onClick={() => { setView(id); setEditing(null); }}>{text}</button>
             ))}
           </div>
@@ -358,6 +360,7 @@ export default function DraftPage() {
                            onSave={(text) => act(async () => { const r = await api.editDraft(draftId, text); setEditing(null); return r; })} />)}
           {view === "document" && editing === null
             && <Instructions held={whole} fix={step.fixes[WHOLE]} step={step} onSave={(text) => changeComment({ id: WHOLE }, text)} />}
+          {view === "figures" && <Figures calculations={rec.calculations || []} />}
           {view === "notes" && <section className="dr-card markdown"><RichMessage text={rec.notes || "No notes came with this draft."} /></section>}
         </>
       )}

@@ -36,7 +36,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from app.core.config import DEFAULT_FIRM
-from app.services import activity, asks, cancel, set_aside, telemetry
+from app.services import activity, asks, calculator, cancel, money_check, set_aside, standard_wording, telemetry
 from app.services.artefact_split import SplitStream
 from app.services.model_router import router
 from app.services.public_error import public_error
@@ -555,7 +555,8 @@ def _ask(key: str, token, seen: dict, *, model_id: str, effort: Optional[str], m
             if splitter:
                 shown.append(splitter.feed(ev.get("text", "")))
                 _progress(key, stage="notes" if splitter.has_artefacts else "writing",
-                          chars=len(text), preview="".join(shown))
+                          chars=len(text),
+                          preview=standard_wording.MARKER.sub("(standard wording)", "".join(shown)))
             else:
                 _progress(key, stage="writing", chars=len(text))
         elif kind == "error":
@@ -601,13 +602,88 @@ def create(team: str, client_id: str, case_id: str, *, kind: str, instructions: 
     return rec
 
 
+# ---------------------------------------------------------- figures and money ---
+# Asked of the drafting call itself, so checking the money in what was written costs no
+# further call.
+ALSO_MONEY = (
+    "=== ALSO RECORD IN THE TRACE: MONEY ===\n"
+    'Give the trace one more key, "money", for the money exactly as the document you wrote moves '
+    'it: {"pots": [{"name": "", "amount": 0, "source": ""}], "movements": [{"from": "", "to": "", '
+    '"amount": 0, "when": "", "what": ""}]}. A pot is money the advice draws on, with the amount it '
+    "holds now or is expected to receive, left out where not known. List every movement the document "
+    "recommends or relies on, in order, naming the pot it comes from. Record what the document "
+    "says even where the figures do not fit together; do not correct them here."
+)
+
+
+def _figures(key, token, *, team, user, model_id, effort, event, system: str, supplied: str) -> dict:
+    """The sums this draft needs, done by the app from the kit's own dated rules. A call that
+    fails leaves the draft to be written without them, and says so."""
+    rules = calculator.rules_from_kit(system)
+    if not rules:
+        return {"calcs": [], "money": [], "failed": False}
+    seen, began = {}, time.time()
+    ask = [{"role": "system", "content": "You list the sums and the money movements a piece of financial "
+                                         "advice needs. You do no arithmetic and write no document."},
+           {"role": "user", "content": supplied + "\n\n" + calculator.RUN}]
+    try:
+        got = calculator.parse(_ask(key, token, seen, model_id=model_id, effort=effort, msgs=ask,
+                                    response_json=True))
+        seen["ok"] = True
+    except Refused:
+        if seen.get("error") == "cancelled":
+            raise
+        got = {}
+    finally:
+        seen["seconds"] = int(time.time() - began)
+        record_use(event, team, user, model_id, seen, "calculations")
+    return {"calcs": calculator.work_out(got.get("calculations"), rules, supplied),
+            "money": money_check.pots(got.get("money")), "failed": not got}
+
+
+def _figure_matter(title: str, what: str, *, level: str, do: str, heading: str = "") -> dict:
+    return {"group": "Money and figures", "title": title, "what": what, "why": "", "do": do, "quote": "",
+            "heading": heading, "level": level, "kind": "matter", "asks": [], "status": "open", "answer": "",
+            "id": "m" + hashlib.sha1(f"{title}|{what}".encode("utf-8")).hexdigest()[:10]}
+
+
+def money_matters(trace: Optional[dict], document: str, figures: dict) -> list[dict]:
+    """What does not add up, as matters on the draft. The draft's own account of the money is
+    used where it gave one; the check made before writing stands in where it did not."""
+    money = (trace or {}).get("money") if isinstance(trace, dict) else None
+    found = money_check.pots(money) if money else list(figures.get("money") or [])
+    found += money_check.totals(document)
+    out = [_figure_matter(f["title"], f["what"], level=f["level"], heading=f.get("heading", ""),
+                          do="Correct the amounts, or say which is right, before this is issued.")
+           for f in found]
+    if figures.get("failed"):
+        out.append(_figure_matter("The app could not work out the figures for this draft",
+                                  "The request for the sums did not come back in a form the app could use, "
+                                  "so no figure was calculated.", level="good",
+                                  do="Write the draft again, or add the figures yourself."))
+    return out
+
+
 def start(team: str, rec: dict, *, msgs: list[dict], model_id: str, effort, user, local: bool,
           event: str, wait: bool = False) -> None:
     rec.update(state="running", error=None)
     _save(team, rec)
     key, out = rec["draft_id"], {}
 
+    system, supplied = str(msgs[0].get("content", "")), str(msgs[-1].get("content", ""))
+    wording = standard_wording.from_kit(system)
+    figures: dict = {"calcs": [], "money": [], "failed": False}
+
     def work(token, seen):
+        figures.update(_figures(key, token, team=team, user=user, model_id=model_id, effort=effort,
+                                event=event, system=system, supplied=supplied.replace(ALSO_WORDING, "")))
+        more = [calculator.block(figures["calcs"])]
+        if figures["money"]:
+            more.append("=== MONEY THAT DOES NOT ADD UP (checked by the app) ===\n"
+                        + "\n".join(f"- {f['what']}" for f in figures["money"])
+                        + "\nDo not present any of this as affordable or settled. Raise it as a matter.")
+        more += [ALSO_MONEY, standard_wording.RUN if wording else ""]
+        msgs[-1] = {**msgs[-1], "content": "\n\n".join([supplied, *(x for x in more if x)])}
         out["text"] = _ask(key, token, seen, model_id=model_id, effort=effort, msgs=msgs, split=True)
         out["finish"] = seen.get("finish")
 
@@ -621,13 +697,22 @@ def start(team: str, rec: dict, *, msgs: list[dict], model_id: str, effort, user
             s = SplitStream()
             s.feed(out["text"])
             s.close()
-            issues = carry_states(fresh.get("issues"), parse_notes(s.issues))
+            document, _, unknown = standard_wording.expand(s.document, wording)
+            found = money_matters(s.trace_json, document, figures)
+            if unknown:
+                found.append(_figure_matter("Some standard wording could not be put in",
+                                            "The draft named wording the knowledge base does not hold: "
+                                            + ", ".join(unknown) + ".", level="good",
+                                            do="Check those places in the document."))
+            issues = carry_states(fresh.get("issues"), parse_notes(s.issues) + found)
             set_aside.apply(set_aside.read(team, rec["client_id"], rec["case_id"]), issues)
-            held = s.document + "\n" + "\n".join(str(m.get("content", "")) for m in msgs[1:])
-            fresh.update(state="done", document=s.document, notes=s.issues, raw=out["text"], issues=issues,
+            held = document + "\n" + "\n".join(str(m.get("content", "")) for m in msgs[1:])
+            ready = standard_wording.expand(s.ready, wording)[0]
+            fresh.update(state="done", document=document, notes=s.issues, raw=out["text"], issues=issues,
+                         calculations=figures["calcs"],
                          # Cut inside the wording leaves the document and its matters whole.
                          cut_off=out.get("finish") == "length" and not s.ready,
-                         fixes=draft_wording(s.ready, issues, held), versions=[], compliance_review_id=None)
+                         fixes=draft_wording(ready, issues, held), versions=[], compliance_review_id=None)
         fresh.update(reasoned=bool(seen.get("reasoned")), reasoning_tokens=seen.get("reasoning_tokens", 0))
         fresh.update(updated_at=_now(), tokens_in=seen.get("tokens_in", 0), tokens_out=seen.get("tokens_out", 0),
                      seconds=seen.get("seconds", 0))
@@ -847,6 +932,9 @@ def start_fixes(team: str, rec: dict, matters: list[dict], *, msgs: list[dict], 
     rec.update(preparing=[m["id"] for m in matters], prepare_error=None)
     _save(team, rec)
     key, out = rec["draft_id"], {}
+    worked = calculator.block(rec.get("calculations") or [])
+    if worked:
+        msgs[-1] = {**msgs[-1], "content": worked + "\n\n" + str(msgs[-1].get("content", ""))}
     held = rec["document"] + "\n" + "\n".join(str(m.get("content", "")) for m in msgs[1:])
 
     def work(token, seen):
