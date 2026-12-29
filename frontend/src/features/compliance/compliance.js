@@ -67,7 +67,7 @@ export function headline(result, sorted) {
     sorted.unchecked.length && `${sorted.unchecked.length} that could not be checked`,
     loose && `${count(loose, "figure")} without a clear source`,
   ].filter(Boolean);
-  if (!bits.length) return `Nothing open across ${count(result.coverage.obligations_considered, "requirement")}.`;
+  if (!bits.length) return result.incomplete ? "Incomplete report." : `Nothing open across ${count(result.coverage.obligations_considered, "requirement")}.`;
   const last = bits.pop();
   const s = bits.length ? `${bits.join(", ")} and ${last}` : last;
   return `${s[0].toUpperCase()}${s.slice(1)}.`;
@@ -114,7 +114,7 @@ export function reportToMarkdown({ rec, clientName, caseName, when }) {
     `| Client | ${cell(clientName)} |`, `| Advice | ${cell(caseName)} |`, `| Reviewed | ${cell(when)}, by ${cell(rec.by)} |`,
     `| Checked against | The law as held at ${cell(rec.as_at)}, version ${cell(rec.res_version || "not recorded")} |`,
     `| Given to the review | ${cell(`${count(documents.length - 1, "file document")}, answered as ${suppliedText[rec.supplied]}`)} |`, "",
-    `**${headline(result, s)}**`, "", NOTE, ""];
+    `**${headline(result, s)}**`, "", ...(result.incomplete ? [`**${result.incomplete}**`, ""] : []), NOTE, ""];
 
   const finding = (e, i) => {
     L.push(`### ${i + 1}. ${line(e.title)}`, "", "| | |", "|---|---|", `| Status | ${statusOf(e).label} |`);
@@ -156,4 +156,16 @@ export function reportToMarkdown({ rec, clientName, caseName, when }) {
   L.push(`## Everything checked (${result.ledger.length})`, "", "| Requirement | Reference | Result |", "|---|---|---|",
     ...result.ledger.map((e) => `| ${cell(e.title)} | ${cell(e.source_reference)} | ${statusOf(e).label} |`), "");
   return L.join("\n");
+}
+
+/** What to say about a row whose question hangs on another, or was put at an earlier step. */
+export function putBefore(result, row) {
+  const all = [...(result.ledger || []), ...(result.source_trace || []), ...(result.cross_checks || [])];
+  const name = (id) => {
+    const x = all.find((y) => [y.obligation_id, y.trace_id, y.entry_id].includes(id));
+    return x ? x.title || x.item || x.what : "";
+  };
+  const under = (Array.isArray(row.asked_in) ? row.asked_in : []).map(name).filter(Boolean);
+  return [row.already_raised && `Already raised: ${row.already_raised}.`,
+          under.length && `Answered with the question under: ${under.join("; ")}.`].filter(Boolean).join(" ");
 }

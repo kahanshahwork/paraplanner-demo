@@ -157,7 +157,7 @@ with TestClient(app) as c:
     check("wording that comes with the draft sits under its matter, and an unheld figure holds it back",
           wording["n1"]["unheld"] == ["77"] and wording["n2"]["why"] == "It decides who is paid." and list(wording) == ["n1", "n2"], str(wording))
     check("open review questions are handed over so they are not raised again",
-          "- Super balance" in drafting.instruction_text("soa", "", None, "", "",
+          "- OPEN: Super balance" in drafting.instruction_text("soa", "", None, "", "",
               drafting.review_open({"findings": [{"title": "Super balance", "status": "open"},
                                                  {"title": "Done", "status": "resolved", "resolution": "x"}]})))
     check("the document is kept apart from the notes", rec["state"] == "done" and rec["document"] == DOC and "raw" not in rec, str(rec)[:900])

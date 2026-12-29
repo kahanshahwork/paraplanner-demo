@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from app.core.config import DEFAULT_EXTRACTION_MODEL, DEFAULT_FIRM
 from app.routers.auth import current_user
 from app.routers.chat import _case_context, _resource_or_503
-from app.services import activity, compliance, drafting, readiness, roa_case, roa_inputs, set_aside, task_models
+from app.services import answers_state, practice, activity, compliance, drafting, readiness, roa_case, roa_inputs, set_aside, task_models
 from app.services import auth as auth_svc
 from app.services.soa import render_ccm_for_prompt, resolve_case
 from app.storage.chat_store import ChatRepo
@@ -98,7 +98,7 @@ def setup(case_id: str, user=Depends(current_user)):
     ccm = CCMRepo(team_id).get_current(client_id, case_id)
     review = readiness.get_review(client_id, case_id, team=team_id)
     open_items = [f for part in ("findings", "confirmations") for f in (review or {}).get(part, []) or []
-                  if f.get("status", "open") == "open" and not f.get("resolution")]
+                  if answers_state.still_open(f)]
     roa = roa_inputs.load(team_id, client_id, case_id)
     return {"client_id": client_id, "case_id": case_id,
             "picture_version": ccm.get("_version") if ccm else None,
@@ -158,7 +158,7 @@ def run_strategy(case_id: str, body: AssessBody, request: Request, user=Depends(
     instruction = drafting.strategy_instruction(drafting.get_plan(team_id, client_id, case_id),
                                                 drafting.review_answers(review),
                                                 drafting.chat_extract(_picked(team_id, case_id, body.chat_ids)),
-                                                (drafting.review_open(review) + "\n" + set_aside.block(set_aside.read(team_id, client_id, case_id))).strip())
+                                                (drafting.review_open(review) + "\n" + (set_aside.block(set_aside.read(team_id, client_id, case_id)) + "\n\n" + practice.block(practice.read(team_id, client_id))).strip()).strip())
     drafting.start_strategy(team_id, client_id, case_id, msgs=drafting.messages(system, block, instruction),
                             model_id=model, effort=effort, user=user, local=activity.request_is_local(request),
                             event=event, picture_version=version)
@@ -231,7 +231,7 @@ def run_check(case_id: str, body: CheckBody, request: Request, user=Depends(curr
     system, block, _ = _picture(case_id, team_id, client_id, kind)
     model, effort, event = _model(kind, task_models.STRATEGY)
     review = readiness.get_review(client_id, case_id, team=team_id)
-    instruction = drafting.check_instruction(names, drafting.review_answers(review), (drafting.review_open(review) + "\n" + set_aside.block(set_aside.read(team_id, client_id, case_id))).strip())
+    instruction = drafting.check_instruction(names, drafting.review_answers(review), (drafting.review_open(review) + "\n" + (set_aside.block(set_aside.read(team_id, client_id, case_id)) + "\n\n" + practice.block(practice.read(team_id, client_id))).strip()).strip())
     drafting.start_check(team_id, client_id, case_id, msgs=drafting.messages(system, block, instruction),
                          model_id=model, effort=effort, user=user,
                          local=activity.request_is_local(request), event=event)
@@ -280,7 +280,7 @@ def _write(team_id: str, rec: dict, user, request: Request) -> None:
         drafting.chat_extract(_picked(team_id, case_id, rec["chat_ids"])), drafting.review_open(review),
         drafting.used_suggestion(rec.get("plan"), drafting.get_strategy(team_id, client_id, case_id).get("result")),
         drafting.confirmed_reasons(team_id, client_id, case_id),
-        set_aside.block(set_aside.read(team_id, client_id, case_id)))
+        (set_aside.block(set_aside.read(team_id, client_id, case_id)) + "\n\n" + practice.block(practice.read(team_id, client_id))).strip())
     drafting.start(team_id, rec, msgs=drafting.messages(system, block, instruction), model_id=model,
                    effort=effort, user=user, local=activity.request_is_local(request), event=event)
 
@@ -307,7 +307,7 @@ def get_draft(draft_id: str, user=Depends(current_user)):
     carried = [{"id": f.get("finding_id") or f.get("confirmation_id"),
                 "title": f.get("title") or f.get("asked_as") or "", "blocking": f.get("severity") == "blocking"}
                for coll in ("findings", "confirmations") for f in (review or {}).get(coll, []) or []
-               if f.get("status", "open") == "open" and not f.get("resolution")]
+               if answers_state.still_open(f)]
     return {**_public(rec), "carried": carried, "set_aside": set_aside.read(team_id, client_id, case_id)}
 
 
@@ -364,6 +364,7 @@ class IssuePatch(BaseModel):
     status: Optional[str] = Field(None, max_length=20)
     answer: Optional[str] = Field(None, max_length=4000)
     reason: str = Field("", max_length=500)
+    parts: Optional[dict[str, str]] = None   # answers to some of its questions, by their order
 
 
 class Restore(BaseModel):
@@ -382,14 +383,15 @@ def patch_issue(draft_id: str, issue_id: str, body: IssuePatch, user=Depends(cur
     team_id, client_id, case_id, _ = _draft(user, draft_id)
     try:
         item = drafting.set_issue(team_id, client_id, case_id, draft_id, issue_id,
-                                  status=body.status, answer=body.answer)
+                                  status=body.status, answer=body.answer, parts=body.parts,
+                                  by=user.display_name or user.username)
     except drafting.Refused as exc:
         raise _refuse(exc) from exc
     if item.get("title"):
         if body.status == "dismissed":
             set_aside.add(team_id, client_id, case_id, title=item["title"], what=item.get("what", ""),
                           reason=body.reason, by=user.display_name or user.username, source="draft")
-        elif body.status in ("open", "answered") or body.answer:
+        elif body.status in ("open", "answered") or body.answer or body.parts:
             set_aside.remove(team_id, client_id, case_id, item["title"])
     return item
 

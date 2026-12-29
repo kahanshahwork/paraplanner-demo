@@ -233,6 +233,20 @@ export const api = {
     }
     return res.json();
   },
+  // Every open question of the case as one Word file, saved by the browser.
+  downloadQuestions: async (clientId, caseId) => {
+    const res = await fetch(`${BASE}/api/clients/${clientId}/cases/${caseId}/questions.docx`, { credentials: "include" });
+    if (!res.ok) {
+      const t = await res.text();
+      let d = t; try { d = JSON.parse(t).detail ?? t; } catch { /* not JSON */ }
+      throw new Error(typeof d === "string" ? d : `${res.status}`);
+    }
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(await res.blob());
+    a.download = "Questions for you.docx";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  },
   applyAnswers: (clientId, caseId, body) =>
     req("POST", `/api/clients/${clientId}/cases/${caseId}/review/answers/apply`, body),
 
@@ -403,6 +417,9 @@ export const api = {
   complianceFileUrl: (id, doc) => `${BASE}/api/compliance/reviews/${id}/files/${doc}`,
   acknowledgeFinding: (id, body) => req("POST", `/api/compliance/reviews/${id}/acknowledgements`, body),
   chooseSuggestion: (id, body) => req("POST", `/api/compliance/reviews/${id}/suggestions`, body),
+  answerCompliance: (id, key, parts) => req("POST", `/api/compliance/reviews/${id}/answers`, { key, parts }),
+  practiceAnswers: (cid) => req("GET", `/api/compliance/practice-answers?client_id=${encodeURIComponent(cid)}`),
+  removePracticeAnswer: (cid, key) => req("DELETE", `/api/compliance/practice-answers/${encodeURIComponent(key)}?client_id=${encodeURIComponent(cid)}`),
   withdrawAcknowledgement: (id, ack) => req("DELETE", `/api/compliance/reviews/${id}/acknowledgements/${ack}`),
 
   // the SoA and RoA section

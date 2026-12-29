@@ -10,6 +10,7 @@ import Working from "../../components/Working";
 import AskOrin, { OrinButton } from "../../components/AskOrin";
 import Confirm from "./Confirm";
 import Asks from "../fixes/Asks";
+import PracticeAnswers from "../fixes/PracticeAnswers";
 import SuggestionChoice from "./Suggestion";
 import { asksOf, headline as askLine } from "../annotate/asks";
 import { Empty, Notice, PageHead, RowMenu, Skeleton } from "../../components/ui";
@@ -19,7 +20,8 @@ import { count } from "../clients/status";
 import { exportToWord, safeFilename } from "../rich/exportWord";
 import ReportOnDocument from "./ReportOnDocument";
 import { complianceItems } from "./onDocument";
-import { NOTE, OUTCOME, UNMATCHED, cite, headline, isOpen, reportToMarkdown, settled, sortLedger, statusOf, steps, suppliedText, tests } from "./compliance";
+import { NOTE, OUTCOME, UNMATCHED, cite, headline, isOpen, putBefore, reportToMarkdown, settled, sortLedger, statusOf, steps, suppliedText, tests } from "./compliance";
+import QuestionFile from "../cases/review/QuestionFile";
 import "./compliance.css";
 
 /* ------------------------------------------------------------- one finding --- */
@@ -36,7 +38,7 @@ function Evidence({ items, documents }) {
   );
 }
 
-function Finding({ e, documents, onAck, onWithdraw }) {
+function Finding({ e, documents, onAck, onWithdraw, answers, onAnswer, result }) {
   const st = statusOf(e), todo = steps(e), why = tests(e);
   const asks = isOpen(e) ? asksOf(e) : [];
   return (
@@ -47,7 +49,9 @@ function Finding({ e, documents, onAck, onWithdraw }) {
         <span className={`badge badge-${st.tone}`}>{st.label}</span>
       </summary>
       <div className="cp-body">
-        {asks.length > 0 && <Asks asks={asks} />}
+        {asks.length > 0 && <Asks asks={asks} saved={answers?.[e.entry_id]?.text || ""} parts={answers?.[e.entry_id]?.parts}
+                                  onSave={onAnswer ? (parts) => onAnswer(e.entry_id, parts) : null} />}
+        {result && putBefore(result, e) && <p className="muted cp-small">{putBefore(result, e)}</p>}
         <p>{e.finding}</p>
         <Confirm items={e.confirm} />
         <Evidence items={e.evidence} documents={documents} />
@@ -184,7 +188,7 @@ function Everything({ result, sorted, documents }) {
   );
 }
 
-function Report({ rec, setAcks, setChosen }) {
+function Report({ rec, setAcks, setChosen, onAnswered }) {
   const { result, documents, acknowledgements } = rec;
   const [view, setView] = useState("document");
   const [ackFor, setAckFor] = useState(null);
@@ -201,7 +205,11 @@ function Report({ rec, setAcks, setChosen }) {
     try { setAcks((await api.withdrawAcknowledgement(rec.review_id, ack.ack_id)).acknowledgements); }
     catch (e) { tell({ title: "That did not work", body: String(e.message || e) }); }
   };
-  const shared = { documents, onAck: setAckFor, onWithdraw: withdraw };
+  const onAnswer = async (key, parts) => {
+    try { await api.answerCompliance(rec.review_id, key, parts); await onAnswered(); }
+    catch (e) { tell({ title: "That did not work", body: String(e.message || e) }); }
+  };
+  const shared = { documents, onAck: setAckFor, onWithdraw: withdraw, answers: rec.answers, onAnswer, result };
   const choose = async (title, choice, text) => {
     try { setChosen((await api.chooseSuggestion(rec.review_id, { title, choice, text })).suggestions); return true; }
     catch (e) { tell({ title: "That did not work", body: String(e.message || e) }); return false; }
@@ -211,6 +219,7 @@ function Report({ rec, setAcks, setChosen }) {
   return (
     <>
       <section className="cp-top">
+        {result.incomplete && <Notice tone="warn">{result.incomplete}</Notice>}
         <p className="cp-headline">{headline(result, sorted)}</p>
         <p className="muted cp-small">{NOTE}</p>
         <details className="cp-about"><summary>What was checked</summary><p className="muted cp-small">{c.statement || `${count(c.obligations_considered, "requirement")} considered against ${suppliedText[c.file_supplied]}, ${c.not_applicable} of which did not apply.`}</p></details>
@@ -226,7 +235,7 @@ function Report({ rec, setAcks, setChosen }) {
         </div>
       )}
       <div key={view} className={`cp-view${view === "document" ? " wide" : ""}`}>
-        {view === "document" && <ReportOnDocument rec={rec} onAck={setAckFor} onWithdraw={withdraw} onChoose={choose} />}
+        {view === "document" && <ReportOnDocument rec={rec} onAck={setAckFor} onWithdraw={withdraw} onChoose={choose} onAnswered={onAnswered} />}
         {view === "mandatory" && (
           <>
             {views[1][2] === 0 && <Empty icon={FileText} title="No open requirements">Every requirement that applies was found in the file. Look at the figures too.</Empty>}
@@ -292,6 +301,7 @@ export default function ReviewPage() {
       <BackLink to="/compliance" label="Compliance" />
       <PageHead title={rec.documents[0].name.replace(/\.(md|docx|pdf|txt|xlsx|csv)$/i, "")}
                 sub={<><Link className="link" to={`/clients/${cid}/cases/${kid}`}>{names.kase || "The advice"}</Link>, {names.client}. {done ? "Reviewed" : "Added"} {whenShort(rec.finished_at || rec.created_at)} by {rec.by}.</>}>
+        {done && <QuestionFile clientId={rec.client_id} caseId={rec.case_id} onApplied={() => load()} />}
         {done && <button type="button" className="btn btn-primary" disabled={busy} onClick={word}><Download size={16} aria-hidden="true" />Report in Word</button>}
         {!running && <RowMenu label="More for this review" items={[{ label: "Delete review", icon: Trash2, danger: true, onSelect: remove }]} />}
       </PageHead>
@@ -324,7 +334,8 @@ export default function ReviewPage() {
         </section>
       )}
       {done && <Report rec={rec} setAcks={(a) => setRec((r) => ({ ...r, acknowledgements: a }))}
-                       setChosen={(s) => setRec((r) => ({ ...r, suggestions: s }))} />}
+                       setChosen={(s) => setRec((r) => ({ ...r, suggestions: s }))} onAnswered={load} />}
+      {done && <PracticeAnswers clientId={rec.client_id} />}
 
       <section className="cp-given">
         <h2>What was reviewed</h2>

@@ -8,7 +8,7 @@
  */
 import { squash } from "../annotate/anchors.js";
 import { asksOf } from "../annotate/asks.js";
-import { settled, statusOf, steps } from "./compliance.js";
+import { putBefore, settled, statusOf, steps } from "./compliance.js";
 
 const DOCUMENT_ACTIONS = ["add_to_document", "correct_document", "remove_from_document"];
 export const changesDocument = (e) => (e.how_to_close?.steps || []).some((s) => DOCUMENT_ACTIONS.includes(s?.action));
@@ -33,7 +33,8 @@ export function complianceItems(result, documents, acknowledgements = [], review
     items.push({
       id: e.entry_id, source: "requirement", level: e.confirm && e.status === "adviser_to_confirm" ? "figure" : "must", title: e.title, line: e.finding, quote,
       heading: (e.evidence || []).find((x) => x?.document === docId && x.location)?.location || "",
-      done: !!ack, tag: ack ? "Acknowledged" : seen ? "Raised at drafting" : statusOf(e).label,
+      done: !!ack, tag: ack ? "Acknowledged" : e.already_raised ? "Already raised" : seen ? "Raised at drafting" : statusOf(e).label,
+      put: putBefore(result, e),
       entry: { ...e, ack }, earlier: seen || null, figures: [], asks: asksOf(e),
       fixable: changesDocument(e), how: steps(e).map((s) => [s.action, s.what].filter(Boolean).join(": ")).join("\n"),
     });

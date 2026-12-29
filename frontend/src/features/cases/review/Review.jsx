@@ -4,14 +4,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { api } from "../../../api/client";
 import "./review.css";
-import { reviewToMarkdown } from "../../rich/reviewDoc";
-import { exportToWord } from "../../rich/exportWord";
+import QuestionFile from "./QuestionFile";
 import RunHistory from "../RunHistory";
 import RunMessage from "../RunMessage";
 import AnswersImport from "./AnswersImport";
 import Asks, { FullDetail } from "../../fixes/Asks";
-import { asksOf, confirmAsks, headline } from "../../annotate/asks";
+import { asksOf, confirmAsks, headline, isAnswered } from "../../annotate/asks";
+import { linkedSays } from "./onFile";
 import ReviewOnFile from "./ReviewOnFile";
+import PracticeAnswers from "../../fixes/PracticeAnswers";
 import StrategySection from "./StrategySection";
 import { FileUp, Printer } from "lucide-react";
 import { RowMenu } from "../../../components/ui";
@@ -168,19 +169,6 @@ export default function Review() {
     };
   };
 
-  const [wordBusy, setWordBusy] = useState(false);
-  // Same content as Export PDF — what the screen is showing, candidates excluded —
-  // as a Word file the adviser can edit and send back.
-  const exportWord = async () => {
-    setWordBusy(true);
-    try {
-      await exportToWord(
-        reviewToMarkdown({ review, groups: GROUPS, grouped, confirmations: openConfirmations }),
-        "Adviser query pack.docx", { footerLeft: "Adviser query pack" });
-    } catch (e) { setError(`The Word file could not be made: ${e.message || e}`); }
-    finally { setWordBusy(false); }
-  };
-
   // ---- the adviser's answers, returned in the Word file ------------------------
   const onAnswersFile = async (e) => {
     const file = e.target.files?.[0];
@@ -246,9 +234,7 @@ export default function Review() {
         {review && (
           <>
             <input ref={answersFileRef} type="file" accept=".docx" hidden onChange={onAnswersFile} />
-            <button className="btn" onClick={exportWord} disabled={wordBusy}>
-              {wordBusy ? "Preparing…" : "Export Word"}
-            </button>
+            <QuestionFile clientId={clientId} caseId={caseId} importing={false} />
             <button className="btn btn-primary" onClick={() => nav(`/clients/${clientId}/cases/${caseId}/verify`)}>
               Continue to verify →
             </button>
@@ -350,6 +336,8 @@ export default function Review() {
           </div>
           )}
 
+          {review.incomplete && <p className="field-error rv-error" role="alert">{review.incomplete}</p>}
+
           {review.summary?.headline && (
             <div className="rv-headline">{review.summary.headline}</div>
           )}
@@ -401,7 +389,7 @@ export default function Review() {
                   <span className="muted">{g.hint}</span>
                 </div>
                 {grouped[g.key].map((f, idx) => (
-                  <FindingRow key={f.finding_id} f={f} n={idx + 1} onPatch={patch}
+                  <FindingRow key={f.finding_id} f={f} n={idx + 1} onPatch={patch} linked={linkedSays(review, f)}
                     open={openIds.has(f.finding_id)} onToggle={() => toggleOpen(f.finding_id)} />
                 ))}
               </div>
@@ -472,6 +460,8 @@ export default function Review() {
             />
           )}
 
+          <PracticeAnswers clientId={clientId} />
+
           <RunHistory kind="review" runs={runs} clientId={clientId} caseId={caseId} />
 
           <div className="card rv-next no-print">
@@ -530,11 +520,11 @@ function AnswerBox({ item, onPatch, id }) {
   );
 }
 
-function FindingRow({ f, n, onPatch, open, onToggle }) {
+function FindingRow({ f, n, onPatch, open, onToggle, linked = "" }) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(f.query || "");
   const dismissed = f.status === "dismissed";
-  const answered = !!f.resolution || f.status === "resolved";
+  const answered = isAnswered(f) || f.status === "resolved";
   const asks = asksOf(f);
 
   const save = () => { onPatch(f.finding_id, { query: draft }); setEditing(false); };
@@ -553,10 +543,12 @@ function FindingRow({ f, n, onPatch, open, onToggle }) {
         <div className="rv-body">
         {asks.length > 0 && !editing && (
           <>
-            <Asks asks={asks} saved={f.resolution} onSave={dismissed ? null : (resolution) => onPatch(f.finding_id, { resolution, status: "resolved" })} />
+            <Asks asks={asks} saved={f.resolution} parts={f.parts} linked={linked} onSave={dismissed ? null : (parts) => onPatch(f.finding_id, { parts })} />
             {f.resolution && <p className="muted">{f.answered_at ? `Recorded ${whenShort(f.answered_at)}` : "Recorded"}{f.answer_source === "word" ? " from the returned Word file" : ""}</p>}
           </>
         )}
+        {!asks.length && linked && <p className="muted rv-answer-meta">{linked}</p>}
+        {!asks.length && f.answered_with && <p className="rv-answered">{f.resolution}</p>}
         <Detail closed={asks.length > 0}>
         {asks.length > 0 && !editing && f.why && <div className="rv-finding-detail">{f.why}</div>}
         {asks.length > 0 && !editing && (
@@ -640,7 +632,7 @@ function ConfirmationRow({ c, n, onPatch, open, onToggle }) {
           {c.resolution && <span className="rv-anstag no-print">answered</span>}
         </div>
         <div className="rv-body">
-          {asks.length ? <Asks asks={asks} saved={c.resolution} onSave={(resolution) => onPatch(c.confirmation_id, { resolution, status: "resolved" })} />
+          {asks.length ? <Asks asks={asks} titled={asks[0].ask} saved={c.resolution} parts={c.parts} onSave={(parts) => onPatch(c.confirmation_id, { parts })} />
             : <><div className="rv-finding-detail muted">{c.means}</div><AnswerBox item={c} id={c.confirmation_id} onPatch={onPatch} /></>}
         </div>
       </div>

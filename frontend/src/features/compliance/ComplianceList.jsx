@@ -38,7 +38,7 @@ export default function ComplianceList() {
                 <span className="row-end">{whenShort(r.at)}</span>
               </Link>
               {r.state === "done"
-                ? <span className={`badge ${r.by_severity?.critical ? "badge-red" : r.to_fix ? "badge-amber" : "badge-gray"}`}>{r.to_fix ? `${count(r.to_fix, "thing")} to fix` : "Nothing to fix"}</span>
+                ? <span className={`badge ${r.by_severity?.critical ? "badge-red" : r.to_fix ? "badge-amber" : "badge-gray"}`}>{r.incomplete ? "Incomplete" : r.to_fix ? `${count(r.to_fix, "thing")} to fix` : "Nothing to fix"}</span>
                 : <span className={`badge badge-${STATE[r.state][1]}`}>{STATE[r.state][0]}</span>}
             </div>
           ))}

@@ -39,14 +39,10 @@ from app.services.model_router import _build_payload  # noqa: E402
 
 PASS = FAIL = 0
 
-# THE CAP IS READ, NEVER TYPED. This file once hard-coded 300,000 and went red the
-# day the cap was lowered, which taught people to ignore a red test. Every check
-# below follows whatever config says; the one that guards the VALUE is the
-# "pinned endpoints" section, which compares it to what an endpoint can emit.
-CAP = cfg.MAX_OUTPUT_TOKENS
+# NO FIGURE OF OURS. The number sent is what the model and its host allow, cut only by
+# the room the prompt leaves.
 HEADROOM = cfg.OUTPUT_HEADROOM_TOKENS
 WINDOW = 1_048_576
-CLIFF = WINDOW - CAP - HEADROOM        # a prompt past this no longer leaves the full cap
 
 
 def check(name, got, want=True, note=""):
@@ -80,36 +76,23 @@ MID = "openrouter:z-ai/glm-5.2"
 UPSTREAM = "z-ai/glm-5.2"
 MSGS = [{"role": "user", "content": "draft the statement of advice"}]
 
-print("\na short prompt gets the full cap, not the endpoint's declaration")
-p = _build_payload(MID, UPSTREAM, MSGS, None, 0.0, False, None)
-check("max_tokens is the configured cap", p.get("max_tokens") == CAP,
-      True, f"got {p.get('max_tokens')!r}. 1,048,576 here is the whole window "
-            f"and leaves nothing for the prompt, which is the rejection this "
-            f"replaced")
-
-print("\nand a grown chat gets what is left, not the cap")
-# THE CLIFF. The prompt is resent whole every turn, so it grows. At a flat cap
-# the request stops fitting once the prompt passes (window - cap - headroom) —
-# the identical 400, just later.
 def _prompt_of(tokens):
     return [{"role": "user", "content": "x" * int(tokens * 4 / 1.10)}]
 
-for prompt_tokens, expect in ((215_000, CAP), (700_000, CAP)):
-    pg = _build_payload(MID, UPSTREAM, _prompt_of(prompt_tokens), None, 0.0, False, None)
-    check(f"prompt ~{prompt_tokens:,} still gets the full cap",
-          pg.get("max_tokens") == expect, True, str(pg.get("max_tokens")))
-    check(f"and prompt + output fits the window at ~{prompt_tokens:,}",
-          prompt_tokens + pg.get("max_tokens", 0) <= 1_048_576)
 
-PAST = CLIFF + 40_000                  # comfortably beyond the cliff
-big = _build_payload(MID, UPSTREAM, _prompt_of(PAST), None, 0.0, False, None)
-check(f"a {PAST:,}-token prompt is cut below the cap",
-      0 < big.get("max_tokens", 0) < CAP, True,
-      f"got {big.get('max_tokens')!r} — a flat {CAP:,} here would be rejected, "
-      f"which is the failure this whole change exists to stop")
-check("and it still fits the window",
-      PAST + big.get("max_tokens", 0) <= WINDOW, True,
-      f"{PAST:,} + {big.get('max_tokens')!r}")
+def room_for(messages):
+    return WINDOW - mr._prompt_tokens(messages) - HEADROOM
+
+
+check("this install sets no output figure of its own", cfg.MAX_OUTPUT_TOKENS, 0)
+
+print("\nan answer may use everything the prompt leaves, and never more")
+p = _build_payload(MID, UPSTREAM, MSGS, None, 0.0, False, None)
+check("a short prompt is offered all the room", p.get("max_tokens"), room_for(MSGS))
+for tokens in (215_000, 700_000, 1_000_000):
+    m = _prompt_of(tokens)
+    got = _build_payload(MID, UPSTREAM, m, None, 0.0, False, None).get("max_tokens", 0)
+    check(f"prompt ~{tokens:,}: the answer gets what is left", got, room_for(m))
 
 print("\nthe call is plain — no provider routing block")
 check("no provider block at all", "provider" not in p, True,
@@ -126,15 +109,20 @@ check("the pinned ceiling equals the whole window", ceiling == window, True,
       f"ceiling={ceiling:,} window={window:,} — leaves 0 tokens for the prompt")
 
 print("\na caller that asks for a real number still gets it")
-p2 = _build_payload(MID, UPSTREAM, MSGS, 64_000, 0.0, False, None)
-check("an explicit budget survives", p2.get("max_tokens") == 64_000,
-      True, "review asks 64,000 and checks the room itself before calling")
-
+p2 = _build_payload(MID, UPSTREAM, MSGS, 16, 0.0, False, None)
+check("an explicit budget survives", p2.get("max_tokens"), 16)
 p3 = _build_payload(MID, UPSTREAM, _prompt_of(1_000_000), 64_000, 0.0, False, None)
-check("but an explicit budget is cut too when the room has gone",
-      p3.get("max_tokens", 0) < 64_000, True,
-      f"got {p3.get('max_tokens')!r} — nothing forced review's own number to "
-      f"fit beside the prompt before this")
+check("but an explicit budget is cut too when the room has gone", p3.get("max_tokens", 0) < 64_000)
+
+mc._catalog_cache["openrouter"]["meta"]["z-ai/glm-5.2"]["max_output"] = 200_000
+check("a model that declares less than the room gets what it declares",
+      _build_payload(MID, UPSTREAM, MSGS, None, 0.0, False, None).get("max_tokens"), 200_000)
+mc._catalog_cache["openrouter"]["meta"]["z-ai/glm-5.2"]["max_output"] = 1_048_576
+
+print("\nan account that cannot cover the whole request is asked for what it can")
+refit, room = mr._refit_max_tokens({"max_tokens": 900_000}, "This request requires more credits, or fewer "
+                                   "max_tokens. You requested up to 900000 tokens, but can only afford 41,000.")
+check("the affordable figure is used", (refit or {}).get("max_tokens"), 41_000)
 
 print("\nnothing else in the payload moved")
 check("cache breakpoints untouched", isinstance(p.get("messages"), list))
@@ -268,23 +256,23 @@ plain = _build_payload(MID, UPSTREAM, MSGS, None, 0.0, False, None)
 check("and the call goes back to plain", "provider" not in plain)
 
 
-print("\nthe cap must fit under every PINNED endpoint's own output limit")
-# THE BUG THIS CATCHES (build 0.7.6). OpenRouter silently skips any endpoint whose
-# max_completion_tokens is below the requested max_tokens. GLM 5.3 on Novita and
-# DeepInfra allows 131,072; Wafer and Morph allow 943,718. A cap of 300,000
-# therefore routed every request to Wafer whatever the pin said, and the panel
-# showed the pin as working. The figures below are the real ones.
+print("\nwith hosts chosen, the figure fits under every one of them")
+# OpenRouter passes over any host whose own limit is below what is asked, so asking for
+# more than a chosen host allows moves the request to another one without saying so.
 mc._endpoint_cache["z-ai/glm-5.3"] = {"by_provider": {
     "novita/fp8":    {"max_output": 131_072, "context": 1_048_576, "pricing": {}},
     "deepinfra/fp4": {"max_output": 131_072, "context": 1_048_576, "pricing": {}},
     "wafer/fp8":     {"max_output": 943_718, "context": 1_048_576, "pricing": {}},
 }, "fetched_at": 9e18}
-lowest = mr.pinned_output_ceiling("z-ai/glm-5.3", ["novita/fp8", "deepinfra/fp4"])
-check("the lowest pinned endpoint limit is known", lowest == 131_072, True, str(lowest))
-check("the cap does not exceed it, so no pinned endpoint is skipped",
-      CAP <= (lowest or 0), True,
-      f"cap {CAP:,} > pinned limit {lowest:,}: OpenRouter would skip Novita and "
-      f"DeepInfra and serve from Wafer instead")
+mc._catalog_cache["openrouter"]["ids"].append("z-ai/glm-5.3")
+mc._catalog_cache["openrouter"]["meta"]["z-ai/glm-5.3"] = {"context": 1_048_576, "max_output": 943_718}
+tm.apply_providers({"z-ai/glm-5.3": ["wafer/fp8"]})
+q = _build_payload("openrouter:z-ai/glm-5.3", "z-ai/glm-5.3", MSGS, None, 0.0, False, None)
+check("a host with a high limit is used to it", q.get("max_tokens"), 943_718)
+tm.apply_providers({"z-ai/glm-5.3": ["novita/fp8", "wafer/fp8"]})
+q = _build_payload("openrouter:z-ai/glm-5.3", "z-ai/glm-5.3", MSGS, None, 0.0, False, None)
+check("the lowest chosen host's limit is asked for", q.get("max_tokens"), 131_072)
+tm.apply_providers({})
 
 print(f"\n{PASS} passed, {FAIL} failed")
 sys.exit(1 if FAIL else 0)

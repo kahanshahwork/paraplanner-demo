@@ -18,10 +18,11 @@ import { Answer } from "../fixes/FixBox";
 import { WHO_DEFAULT } from "../annotate/queries";
 import { asksOf, headline } from "../annotate/asks";
 import { FullDetail } from "../fixes/Asks";
-import { KIND, STATUS, WHOLE, commentMatter, isDone, matterOf, queryPack } from "./drafting";
+import { KIND, STATUS, WHOLE, commentMatter, isDone, matterOf } from "./drafting";
 import DraftEditor from "./DraftEditor";
 import { useAuth } from "../auth/AuthContext";
 import { withAuthority } from "./authority";
+import QuestionFile from "../cases/review/QuestionFile";
 import "./draft.css";
 
 const NAMES = { must: "Before issue", good: "Worth checking", idea: "Suggestion" };
@@ -32,7 +33,8 @@ function Step({ i, step, full, fix = step.fixes[i.id], said, asks }) {
   return (
     <FixBox fix={fix} suggestion={i.kind === "suggestion"} answer={i.answer || ""} full={full} said={said} asks={asks}
             preparing={step.preparing.includes(i.id)} busy={step.busy}
-            onApply={() => step.apply([i.id])} onAnswer={(answer) => step.save(i, { answer })}
+            parts={i.parts} onApply={() => step.apply([i.id])} onAnswer={(answer) => step.save(i, { answer })}
+            onParts={(parts) => step.save(i, { parts })}
             onPrepare={isDone(i) ? null : () => step.prepare([matterOf(i)])} />
   );
 }
@@ -54,7 +56,7 @@ function asking(i, fix) {
 
 /** One matter, opened: what was found, what is needed, and the next step. Each thing is
     said once, in points. */
-function Matter({ i, step }) {
+function Matter({ i, step, under = "" }) {
   const fix = step.fixes[i.id], seen = new Set();
   const say = (text) => fresh(points(text), seen);
   const asks = asking(i, fix);
@@ -80,6 +82,7 @@ function Matter({ i, step }) {
   const why = fix?.state === "need" || fix?.state === "decide" ? [] : say(i.why);
   return (
     <>
+      {under && <p className="muted">Answered with the question under: {under}.</p>}
       <h4>What we found</h4><Points list={found} />
       {need.length > 0 && <><h4>What we need</h4><Points list={need} /></>}
       {why.length > 0 && <><h4>Why it matters</h4><Points list={why} /></>}
@@ -178,7 +181,7 @@ export default function DraftPage() {
       const updated = await api.patchDraftIssue(draftId, i.id, patch);
       setRec((r) => {
         const fixes = { ...r.fixes };
-        if (patch.answer !== undefined) delete fixes[i.id];
+        if (patch.answer !== undefined || (patch.parts && updated.status === "answered")) delete fixes[i.id];
         return { ...r, fixes, prepare_error: null, issues: r.issues.map((x) => (x.id === i.id ? updated : x)) };
       });
       if (patch.status !== undefined) await load();          // the set-aside list changed with it
@@ -213,7 +216,7 @@ export default function DraftPage() {
   const items = (rec?.issues || []).map((i) => ({
     id: i.id, level: i.kind === "suggestion" ? "idea" : i.level, title: i.title, line: i.what,
     quote: i.quote, heading: i.heading, done: isDone(i), tag: i.status === "open" ? "" : STATUS[i.status],
-    answered: i.status === "answered", ...sendTo(i, step.fixes[i.id]), body: <Matter i={i} step={step} />,
+    answered: i.status === "answered", ...sendTo(i, step.fixes[i.id]), body: <Matter i={i} step={step} under={(rec.issues || []).filter((x) => i.asked_in?.includes(x.id)).map((x) => x.title).join("; ")} />,
     aside: i.status === "dismissed", about: [i.do, i.why, step.fixes[i.id]?.what, step.fixes[i.id]?.question].filter(Boolean).join(" "),
   })).concat(mine);
 
@@ -245,8 +248,6 @@ export default function DraftPage() {
     const warnings = await exportToWord(whole, `${safeFilename(`${KIND[rec.kind]} - ${label}`) || "Advice"}.docx`, { footerLeft: label });
     if (warnings.length) tell({ title: "The Word file was made", body: warnings.join(" ") });
   });
-  // What only the adviser can answer goes to them in one file, the way the initial review's queries do.
-  const pack = done ? queryPack(rec.issues, label, step.fixes) : "";
   const issue = async () => {
     const dated = await ask({ title: "Record this draft as issued", action: "Record",
       body: "Do this only if the client was given this text as it stands. If it was changed in Word, add the signed copy on the case page instead.",
@@ -257,7 +258,6 @@ export default function DraftPage() {
       await tell({ title: "Recorded", body: "A record of advice case made from this one will start from it." });
     } catch (e) { setError(String(e.message || e)); }
   };
-  const sendQueries = () => act(() => exportToWord(pack, `${safeFilename(`Adviser queries - ${label}`) || "Adviser queries"}.docx`, { footerLeft: label }));
   const check = () => act(async () => {
     const r = await api.checkDraftCompliance(draftId);
     await api.runComplianceReview(r.review_id);
@@ -279,12 +279,12 @@ export default function DraftPage() {
         <div className="dr-headacts">
           {done && <button type="button" className="btn" disabled={busy || moving} onClick={() => { setView("document"); setEditing(rec.document); }}><Pencil size={16} aria-hidden="true" />Edit text</button>}
           {done && <button type="button" className="btn" onClick={word} disabled={busy}><FileDown size={16} aria-hidden="true" />Word</button>}
+          {done && <QuestionFile clientId={cid} caseId={kid} onApplied={() => load()} />}
           {done && rec.can_undo && <button type="button" className="btn" onClick={() => act(() => api.undoDraft(draftId))} disabled={busy || moving}><Undo2 size={16} aria-hidden="true" />Undo</button>}
           {done && rec.compliance_review_id && !rec.compliance_stale && <Link className="btn" to={`/compliance/${rec.compliance_review_id}`}><ShieldCheck size={16} aria-hidden="true" />Compliance findings</Link>}
           {done && (!rec.compliance_review_id || rec.compliance_stale) && <OrinButton secondary onClick={check} disabled={busy || moving}>{rec.compliance_review_id ? "Ask Orin to check compliance again" : "Ask Orin to check compliance"}</OrinButton>}
           {done && !moving && <button type="button" className="btn" onClick={issue} disabled={busy}>Record as issued</button>}
           {!moving && <RowMenu label="More for this draft" items={[
-            ...(pack ? [{ label: "Queries for the adviser", icon: FileDown, onSelect: sendQueries }] : []),
             { label: "Delete draft", icon: Trash2, danger: true, onSelect: remove },
           ]} />}
         </div>

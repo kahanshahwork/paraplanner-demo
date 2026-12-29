@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 
 KINDS = ("confirm", "choose", "fill", "send")
-_LINE = re.compile(r"^\s*(?:[-•]\s*)?\**\s*(ask|answer|known)\s*\**\s*:\s*\**\s*(.*)$", re.I)
+_LINE = re.compile(r"^\s*(?:[-•]\s*)?\**\s*(ask|answer|known|practice)\s*\**\s*:\s*\**\s*(.*)$", re.I)
 
 
 def _texts(value) -> list[str]:
@@ -31,6 +31,9 @@ def clean(value) -> list[dict]:
             kind = "choose" if options else "fill"
         out.append({"ask": str(item["ask"]).strip(), "answer": kind,
                     "options": options, "known": _texts(item.get("known"))})
+        # About the practice and not this client: answered once and held (practice.py).
+        if str(item.get("practice")).strip().lower() in ("true", "yes"):
+            out[-1]["practice"] = True
     return out
 
 
@@ -50,6 +53,8 @@ def from_lines(body: str) -> list[dict]:
             head = parts[0].split(":", 1)
             out[-1]["answer"] = head[0].strip().lower()
             out[-1]["options"] = [p for p in [*head[1:], *parts[1:]] if p.strip()]
+        elif out and key == "practice":
+            out[-1]["practice"] = said
         elif out and key == "known":
             out[-1]["known"] += [p for p in said.split("|") if p.strip()]
     return clean(out)

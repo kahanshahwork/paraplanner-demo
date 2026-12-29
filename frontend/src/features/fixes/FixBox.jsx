@@ -66,7 +66,7 @@ export function Wording({ changes, full }) {
  * The next step for one matter: apply the wording, send the request, or decide.
  * `full` shows the passage as it stands beside the new one.
  */
-export default function FixBox({ fix, suggestion, answer, preparing, busy, full = false, said = [], asks = [], onApply, onAnswer, onPrepare }) {
+export default function FixBox({ fix, suggestion, answer, preparing, busy, full = false, said = [], asks = [], parts = null, onApply, onAnswer, onParts, onPrepare }) {
   // What the card has already said is not said a second time.
   const heard = new Set();
   fresh(said, heard);
@@ -75,7 +75,7 @@ export default function FixBox({ fix, suggestion, answer, preparing, busy, full 
   if (preparing) return <OrinWork small label="Orin is preparing this" />;
   // Where Orin still needs something from the adviser, the question is the whole box.
   if (!suggestion && asks.length && (!fix || fix.state === "need" || fix.state === "decide")) {
-    return <div className="fx"><Asks asks={asks} saved={answer} busy={busy} onSave={onAnswer} /></div>;
+    return <div className="fx"><Asks asks={asks} saved={answer} parts={parts} busy={busy} onSave={onParts} /></div>;
   }
   if (!fix) {
     return (

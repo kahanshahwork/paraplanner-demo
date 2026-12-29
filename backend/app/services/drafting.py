@@ -36,7 +36,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from app.core.config import DEFAULT_FIRM
-from app.services import activity, asks, cancel, set_aside, telemetry
+from app.services import activity, answers_state, asks, cancel, set_aside, telemetry
 from app.services.artefact_split import SplitStream
 from app.services.model_router import router
 from app.services.public_error import public_error
@@ -336,23 +336,52 @@ def review_answers(review: Optional[dict]) -> str:
     for coll in ("findings", "confirmations"):
         for item in (review or {}).get(coll, []) or []:
             answer = str(item.get("resolution") or "").strip()
-            if answer and item.get("status") != "dismissed":
+            if answer and item.get("status") != "dismissed" and not item.get("answered_with"):
                 q = item.get("query") or item.get("asked_as") or item.get("title") or ""
                 out.append(f"- Asked: {q}\n  Answered: {answer}")
     return "\n".join(out)
 
 
 def review_open(review: Optional[dict]) -> str:
-    """Questions already put to the adviser and not yet answered. Sent so that they are
-    not raised a second time."""
+    """Questions put to the adviser and not yet answered, each in full: the matter, every
+    question still waiting with its choices and what is held, and why it matters. Sent so
+    that they are not raised a second time and not settled by guess."""
     out = []
+    titles = {x.get("finding_id") or x.get("confirmation_id"): x.get("title") or x.get("asked_as") or ""
+              for coll in ("findings", "confirmations") for x in (review or {}).get(coll, []) or []}
     for coll in ("findings", "confirmations"):
         for item in (review or {}).get(coll, []) or []:
-            if item.get("status", "open") == "open" and not str(item.get("resolution") or "").strip():
-                q = item.get("title") or item.get("asked_as") or item.get("query") or ""
-                if q:
-                    out.append(f"- {q}")
+            if not answers_state.still_open(item):
+                continue
+            title = item.get("title") or item.get("asked_as") or item.get("query") or ""
+            if not title:
+                continue
+            lines = [f"- OPEN: {title}"]
+            asked = answers_state.remaining(item) if item.get("asks") else []
+            for q in asked:
+                lines.append(f"  Asked: {q['ask']}")
+                if q.get("options"):
+                    lines.append(f"  Choices, none taken: {' | '.join(q['options'])}")
+                lines += [f"  Held: {k}" for k in q.get("known") or []]
+            if not asked and not item.get("asked_in"):
+                q = item.get("query") or item.get("asked_as") or ""
+                if q and q != title:
+                    lines.append(f"  Asked: {q}")
+            if item.get("asked_in"):
+                lines.append("  Asked under: " + "; ".join(titles.get(x, x) for x in item["asked_in"]))
+            lines += [f"  Held: {h}" for h in item.get("holds") or []]
+            lines += [f"  Not held: {m}" for m in item.get("missing_items") or []]
+            why = item.get("why") or item.get("means")
+            if why:
+                lines.append(f"  Why it matters: {why}")
+            out.append("\n".join(lines))
     return "\n".join(out)
+
+
+# Sent above whatever is still open, so that no run takes a side for the adviser.
+OPEN_RULE = ("Each matter marked OPEN is not decided. Do not choose an option, a figure or a side for it, and do "
+             "not write as though it were answered. Where the document depends on it, say plainly in that place "
+             "that it is still to be confirmed, and leave the claim that depends on it unmade.")
 
 
 # Asks the drafting call to return the wording for its own matters, so no second call is made.
@@ -373,7 +402,7 @@ def instruction_text(kind: str, instructions: str, plan: Optional[dict], answers
     if reasons:
         parts.append("=== REASONS THE ADVISER CONFIRMED ===\n" + _squeeze(reasons))
     if raised:
-        parts.append("=== MATTERS ALREADY RAISED ===\n" + _squeeze(raised))
+        parts.append("=== MATTERS ALREADY RAISED ===\n" + OPEN_RULE + "\n" + _squeeze(raised))
     if assessed:
         parts.append("Strategy options have been assessed for this case.")
     if chats:
@@ -392,7 +421,7 @@ def messages(system: str, case_block: str, instruction: str) -> list[dict]:
 
 
 # ------------------------------------------------------------ reading the notes ---
-_FIELD = re.compile(r"^\s*(?:[-•]\s*)?\**\s*(where|what|why|do|level|ask|answer|known)\s*\**\s*:\s*\**\s*(.*)$", re.I)
+_FIELD = re.compile(r"^\s*(?:[-•]\s*)?\**\s*(where|what|why|do|level|asked in|ask|answer|known|practice)\s*\**\s*:\s*\**\s*(.*)$", re.I)
 _LABEL_RE = re.compile(r"^\*\*(.+?)\*\*\s*:?\s*(.*)$")
 SKIP_GROUPS = ("about you",)
 
@@ -424,11 +453,16 @@ def parse_notes(notes: str) -> list[dict]:
             item["do"] = item["do"].strip()
             item["why"] = item["why"].strip()
             item["asks"] = asks.from_lines("\n".join(item.pop("asked")))
+            said = item.pop("asked_in_said", "")
             seed = f"{item['group']}|{item['title']}|{item['what']}"
             item["id"] = "n" + hashlib.sha1(seed.encode("utf-8")).hexdigest()[:10]
             while any(x["id"] == item["id"] for x in out):
                 item["id"] += "x"
             item["status"] = "open"
+            # "Asked in:" names an earlier matter whose question settles this one too.
+            host = next((x for x in out if said and _label(x["title"]) == _label(said.strip(" *.\"“”")) and x["asks"]), None)
+            if host:
+                item["asked_in"] = [host["id"]]
             out.append(item)
         item = None
 
@@ -452,12 +486,12 @@ def parse_notes(notes: str) -> list[dict]:
         if item is None or not line.strip():
             continue
         f = _FIELD.match(line)
-        if f and f.group(1).lower() in ("ask", "answer", "known"):
+        if f and f.group(1).lower() in ("ask", "answer", "known", "practice"):
             item["asked"].append(line.strip())
             last = "asked"
         elif f:
-            last = {"level": "said_level"}.get(f.group(1).lower(), f.group(1).lower())
-            item[last] = (item[last] + " " + f.group(2)).strip() if item[last] else f.group(2).strip()
+            last = {"level": "said_level", "asked in": "asked_in_said"}.get(f.group(1).lower(), f.group(1).lower())
+            item[last] = (item.get(last, "") + " " + f.group(2)).strip()
         elif last == "asked":
             item["asked"][-1] += " " + line.strip()
         else:
@@ -638,29 +672,61 @@ def start(team: str, rec: dict, *, msgs: list[dict], model_id: str, effort, user
                 case_id=rec["case_id"], local=local, work=work, done=done, wait=wait)
 
 
-def set_issue(team, client_id, case_id, draft_id, issue_id: str, *, status: Optional[str], answer: Optional[str]) -> dict:
+def set_issue(team, client_id, case_id, draft_id, issue_id: str, *, status: Optional[str], answer: Optional[str],
+              parts: Optional[dict] = None, by: str = "") -> dict:
     rec = disk.read_json(_draft_file(team, client_id, case_id, draft_id), default=None)
     item = next((i for i in (rec or {}).get("issues", []) if i["id"] == issue_id), None)
     if not item:
         # A compliance finding on this draft is not one of its matters; its input is kept here.
         if rec and issue_id.startswith("c") and answer is not None:
             rec.setdefault("inputs", {})[issue_id] = answer[:4000].strip()
+            if parts:
+                held = rec.setdefault("input_parts", {}).setdefault(issue_id, {})
+                held.update(parts)
             _save(team, rec)
             return {"id": issue_id, "answer": rec["inputs"][issue_id]}
         raise Refused("That matter is not on this draft.")
+    complete = True
+    if parts:
+        # The questions on screen are those of the prepared request where it has its own.
+        later = ((rec.get("fixes") or {}).get(issue_id) or {}).get("asks")
+        held = {"asks": later or item.get("asks"), "parts": item.get("parts")}
+        answer, complete = answers_state.set_parts(held, parts)
+        item["parts"], item["partial"] = held["parts"], bool(answer) and not complete
+        from app.services import practice
+        practice.record(team, client_id, held["asks"], held["parts"], by=by)
+    elif answer is not None:
+        item.pop("parts", None)
+        item.pop("partial", None)
     if answer is not None:
         item["answer"] = answer[:4000].strip()
-        item["status"] = "answered" if item["answer"] else "open"
+        item["status"] = "answered" if item["answer"] and complete else "open"
         # Wording made from the earlier answer is dropped. The request itself stays on screen.
-        if ((rec.get("fixes") or {}).get(issue_id) or {}).get("kind") == "ready":
+        if complete and ((rec.get("fixes") or {}).get(issue_id) or {}).get("kind") == "ready":
             rec["fixes"].pop(issue_id)
     if status is not None:
         if status not in ("open", "answered", "dismissed", "settled"):
             raise Refused("Unknown status.")
         item["status"] = status
+    if parts or answer is not None:
+        _settle_issues(rec)
     rec["updated_at"] = _now()
     _save(team, rec)
     return item
+
+
+def _settle_issues(rec: dict) -> None:
+    """A matter whose question is asked under another takes that answer, and loses it with it."""
+    by_id = {i["id"]: i for i in rec.get("issues", [])}
+    for d in rec.get("issues", []):
+        hosts = [by_id[x] for x in d.get("asked_in") or [] if x in by_id]
+        if not hosts or d.get("asks") or d.get("status") in ("dismissed", "settled"):
+            continue
+        if all(h.get("status") == "answered" for h in hosts):
+            d.update(status="answered", answered_with=True,
+                     answer="\n".join(f"Answered with “{h['title']}”: {h.get('answer', '')}" for h in hosts))
+        elif d.pop("answered_with", None):
+            d.update(status="open", answer="")
 
 
 # ----------------------------------------------------------------------- fixes ---
@@ -1060,7 +1126,7 @@ def strategy_instruction(plan: dict, answers: str, chats: str, raised: str = "")
     if answers:
         parts.append("=== ANSWERS GIVEN TO THE INITIAL REVIEW ===\n" + _squeeze(answers))
     if raised:
-        parts.append("=== MATTERS ALREADY RAISED ===\n" + _squeeze(raised))
+        parts.append("=== MATTERS ALREADY RAISED ===\n" + OPEN_RULE + "\n" + _squeeze(raised))
     if chats:
         parts.append("=== FROM THE CHATS ABOUT THIS CASE ===\n" + _squeeze(chats))
     return "\n\n".join(parts)
@@ -1194,7 +1260,7 @@ def check_instruction(names: list[str], answers: str, raised: str) -> str:
     if answers:
         parts.append("=== ANSWERS GIVEN TO THE INITIAL REVIEW ===\n" + _squeeze(answers))
     if raised:
-        parts.append("=== QUESTIONS ALREADY PUT ===\n" + _squeeze(raised))
+        parts.append("=== QUESTIONS ALREADY PUT ===\n" + OPEN_RULE + "\n" + _squeeze(raised))
     return "\n\n".join(parts)
 
 

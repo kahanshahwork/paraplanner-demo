@@ -165,14 +165,15 @@ class ModelRouter:
                             headers={"Authorization": f"Bearer {api_key}"},
                             json=privacy.apply(payload),
                         )
-            if resp.status_code == 400:
+            if resp.status_code in (400, 402):
                 # A 400 is often just an unsupported thinking param (GLM on NIM
                 # rejects reasoning_effort; some models reject response_format),
                 # or an output ceiling that does not fit the context window.
                 # Both are recoverable — refit or strip, then retry once.
                 msg = _provider_error(resp)
                 refit, _room = _refit_max_tokens(payload, msg)
-                clean, dropped = (refit, ["max_tokens"]) if refit else _strip_optional(payload, msg)
+                clean, dropped = ((refit, ["max_tokens"]) if refit else
+                                  _strip_optional(payload, msg) if resp.status_code == 400 else (payload, []))
                 if refit:
                     trace["refit"] = _room
                 elif dropped:
@@ -344,7 +345,7 @@ class ModelRouter:
                                     yield from _stream_once(conf, fresh, payload,
                                                             model_id)
                                     return
-                            if resp.status_code == 400:
+                            if resp.status_code in (400, 402):
                                 # Output ceiling too large for the window? The
                                 # endpoint just told us its real numbers — refit
                                 # and go again rather than failing the job.
@@ -358,7 +359,8 @@ class ModelRouter:
                                     yield from _stream_once(conf, api_key, refit,
                                                             model_id)
                                     return
-                                clean, dropped = _strip_optional(payload, err)
+                                clean, dropped = (_strip_optional(payload, err) if resp.status_code == 400
+                                                  else (payload, []))
                                 if dropped:
                                     trace["dropped"] = ",".join(dropped)
                                     yield from _stream_once(conf, api_key, clean,
@@ -772,24 +774,55 @@ def _prompt_tokens(messages: list[dict]) -> int:
     return int((chars / 4) * PROMPT_ESTIMATE_MARGIN)
 
 
+def _pinned_order(upstream_model: str) -> list:
+    """The hosts chosen for this model that really serve it."""
+    try:
+        from app.services import task_models as _tm
+        order = _tm.providers_for(upstream_model)
+    except Exception:      # noqa: BLE001 — a bad table must not stop a run
+        return []
+    return pinned_providers_for(upstream_model, order) if order else []
+
+
+def declared_output(provider: str, upstream_model: str, messages: list[dict]) -> int | None:
+    """The most the model and its host say they can write, or None where neither says.
+
+    With hosts chosen, the lowest of those that can hold this prompt: asking for more
+    than one of them allows makes OpenRouter pass over it without saying so.
+    """
+    order = _pinned_order(upstream_model) if provider == "openrouter" else []
+    if order:
+        from app.services import model_catalog
+        eps = model_catalog.fetch_endpoints(upstream_model) or {}
+        need = _prompt_tokens(messages) + OUTPUT_HEADROOM_TOKENS
+        fits = [e["max_output"] for e in (eps.get(p.lower()) for p in order)
+                if e and e.get("max_output") and (e.get("context") or need + 1) > need]
+        if fits:
+            return min(fits)
+    cfg = MODEL_REGISTRY.get(f"{provider}:{upstream_model}") or MODEL_REGISTRY.get(upstream_model) or {}
+    return cfg.get("max_output") or _catalog_max_output(provider, upstream_model)
+
+
 def output_room(provider: str, upstream_model: str, messages: list[dict],
-                cap: int = MAX_OUTPUT_TOKENS) -> int | None:
+                cap: int | None = None) -> int | None:
     """How many output tokens this request can actually ask for.
 
-    min(cap, window - prompt - headroom). Returns None when the window is
+    The smallest of: what the model and host allow, the room left after the prompt,
+    the caller's own figure and an install's own, where either is set. Returns None when the window is
     unknown, which callers must read as "send no ceiling" rather than as zero —
     a guessed window is how an invented number gets back into the payload.
 
-    THE CAP ALONE IS NOT ENOUGH. A chat resends its whole history every turn, so
-    the prompt grows and the room shrinks. At a 300,000 cap the request stops
-    fitting once the prompt passes about 748,000 tokens, and the rejection is
-    identical to the one this arithmetic exists to prevent.
+    A chat resends its whole history every turn, so the prompt grows and the room
+    shrinks: the model's own figure alone would be refused.
     """
     window = _catalog_context(provider, upstream_model)
     if not window:
         return None
     room = window - _prompt_tokens(messages) - OUTPUT_HEADROOM_TOKENS
-    return max(min(cap, room), 0)
+    for limit in (declared_output(provider, upstream_model, messages), cap, MAX_OUTPUT_TOKENS):
+        if limit:
+            room = min(room, limit)
+    return max(room, 0)
 
 
 def pinned_providers_for(model_slug: str, order: list[str]):
@@ -1022,42 +1055,17 @@ def _build_payload(model_id, upstream_model, messages, max_tokens, temperature,
     is_openai_gpt5 = model_id.startswith("openai/gpt-5") and provider != "openrouter"
     payload: dict = {"model": upstream_model, "messages": messages}
 
-    # NO OUTPUT CEILING OF OURS. max_tokens=None means the field is OMITTED.
-    #
-    # It used to mean "look one up and send that", and every ceiling this code
-    # can find is an endpoint's max_completion_tokens. On the endpoints this app
-    # pins, that figure IS THE CONTEXT WINDOW — Decart declares 1,048,576 output
-    # on a 1,048,576 window, CoreWeave 262,144 on 262,144. Input and output
-    # share one window, so asking for the whole of it leaves nothing for the
-    # prompt and OpenRouter refuses the request before it runs:
-    #
-    #   "this endpoint's maximum context length is 262144 tokens. however, you
-    #    requested about 471507 tokens (209363 of text input, 262144 in the
-    #    output)"
-    #
-    # That 400 fired on every case-bound send, on both endpoints, and was never
-    # visible because _refit_max_tokens caught it and retried. What the refit
-    # then handed back was the whole remaining window as an output budget.
-    #
-    # A caller that passes a real number still gets it, clamped to what the
-    # endpoint declares. That path cannot overflow, because those numbers are
-    # small and their callers check the room first — see readiness.py, which
-    # refuses the run outright when prompt + REVIEW_MAX_OUTPUT exceeds context.
+    # NO FIXED CEILING OF OURS. A caller that passes no number gets all the model and
+    # its host allow, beside the prompt (see output_room). Sending nothing is worse:
+    # a host's default is a fraction of its maximum. Sending a host's whole figure
+    # without the room arithmetic is refused outright, because on some hosts that
+    # figure is the whole window. An unknown window sends no ceiling at all.
     key = "max_completion_tokens" if is_openai_gpt5 else "max_tokens"
-    if max_tokens is None:
-        # The cap, or whatever room is left after the prompt — whichever is
-        # smaller. Unknown window means no ceiling at all rather than a guess.
-        room = output_room(provider, upstream_model, messages)
-        if room:
-            payload[key] = room
-    else:
-        ceiling = cfg.get("max_output") or _catalog_max_output(provider, upstream_model)
-        if ceiling:
-            max_tokens = min(max_tokens, ceiling)
-        # A caller's own number still has to fit beside the prompt. Review asks
-        # 64,000 and checks the room itself, but nothing forced it to.
-        room = output_room(provider, upstream_model, messages, cap=max_tokens)
-        payload[key] = room if room else max_tokens
+    room = output_room(provider, upstream_model, messages, cap=max_tokens)
+    if room:
+        payload[key] = room
+    elif max_tokens is not None:
+        payload[key] = max_tokens
 
     if not is_openai_gpt5:
         if provider == "openrouter":
@@ -1100,12 +1108,6 @@ def _build_payload(model_id, upstream_model, messages, max_tokens, temperature,
         # keeps moving.
         #
         # Nothing configured means NO provider block at all — a plain call.
-        try:
-            from app.services import task_models as _tm
-            _order = _tm.providers_for(upstream_model)
-        except Exception:      # noqa: BLE001 — a bad table must not stop a run
-            _order = []
-
         # FILTERED AGAINST THE ENDPOINTS THAT ACTUALLY SERVE THIS MODEL.
         #
         # A shortlist is only a shortlist: with allow_fallbacks False, OpenRouter
@@ -1121,8 +1123,7 @@ def _build_payload(model_id, upstream_model, messages, max_tokens, temperature,
         # all. That trade is deliberate: an unpinned call works and costs a
         # cache miss, while a pin matching nothing fails every time. Losing the
         # pin is recoverable; losing the run is not.
-        if _order:
-            _order = pinned_providers_for(upstream_model, _order)
+        _order = _pinned_order(upstream_model)
         if _order:
             # allow_fallbacks: True — the order list is a PREFERENCE, not a mandate.
             #
@@ -1203,11 +1204,16 @@ def _refit_max_tokens(payload: dict, error_msg: str) -> tuple[dict | None, int |
     msg = error_msg or ""
     ctx = re.search(r"context length is\s+(\d+)", msg, re.I)
     inp = re.search(r"([\d,]+)\s+of text input", msg, re.I)
+    key = "max_completion_tokens" if "max_completion_tokens" in payload else "max_tokens"
+    # The account cannot cover the whole request at once: ask for what it can.
+    afford = re.search(r"can only afford\s+([\d,]+)", msg, re.I)
+    if afford and key in payload:
+        room = int(afford.group(1).replace(",", ""))
+        return ({**payload, key: room}, room) if 1024 <= room < payload[key] else (None, None)
     if not ctx:
         return None, None
     limit = int(ctx.group(1))
     used = int(inp.group(1).replace(",", "")) if inp else 0
-    key = "max_completion_tokens" if "max_completion_tokens" in payload else "max_tokens"
     if key not in payload:
         return None, None
     # 256 tokens of slack: the input figure is the provider's own count, but the

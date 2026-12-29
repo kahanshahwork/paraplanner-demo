@@ -36,6 +36,8 @@ p.fx-known { padding-left: 0; }
 .fx-saved { white-space: pre-line; }
 .fx-full { margin-top: 10px; width: 100%; }
 .fx-full > summary { cursor: pointer; font-size: .88rem; }
+/* The detail is never set larger than the question it sits behind. */
+.fx-full, .fx-full h4, .fx-full p, .fx-full li, .fx-full div { font-size: .9rem; }
 
 /* The printed pack shows everything, so nothing stays closed on paper. */
 @media print {

@@ -114,7 +114,7 @@ function body(item, onPatch, caseId) {
     return (
       <>
         {dismissed && r.set_aside_reason && <><h4>Set aside because</h4><p>{r.set_aside_reason}</p></>}
-        <Asks asks={asks} saved={r.resolution} onSave={dismissed ? null : (resolution) => onPatch(item.id, { resolution, status: "resolved" })} />
+        <Asks asks={asks} titled={item.source === "confirmation" ? asks[0].ask : ""} saved={r.resolution} parts={r.parts} onSave={dismissed ? null : (parts) => onPatch(item.id, { parts })} />
         <FullDetail>
           {found.length > 0 && <><h4>What we found</h4><Points list={found} /></>}
           {holds.length > 0 && <><h4>What the file holds</h4><Points list={holds} /></>}
