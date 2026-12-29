@@ -14,7 +14,8 @@ import "./annotate.css";
  * one at a time (the query beside the passage it is about), and the whole list.
  *
  * `items`: { id, level, title, line, quote?, keys?, heading?, done?, answered?, tag?, who?,
- *            ask?, body, about?, aside? } — `who` is who can answer, `ask` the words to send them,
+ *            question?, ask?, body, about?, aside? } — `who` is who it is put to, `question` what
+ *            is asked, in one line, `ask` the words to send on,
  *            `body` what shows when the query is open, `about` more of what it says, used to find
  *            its place, `aside` set on one the person has set aside. The page is never edited to
  *            draw the marks. `aside` (the prop) is what is set aside on the whole case.
@@ -269,7 +270,7 @@ export default function Annotated({ items, children, extra = null, actions = nul
       <p className="an-kick">{current.aside ? <span className="an-tag an-done">Set aside</span> : pill(current)}
         {!current.aside && <span>{number(current)} of {live.length}</span>}<span>{whoOf(current)}</span>
         {current.tag && !current.done && !current.aside && <span className="an-status">{current.tag}</span>}</p>
-      <h3>{current.title}</h3>
+      <h3 className={current.question ? "an-label" : undefined}>{current.title}</h3>
       <div className="an-body">{current.body}</div>
       {current.ask && !current.done && !current.noCopy && <CopyButton text={current.ask} label="Copy question" />}
     </article>
@@ -390,7 +391,7 @@ export default function Annotated({ items, children, extra = null, actions = nul
                   .map(([id, label]) => <button key={id} type="button" aria-pressed={only === id} onClick={() => setOnly(id)}>{label}</button>)}
               </span>
               <span className="an-seg" role="group" aria-label="Group by">
-                {[["who", "By who can answer"], ["section", "By section"]].map(([id, label]) => <button key={id} type="button" aria-pressed={group === id} onClick={() => setGroup(id)}>{label}</button>)}
+                {[["who", "One list"], ["section", "By section"]].map(([id, label]) => <button key={id} type="button" aria-pressed={group === id} onClick={() => setGroup(id)}>{label}</button>)}
               </span>
             </div>
             {groups.map(([name, rows]) => {
@@ -405,7 +406,7 @@ export default function Annotated({ items, children, extra = null, actions = nul
                     <button key={i.id} type="button" className={`an-row${i.done || i.answered ? " done" : ""}`}
                             onClick={() => { setShowDone(showDone || i.done); choose(i, "one"); }}>
                       {i.answered && !i.done ? <span className="an-tag an-done">Answer saved</span> : pill(i)}
-                      <span>{number(i)}. {i.title}</span>
+                      <span>{number(i)}. {i.question || i.title}</span>
                       <small>{layout.section[i.id] || ""}</small>
                       <b>{i.done || i.answered ? "View" : "Answer"}</b>
                     </button>

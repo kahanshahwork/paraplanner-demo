@@ -183,6 +183,22 @@ def acknowledge(review_id: str, body: AckBody, user=Depends(current_user)):
         raise HTTPException(400, str(exc)) from exc
 
 
+class SuggestionBody(BaseModel):
+    title: str = Field(min_length=1, max_length=4000)
+    choice: Literal["accepted", "changed", "rejected", ""]
+    text: str = Field("", max_length=4000)
+
+
+@compliance_router.post("/reviews/{review_id}/suggestions")
+def suggestion(review_id: str, body: SuggestionBody, user=Depends(current_user)):
+    where = _review(user, review_id)
+    try:
+        return {"suggestions": compliance.suggestion(*where, review_id, body.title, body.choice, body.text,
+                                                     by_user=user.display_name or user.username)}
+    except compliance.Refused as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
 @compliance_router.delete("/reviews/{review_id}/acknowledgements/{ack_id}")
 def withdraw(review_id: str, ack_id: str, user=Depends(current_user)):
     return {"acknowledgements": compliance.withdraw(*_review(user, review_id), ack_id)}

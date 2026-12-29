@@ -39,7 +39,7 @@ from pathlib import Path
 from typing import Optional
 
 from app.core.config import DEFAULT_FIRM
-from app.services import activity, cancel, compliance_confirm, doc_text, extension, office_bridge, run_gateway, telemetry
+from app.services import asks, activity, cancel, compliance_confirm, doc_text, extension, office_bridge, run_gateway, telemetry
 from app.services.model_router import router
 from app.services.public_error import public_error
 from app.services.readiness import _est_tokens, _looks_truncated, _model_context, _strip_fences
@@ -343,6 +343,10 @@ def tidy(parsed: dict, supplied: str) -> dict:
         if t.get("outcome") not in OUTCOMES:
             t["outcome"] = "not_settled"
 
+    for row in [*parsed["ledger"], *parsed["source_trace"], *parsed["cross_checks"]]:
+        if isinstance(row, dict) and "asks" in row:
+            row["asks"] = asks.clean(row["asks"])
+
     on = [e for e in parsed["ledger"] if e["applies"]]
     traces = parsed["source_trace"]
     said = parsed.get("coverage") if isinstance(parsed.get("coverage"), dict) else {}
@@ -559,6 +563,29 @@ def _ask(team, rec, model_id, effort, token, seen) -> dict:
     result = tidy(parsed, rec["supplied"])
     check_quotes(result, {d["doc_id"]: (folder / f"{d['doc_id']}.text").read_text(encoding="utf-8") for d in sent})
     return result
+
+
+# ---------------------------------------------------------------- suggestions ---
+def suggestion(team: str, client_id: str, case_id: str, review_id: str, title: str,
+               choice: str, text: str, *, by_user: str) -> dict:
+    """What was done with a suggestion: accepted, changed to other words, or rejected. It
+    is kept under the suggestion's own words. An empty choice takes it back."""
+    rec = disk.read_json(_file(team, client_id, case_id, review_id), default=None)
+    if not isinstance(rec, dict) or rec.get("state") != "done":
+        raise Refused("This review is not finished.")
+    result = rec.get("result") or {}
+    if not any(p.get("practice") == title for k in ("good_to_have", "best_practice") for p in result.get(k) or []):
+        raise Refused("That suggestion is not in this review.")
+    if choice == "changed" and not text.strip():
+        raise Refused("Say how it should read.")
+    held = rec.setdefault("suggestions", {})
+    if choice:
+        held[title] = {"choice": choice, "text": text.strip() if choice == "changed" else "",
+                       "by": by_user, "at": _now()}
+    else:
+        held.pop(title, None)
+    _save(rec, team)
+    return held
 
 
 # ----------------------------------------------------------- acknowledgements ---

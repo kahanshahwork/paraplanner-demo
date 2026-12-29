@@ -23,7 +23,7 @@ import os
 import re
 import uuid
 
-from app.services import date_checks, set_aside
+from app.services import asks, date_checks, set_aside
 from app.core.config import DEFAULT_FIRM, MODEL_REGISTRY
 from app.storage import paths, disk
 from app.storage.repositories import CCMRepo, ExtractionRepo
@@ -82,6 +82,8 @@ def patch_finding(client_id: str, case_id: str, finding_id: str, patch: dict,
                 for k, v in patch.items():
                     if k in allowed:
                         item[k] = v
+                if "query" in patch:
+                    f.pop("asks", None)          # the person's own wording is now the question
                 if "resolution" in patch:
                     item["answered_at"] = _now()
                 item["edited_at"] = _now()
@@ -230,7 +232,8 @@ def _validate(parsed: dict) -> dict:
             f["group"] = ("blocking" if f["severity"] == "blocking"
                           else "conflicts" if f["kind"] == "conflict" else "unclear")
         f.setdefault("status", "open")
-        f.setdefault("query", "")
+        f["asks"] = asks.clean(f.get("asks"))
+        f["query"] = str(f.get("query") or "") or asks.joined(f["asks"])
         for key in ("from", "why", "form"):
             f[key] = str(f.get(key) or "")
         f.setdefault("refers_to", {"parameters": [], "narratives": [], "observations": []})

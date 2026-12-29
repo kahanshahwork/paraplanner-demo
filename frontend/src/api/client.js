@@ -402,6 +402,7 @@ export const api = {
   deleteComplianceReview: (id) => req("DELETE", `/api/compliance/reviews/${id}`),
   complianceFileUrl: (id, doc) => `${BASE}/api/compliance/reviews/${id}/files/${doc}`,
   acknowledgeFinding: (id, body) => req("POST", `/api/compliance/reviews/${id}/acknowledgements`, body),
+  chooseSuggestion: (id, body) => req("POST", `/api/compliance/reviews/${id}/suggestions`, body),
   withdrawAcknowledgement: (id, ack) => req("DELETE", `/api/compliance/reviews/${id}/acknowledgements/${ack}`),
 
   // the SoA and RoA section

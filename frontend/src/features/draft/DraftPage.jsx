@@ -15,7 +15,9 @@ import { exportToWord, safeFilename } from "../rich/exportWord";
 import FixBox, { CopyAll } from "../fixes/FixBox";
 import { decisionRequest, openRequests, readyForAll, requestText, waitingInputs } from "../fixes/fixes";
 import { Answer } from "../fixes/FixBox";
-import { askedIn, whoName } from "../annotate/queries";
+import { WHO_DEFAULT } from "../annotate/queries";
+import { asksOf, headline } from "../annotate/asks";
+import { FullDetail } from "../fixes/Asks";
 import { KIND, STATUS, WHOLE, commentMatter, isDone, matterOf, queryPack } from "./drafting";
 import DraftEditor from "./DraftEditor";
 import { useAuth } from "../auth/AuthContext";
@@ -25,10 +27,10 @@ import "./draft.css";
 const NAMES = { must: "Before issue", good: "Worth checking", idea: "Suggestion" };
 
 /** The next step for one matter of the adviser notes. */
-function Step({ i, step, full, fix = step.fixes[i.id], said }) {
+function Step({ i, step, full, fix = step.fixes[i.id], said, asks }) {
   if (i.status === "dismissed") return null;
   return (
-    <FixBox fix={fix} suggestion={i.kind === "suggestion"} answer={i.answer || ""} full={full} said={said}
+    <FixBox fix={fix} suggestion={i.kind === "suggestion"} answer={i.answer || ""} full={full} said={said} asks={asks}
             preparing={step.preparing.includes(i.id)} busy={step.busy}
             onApply={() => step.apply([i.id])} onAnswer={(answer) => step.save(i, { answer })}
             onPrepare={isDone(i) ? null : () => step.prepare([matterOf(i)])} />
@@ -42,11 +44,35 @@ async function setAside(i, step) {
   if (reason) await step.save(i, { status: "dismissed", reason: String(reason).trim() });
 }
 
+/** What a matter still asks the adviser. Wording that is ready, or applied, asks nothing. */
+function asking(i, fix) {
+  if (i.kind === "suggestion" || i.status === "dismissed") return [];
+  if (fix && fix.state !== "need" && fix.state !== "decide") return [];
+  const later = asksOf(fix);
+  return later.length ? later : asksOf(i);
+}
+
 /** One matter, opened: what was found, what is needed, and the next step. Each thing is
     said once, in points. */
 function Matter({ i, step }) {
   const fix = step.fixes[i.id], seen = new Set();
   const say = (text) => fresh(points(text), seen);
+  const asks = asking(i, fix);
+  const reopen = <div className="an-actions">{!isDone(i) && <button type="button" className="btn btn-sm" onClick={() => setAside(i, step)}>Set aside</button>}</div>;
+  if (asks.length) {
+    return (
+      <>
+        <Step i={i} step={step} asks={asks} />
+        <FullDetail>
+          <h4>What we found</h4><Points list={say(i.what)} />
+          {(i.why || fix?.why) && <><h4>Why it matters</h4><Points list={say([i.why, fix?.why].filter(Boolean).join("\n"))} /></>}
+          {fix?.from && <><h4>Held by</h4><p>{fix.from}</p></>}
+          {i.quote && <><h4>In the document</h4><p>“{i.quote}”</p></>}
+        </FullDetail>
+        {reopen}
+      </>
+    );
+  }
   const found = say(i.what);
   const need = !fix && !isDone(i) ? say(i.do) : [];
   // A request or a choice brings its own reason; both reasons are told under one heading.
@@ -67,11 +93,14 @@ function Matter({ i, step }) {
   );
 }
 
-/** Who a matter goes to, and the words to send them. */
-function sendTo(i, fix, people) {
-  if (fix?.state === "need") return { who: whoName(fix.from, people), ask: requestText(fix), noCopy: true };
-  if (fix?.state === "decide") return { who: whoName("adviser"), ask: requestText(decisionRequest(fix)), noCopy: true };
-  return { who: whoName(askedIn(i.do), people), ask: [i.title, i.what, i.why && `Why it matters: ${i.why}`, i.quote && `In the document: “${i.quote}”`, i.do].filter(Boolean).join("\n") };
+/** The words copied from a matter, and its line in a list. */
+function sendTo(i, fix) {
+  const asks = asking(i, fix);
+  const who = WHO_DEFAULT;
+  if (asks.length) return { who, question: headline(asks), ask: requestText({ asks, why: fix?.why || i.why, from: fix?.from }) };
+  if (fix?.state === "need") return { who, ask: requestText(fix), noCopy: true };
+  if (fix?.state === "decide") return { who, ask: requestText(decisionRequest(fix)), noCopy: true };
+  return { who, ask: [i.title, i.what, i.why && `Why it matters: ${i.why}`, i.quote && `In the document: “${i.quote}”`, i.do].filter(Boolean).join("\n") };
 }
 
 /** The adviser's own comment: its words, what became of it, and the next step. */
@@ -184,7 +213,7 @@ export default function DraftPage() {
   const items = (rec?.issues || []).map((i) => ({
     id: i.id, level: i.kind === "suggestion" ? "idea" : i.level, title: i.title, line: i.what,
     quote: i.quote, heading: i.heading, done: isDone(i), tag: i.status === "open" ? "" : STATUS[i.status],
-    answered: i.status === "answered", ...sendTo(i, step.fixes[i.id], [names.client]), body: <Matter i={i} step={step} />,
+    answered: i.status === "answered", ...sendTo(i, step.fixes[i.id]), body: <Matter i={i} step={step} />,
     aside: i.status === "dismissed", about: [i.do, i.why, step.fixes[i.id]?.what, step.fixes[i.id]?.question].filter(Boolean).join(" "),
   })).concat(mine);
 

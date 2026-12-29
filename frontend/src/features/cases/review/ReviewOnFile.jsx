@@ -6,7 +6,9 @@ import Points from "../../annotate/Points";
 import { fresh, points } from "../../annotate/words";
 import { ask } from "../../../lib/ask";
 import { CopyAll } from "../../fixes/FixBox";
-import { whoName } from "../../annotate/queries";
+import { WHO_DEFAULT } from "../../annotate/queries";
+import { asksOf, confirmAsks, headline } from "../../annotate/asks";
+import Asks, { FullDetail } from "../../fixes/Asks";
 import { requestText, reviewRequest } from "../../fixes/fixes";
 import { byOwner, docName, narrativeKind, narrativeText, scopeNames, showValue, sourceText, statusOf, subjectName } from "../record";
 import { reviewItems } from "./onFile";
@@ -15,7 +17,7 @@ import "../../fixes/fixes.css";
 
 const NAMES = { must: "Blocking", good: "Check", idea: "Strategy the facts point to" };
 
-function Answer({ item, onPatch }) {
+function Answer({ item, onPatch, typing = true }) {
   const raw = item.raw;
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -26,12 +28,12 @@ function Answer({ item, onPatch }) {
   };
   return (
     <>
-      {raw.resolution && <><h4>Adviser's answer</h4><p>{raw.resolution}</p></>}
-      <textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} aria-label="Answer"
-                placeholder={raw.resolution ? "Replace the answer" : "Type the adviser's answer"} />
+      {typing && raw.resolution && <><h4>Adviser's answer</h4><p>{raw.resolution}</p></>}
+      {typing && <textarea rows={2} value={text} onChange={(e) => setText(e.target.value)} aria-label="Answer"
+                           placeholder={raw.resolution ? "Replace the answer" : "Type the adviser's answer"} />}
       <div className="an-actions">
-        <button type="button" className="btn btn-sm btn-primary" disabled={busy || !text.trim()}
-                onClick={() => send({ resolution: text.trim(), status: "resolved" })}>Record answer</button>
+        {typing && <button type="button" className="btn btn-sm btn-primary" disabled={busy || !text.trim()}
+                           onClick={() => send({ resolution: text.trim(), status: "resolved" })}>Record answer</button>}
         {item.source === "finding" && (
           <button type="button" className="btn btn-sm" disabled={busy}
                   onClick={async () => {
@@ -84,6 +86,9 @@ function Request({ f }) {
   );
 }
 
+/** What a matter of the review asks. */
+const askedBy = (item) => (item.source === "finding" ? asksOf(item.raw) : item.source === "confirmation" ? confirmAsks(item.raw) : []);
+
 const waiting = (i) => i.source === "finding" && !i.done && i.raw.query;
 
 function body(item, onPatch, caseId) {
@@ -103,6 +108,24 @@ function body(item, onPatch, caseId) {
   const seen = new Set();
   const say = (list) => fresh((list || []).flatMap(points), seen);
   const found = say([...(r.missing_items || []), r.detail || r.means]), holds = say(r.holds);
+  const asks = askedBy(item);
+  if (asks.length) {
+    const dismissed = r.status === "dismissed";
+    return (
+      <>
+        {dismissed && r.set_aside_reason && <><h4>Set aside because</h4><p>{r.set_aside_reason}</p></>}
+        <Asks asks={asks} saved={r.resolution} onSave={dismissed ? null : (resolution) => onPatch(item.id, { resolution, status: "resolved" })} />
+        <FullDetail>
+          {found.length > 0 && <><h4>What we found</h4><Points list={found} /></>}
+          {holds.length > 0 && <><h4>What the file holds</h4><Points list={holds} /></>}
+          {r.why && <><h4>Why it matters</h4><Points text={r.why} /></>}
+          {r.from && <><h4>Held by</h4><p>{r.from}</p></>}
+          {r.form && <><h4>Send as</h4><p>{r.form}</p></>}
+        </FullDetail>
+        {item.source === "finding" && <Answer item={item} onPatch={onPatch} typing={false} />}
+      </>
+    );
+  }
   return (
     <>
       {found.length > 0 && <><h4>What we found</h4><Points list={found} /></>}
@@ -177,7 +200,7 @@ export default function ReviewOnFile({ clientId, caseId, review, onPatch }) {
       .then((r) => setCcm(r.ccm)).catch(() => setCcm(null));
   }, [clientId, caseId, review.review_id, review.ccm_source]);
   const items = useMemo(() => reviewItems(review, { showDismissed: true }).map((i) => ({
-    ...i, body: body(i, onPatch, caseId), who: whoName(i.raw.from, (ccm?.subjects || []).map((s) => s.display_name)),
+    ...i, body: body(i, onPatch, caseId), who: WHO_DEFAULT, question: headline(askedBy(i)),
     aside: i.raw.status === "dismissed", about: [...(i.raw.missing_items || []), ...(i.raw.holds || []), i.raw.why].filter(Boolean).join(" "),
     ask: waiting(i) ? requestText(reviewRequest(i.raw)) : "",
   })), [review, ccm, onPatch, caseId]);

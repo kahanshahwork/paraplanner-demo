@@ -152,3 +152,6 @@
 .an-setrow > div { flex: 1 1 260px; }
 .an-setrow p { margin: 0; }
 .an-setrow small { color: var(--text-dim, #676e71); }
+
+/* Where the question leads, the title is only a label. */
+.an-card h3.an-label { font-size: .82rem; font-weight: 600; opacity: .75; }

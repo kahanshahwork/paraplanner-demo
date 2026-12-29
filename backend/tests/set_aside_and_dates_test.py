@@ -50,7 +50,8 @@ check("with no date, a possible past age is not raised", "chk_age_p2" not in ids
 
 msgs = [{"role": "system", "content": "KIT"}, {"role": "user", "content": "file"}]
 out = writing.with_standard(msgs)
-check("the standard is added to the instruction", out[0]["content"].startswith("KIT") and "no length limit" in out[0]["content"])
+check("the standard is added to the instruction", out[0]["content"].startswith("KIT") and "HOW ORIN SPEAKS" in out[0]["content"]
+      and "does not govern the text of a Statement of Advice" in out[0]["content"])
 check("the caller's messages are not changed", msgs[0]["content"] == "KIT")
 check("a call with no instruction is left alone", writing.with_standard(msgs[1:]) == msgs[1:])
 

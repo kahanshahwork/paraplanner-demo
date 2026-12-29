@@ -17,7 +17,7 @@ import {
   LineRuleType,
   Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, WidthType,
   ShadingType, BorderStyle, AlignmentType, Header, Footer, PageNumber, ImageRun,
-  LevelFormat, TableLayoutType, VerticalAlign, ExternalHyperlink, PageBreak,
+  LevelFormat, TableLayoutType, VerticalAlign, ExternalHyperlink, PageBreak, CheckBox,
 } from "docx";
 import { lexDoc, figureKind, cellBlocks, cellText, headerIsEmpty } from "./richText";
 import { renderFigure, svgToPng } from "./figure";
@@ -101,7 +101,13 @@ function cellChildren(cell, { header, first, align }) {
   const boldFirst = first && !header && len <= 60;
   const out = [];
   for (const b of blocks) {
-    if (b.kind === "p") {
+    // Choices to tick are drawn as real boxes, so one press answers in Word.
+    if (b.kind === "p" && b.lines.every((l) => plain(l).trim().startsWith("☐"))) {
+      b.lines.forEach((l) => out.push(new Paragraph({
+        children: [new CheckBox(), new TextRun({ ...base, text: ` ${plain(l).trim().slice(1).trim()}` })],
+        spacing: { after: 60, line: 264, lineRule: LineRuleType.AUTO },
+      })));
+    } else if (b.kind === "p") {
       const kids = [];
       b.lines.forEach((l, i) => { if (i) kids.push(new TextRun({ break: 1 })); kids.push(...runs(l, { ...base, bold: base.bold || boldFirst || undefined })); });
       out.push(new Paragraph({ children: kids, alignment: al, spacing: { after: 60, line: 264, lineRule: LineRuleType.AUTO } }));
