@@ -31,11 +31,10 @@ archived whole (run_history).
 
 WHAT THE LATER MODELS GET. The CCM text carries a slim index (which tables
 exist, which document, which parameter ids) and, after the CCM, one block per
-table: the parameters taken from it, then the full Markdown. Bounded: past a
-token budget the tables that do not fit are named and left out of the model text
-— never cut in half — and the app says so on the Verify and CCM screens.
+table: the parameters taken from it, then the full Markdown, always whole. If a
+case is larger than the model can hold, the run stops and says so.
 
-Standard library only; no model, no network.
+No model, no network.
 """
 from __future__ import annotations
 
@@ -46,17 +45,14 @@ import re
 from datetime import datetime, timezone
 from typing import Iterable, Optional
 
-TABLES_KEY = "tables"
+from app.services import matters
 
-# Total estimated tokens of attached tables a later model is sent. A forty-year
-# cashflow is a few thousand; this is generous, and exists so one enormous
-# workbook cannot quietly swell every turn of a chat.
-BUDGET_TOKENS = 60_000
+TABLES_KEY = "tables"
 
 # Parameters named in a table's block. A workbook can be the source of hundreds.
 PARAM_LIST_CAP = 60
 
-_EXTS = (".md", ".xlsx", ".xlsm", ".xls")
+_EXTS = (".md", ".xlsx", ".xlsm", ".xlsb", ".xls", ".ods", ".csv", ".tsv")
 
 
 def _now() -> str:
@@ -65,16 +61,6 @@ def _now() -> str:
 
 def table_id_for(rel_path: str) -> str:
     return "t_" + hashlib.md5((rel_path or "").encode("utf-8")).hexdigest()[:10]
-
-
-def _est_tokens(text: str) -> int:
-    """The same weighting the readiness preflight uses (punctuation-dense text
-    runs far above len/4). Kept here so this module has no import of readiness,
-    which imports half the app."""
-    if not text:
-        return 0
-    dense = sum(1 for ch in text if not ch.isalnum() and not ch.isspace())
-    return int(len(text) / 4 + dense / 3)
 
 
 def _stem(name: str) -> str:
@@ -281,45 +267,23 @@ def _block_for(ccm: dict, t: dict) -> str:
     return "\n".join([head, line, "The full table follows, cell for cell.", "", t.get("md") or ""])
 
 
-def budget(ccm: dict, limit: Optional[int] = None) -> dict:
-    """→ {"limit", "total", "included": [ids], "omitted": [{table_id,name,tokens}]}.
-    In attach order; a table that would pass the limit is omitted whole."""
-    limit = BUDGET_TOKENS if limit is None else limit
-    used = 0
-    included, omitted = [], []
-    total = 0
-    for t in tables_of(ccm):
-        tok = _est_tokens(_block_for(ccm, t))
-        total += tok
-        if used + tok <= limit:
-            used += tok
-            included.append(t["table_id"])
-        else:
-            omitted.append({"table_id": t["table_id"], "name": t.get("name") or "", "tokens": tok})
-    return {"limit": limit, "total": total, "included": included, "omitted": omitted}
-
-
-def for_prompt(ccm: dict, limit: Optional[int] = None) -> tuple[dict, str]:
+def for_prompt(ccm: dict) -> tuple[dict, str]:
     """→ (the CCM as it should be dumped for a model, the attached-tables text).
+    Every attached table is sent whole: the app sets no size limit of its own.
     Without tables the first is the CCM unchanged and the second is ""."""
     ts = tables_of(ccm)
     if not ts:
         base = {k: v for k, v in ccm.items() if k != TABLES_KEY}
         return base, ""
-    b = budget(ccm, limit)
-    inc = set(b["included"])
-    om = {o["table_id"] for o in b["omitted"]}
     slim = {k: v for k, v in ccm.items() if k != TABLES_KEY}
     slim[TABLES_KEY] = [{
         "table_id": t["table_id"],
         "workbook": t.get("name"),
         "from_document": t.get("doc_id"),
         "parameters": [p["param_id"] for p in linked_params(ccm, t)][:PARAM_LIST_CAP * 4],
-        "full_table": ("attached after the CCM" if t["table_id"] in inc
-                       else "NOT INCLUDED — over the size limit; ask the paraplanner"),
+        "full_table": "attached after the CCM",
     } for t in ts]
 
-    blocks = [_block_for(ccm, t) for t in ts if t["table_id"] in inc]
     lines = [
         "===== ATTACHED TABLES — the full spreadsheets behind the picture =====",
         "These are the complete workbooks that some parameters above were read from. "
@@ -330,15 +294,12 @@ def for_prompt(ccm: dict, limit: Optional[int] = None) -> tuple[dict, str]:
         "cell, never recompute a figure the table already states.",
         "",
     ]
-    lines.extend("\n\n".join(blocks).split("\n") if blocks else [])
-    if om:
-        names = ", ".join(o["name"] or o["table_id"] for o in b["omitted"])
-        lines += ["", f"(Not included because of size: {names}.)"]
+    lines.extend("\n\n".join(_block_for(ccm, t) for t in ts).split("\n"))
     lines.append("===== END ATTACHED TABLES =====")
     return slim, "\n".join(lines)
 
 
 def dump_with_tables(ccm: dict, indent: int) -> tuple[str, str]:
     """→ (JSON text of the CCM with the slim table index, the tables block)."""
-    base, block = for_prompt(ccm)
+    base, block = for_prompt(matters.for_prompt(ccm))
     return json.dumps(base, ensure_ascii=False, indent=indent), block

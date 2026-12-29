@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import SheetTable from "./SheetTable";
-import { paramsOfTable, tablesOf, tableAttention } from "./tables";
+import { paramsOfTable, tablesOf } from "./tables";
 import { stamp } from "../../lib/datetime";
 import "./tables.css";
 
@@ -14,7 +14,6 @@ const CHIPS = 12;
  */
 export default function TablesPanel({ ccm, meta, onRemove, focusId, onOpenParam }) {
   const tables = tablesOf(ccm);
-  const att = tableAttention(ccm, meta);
   const [open, setOpen] = useState(() => new Set(tables.length === 1 ? [tables[0].table_id] : []));
   const [allChips, setAllChips] = useState(() => new Set());
   const refs = useRef({});
@@ -40,21 +39,11 @@ export default function TablesPanel({ ccm, meta, onRemove, focusId, onOpenParam 
         A table is an exact copy, so it is read-only.
       </p>
 
-      {att.omitted.length > 0 && (
-        <div className="tbl-warn">
-          <strong>Too large to send in full</strong>
-          The review and the SoA are not sent: {att.omitted.map((o) => o.name || o.table_id).join(", ")}. Together the
-          attached tables are over the size limit.
-          {onRemove ? " Remove a table you do not need and save." : " Remove a table at Verify to bring the rest within the limit."}
-        </div>
-      )}
-
       {tables.map((t) => {
         const st = meta?.state?.[t.table_id]?.state;
         const params = paramsOfTable(ccm, t);
         const isOpen = open.has(t.table_id);
         const chips = allChips.has(t.table_id) ? params : params.slice(0, CHIPS);
-        const omitted = (meta?.budget?.omitted || []).some((o) => o.table_id === t.table_id);
         return (
           <div className="tbl-card" key={t.table_id} ref={(el) => { refs.current[t.table_id] = el; }}>
             <div className="tbl-head">
@@ -68,7 +57,6 @@ export default function TablesPanel({ ccm, meta, onRemove, focusId, onOpenParam 
                 <span className="tbl-badge bad" title="The workbook is no longer among the case's documents">
                   No longer in the case</span>
               )}
-              {omitted && <span className="tbl-badge warn">Not sent: too large</span>}
               <button className="btn btn-sm tbl-toggle" onClick={() => setOpen((s) => flip(s, t.table_id))}>
                 {isOpen ? "Hide table" : "Show table"}
               </button>

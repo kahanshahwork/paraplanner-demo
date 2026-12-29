@@ -80,7 +80,7 @@ def create_review(client: str = Form(...), case: str = Form(...), document: Uplo
             if i == 0 and ext.lower() not in (".docx", ".pdf", ".txt", ".md"):
                 raise HTTPException(400, "The document to check must be Word (.docx) or PDF.")
             if ext.lower() not in doc_text.READABLE:
-                raise HTTPException(400, f"“{name}” cannot be read here. Use Word (.docx), PDF, Excel (.xlsx) or text.")
+                raise HTTPException(400, f"“{name}” cannot be read here. Use Word (.docx), PDF, Excel or text.")
             n = 2
             while name in names:                    # two files of one name are two files
                 name, n = f"{stem} ({n}){ext}", n + 1

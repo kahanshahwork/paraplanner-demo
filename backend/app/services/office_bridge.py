@@ -273,7 +273,7 @@ def available(refresh: bool = False) -> dict:
     return _probe_cache
 
 
-def convert_to_pdf(src: Path, dst: Path, timeout: float = 300) -> Path:
+def convert_to_pdf(src: Path, dst: Path, timeout: float = 300, show_hidden: bool = False) -> Path:
     """Convert one Office file to PDF. Blocks until the queue reaches it.
 
     Raises OfficeUnavailable if the machine cannot convert at all, and
@@ -306,7 +306,7 @@ def convert_to_pdf(src: Path, dst: Path, timeout: float = 300) -> Path:
                 staged = Path(tmp) / (src.stem + ".txt")
                 _sh.copy2(src, staged)
                 return conv.convert(staged, dst)
-        return conv.convert(src, dst)
+        return conv.convert(src, dst, show_hidden=show_hidden)
 
     try:
         _worker.submit(_run, timeout=timeout)
@@ -317,6 +317,26 @@ def convert_to_pdf(src: Path, dst: Path, timeout: float = 300) -> Path:
 
     if not dst.is_file() or dst.stat().st_size == 0:
         raise ConversionFailed(f"{src.name}: Office produced an empty PDF.")
+    return dst
+
+
+def convert_to_xlsx(src: Path, dst: Path, timeout: float = 300) -> Path:
+    """An .xls, .xlsb or .ods workbook re-saved as .xlsx by Excel, so it can be
+    read cell by cell. Same failures as convert_to_pdf."""
+    src, dst = Path(src), Path(dst)
+    if platform.system() != "Windows":
+        raise OfficeUnavailable(
+            f"Reading {src.suffix.lower()} workbooks needs Windows with desktop Excel. "
+            f"This server is running {platform.system()}.")
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        _worker.submit(lambda: _worker._get_converter().convert(src, dst, as_xlsx=True), timeout=timeout)
+    except (OfficeUnavailable, ConversionFailed):
+        raise
+    except Exception as exc:                      # noqa: BLE001
+        raise ConversionFailed(f"{src.name}: {exc}") from exc
+    if not dst.is_file() or dst.stat().st_size == 0:
+        raise ConversionFailed(f"{src.name}: Excel produced an empty workbook.")
     return dst
 
 

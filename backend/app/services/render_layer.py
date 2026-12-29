@@ -126,6 +126,7 @@ class RenderedFile:
     sel_id: str = ""   # stable id matching this file's manifest row — see below
     preview_name: str = ""  # sibling file for a non-PDF preview (kind="sheet")
     stats: dict = field(default_factory=dict)  # extra manifest "check" fields
+    companion: str = ""  # a spreadsheet's PDF, sent with its text for charts and pictures
 
 
 @dataclass
@@ -373,11 +374,11 @@ def _to_pdf_office(src: Path, out_dir: Path) -> RenderedFile:
 
 
 def _to_sheet_grid(src: Path, out_dir: Path) -> RenderedFile:
-    """.xlsx / .xlsm -> a mechanical Markdown grid, via sheet_grid.py.
+    """A spreadsheet -> a mechanical Markdown grid of every sheet, via sheet_grid.py.
 
-    No Office, no PDF, no vision call. Raises sheet_grid.NeedsFallback (left
-    to the caller to catch) when any sheet carries a picture or a chart, so
-    that content is routed through _to_pdf_office instead rather than lost.
+    .xls, .xlsb and .ods are re-saved as .xlsx by Excel first. When the workbook
+    has a chart or picture, a PDF of it is made as well (`companion`). Raises
+    sheet_grid.NeedsFallback when there is no grid to write.
 
     The JSON sidecar name is derived from the chosen .md name, not from
     src.stem directly, so the pairing survives render()'s own collision
@@ -386,11 +387,27 @@ def _to_sheet_grid(src: Path, out_dir: Path) -> RenderedFile:
     """
     dest_md = _unique_dest(out_dir, src.stem + ".md")
     dest_json = dest_md.parent / (dest_md.stem + ".sheets.json")
-    stats = sheet_grid.convert_to_sheet_files(src, dest_md, dest_json)
-    return RenderedFile(
+    if src.suffix.lower() in sheet_grid.OFFICE_SHEET_EXTS:
+        with tempfile.TemporaryDirectory(prefix="xlsx_") as tmp:
+            saved = Path(tmp) / "book.xlsx"
+            office_bridge.convert_to_xlsx(src, saved)
+            stats = sheet_grid.convert_to_sheet_files(saved, dest_md, dest_json, name=src.name)
+    else:
+        stats = sheet_grid.convert_to_sheet_files(src, dest_md, dest_json)
+    rf = RenderedFile(
         name=dest_md.name, path=dest_md, kind="sheet",
         preview_name=dest_json.name, stats=stats,
     )
+    if stats.get("media"):
+        where = ", ".join(stats["media"])
+        dest_pdf = _unique_dest(out_dir, dest_md.stem + ".pdf")
+        try:
+            office_bridge.convert_to_pdf(src, dest_pdf, show_hidden=True)
+            rf.companion = dest_pdf.name
+        except (OfficeUnavailable, ConversionFailed) as exc:
+            rf.stats = {**stats, "status": "check",
+                        "detail": f"charts or pictures ({where}) could not be sent: {exc}"}
+    return rf
 
 
 def _to_pdf_image(src: Path, out_dir: Path) -> RenderedFile:
@@ -486,7 +503,7 @@ def upload_name_of(row: dict) -> str:
 def discard_prepared(out_dir: Path, row: dict) -> None:
     """Delete the prepared file(s) a manifest row points at. Never raises — a
     file already gone is the state we want."""
-    for key in ("rendered", "preview"):
+    for key in ("rendered", "preview", "companion"):
         name = row.get(key)
         if not name:
             continue
@@ -635,6 +652,12 @@ def render(input_dir: Path, out_dir: Path, on_event=None, existing=None, cancel=
         prepared = out_dir / Path(row["rendered"]).name
         if not prepared.is_file():
             return False
+        # A spreadsheet prepared by an earlier reading is read again.
+        if (Path(row.get("rel_path") or row.get("source") or "").suffix.lower() in sheet_grid.SHEET_EXTS
+                and row.get("sheet_reader") != sheet_grid.READER):
+            return False
+        if row.get("companion") and not (out_dir / Path(row["companion"]).name).is_file():
+            return False
         if row.get("src_hash"):
             return row["src_hash"] == h
         # A row written before content hashes were kept: trust it unless the
@@ -684,7 +707,7 @@ def render(input_dir: Path, out_dir: Path, on_event=None, existing=None, cancel=
                 name=row["rendered"], path=out_dir / Path(row["rendered"]).name,
                 kind=row.get("kind", "pdf"), note=row.get("note", ""),
                 origin=row.get("origin", ""), sel_id=rel_path,
-                preview_name=row.get("preview", "")))
+                preview_name=row.get("preview", ""), companion=row.get("companion", "")))
             if row.get("note"):
                 result.notes.append(f"{row['rendered']}: {row['note']}")
             result.manifest.append(row)
@@ -727,7 +750,11 @@ def render(input_dir: Path, out_dir: Path, on_event=None, existing=None, cancel=
             continue
 
         try:
-            if ext in sheet_grid.GRID_EXTS:
+            if ext in sheet_grid.SHEET_EXTS:
+                if ext in sheet_grid.OFFICE_SHEET_EXTS and not office_state.get("ok"):
+                    _fail(rel_path, group, p.name,
+                          office_state.get("detail", "Office is not available on this machine"))
+                    continue
                 try:
                     rf = _to_sheet_grid(p, out_dir)
                 except sheet_grid.NeedsFallback as exc:
@@ -765,7 +792,7 @@ def render(input_dir: Path, out_dir: Path, on_event=None, existing=None, cancel=
             # already refuses to return an empty result (it raises NeedsFallback
             # instead, caught above).
             check = {"status": "ok", **rf.stats}
-            outcome = "\u2192 Markdown (sheet)"
+            outcome = "\u2192 Markdown (sheet)" + (" and PDF" if rf.companion else "")
         else:
             # The check runs on what will actually be sent, not on what we hoped to
             # send. An existing PDF is exempt: it was not converted, so there is no
@@ -798,6 +825,10 @@ def render(input_dir: Path, out_dir: Path, on_event=None, existing=None, cancel=
             row["replaced"] = replaced
         if rf.preview_name:
             row["preview"] = rf.preview_name
+        if rf.companion:
+            row["companion"] = rf.companion
+        if ext in sheet_grid.SHEET_EXTS:
+            row["sheet_reader"] = sheet_grid.READER
         _stamp(row, rel_path, group, h)
         result.manifest.append(row)
         result.converted += 1

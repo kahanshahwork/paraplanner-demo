@@ -184,16 +184,18 @@ def create(team: str, client_id: str, case_id: str, *, folder: Path, names: list
     Every file is read NOW, so a file that cannot be read is said before anything is
     spent, and never becomes a quiet gap in the review."""
     rid = f"cmp_{time.strftime('%Y%m%d%H%M%S', time.gmtime())}_{uuid.uuid4().hex[:6]}"
-    sources = [(folder / n, n) for n in names] + [(Path(f.path), f.name) for f in case_files]
+    sources = [(folder / n, n, None) for n in names] + [
+        (Path(f.path), f.name,
+         Path(f.path).parent / f.companion if getattr(f, "companion", "") else None) for f in case_files]
     dest = _dir(team, client_id, case_id, rid)
     (dest / "files").mkdir(parents=True, exist_ok=True)
     docs = []
     try:
-        for i, (src, name) in enumerate(sources):
+        for i, (src, name, companion) in enumerate(sources):
             did = f"D{i}"
             stored = did + src.suffix.lower()
             shutil.copyfile(src, dest / "files" / stored)
-            pdf = None
+            pdf = charts_pdf = None
             try:
                 if src.suffix.lower() == ".docx":
                     doc_text.read(src)                 # refuses a damaged or unsafe file first
@@ -201,12 +203,20 @@ def create(team: str, client_id: str, case_id: str, *, folder: Path, names: list
                     _to_pdf(dest / "files" / stored, dest / "files" / pdf)
                 elif src.suffix.lower() == ".pdf":
                     pdf = stored
-                got = doc_text.read(dest / "files" / (pdf or stored))
+                got = doc_text.read(dest / "files" / (pdf or stored), charts_ok=True)
+                if companion is not None or got.get("media"):
+                    # Charts and pictures go as a PDF beside the sheet text.
+                    charts_pdf = f"{did}.charts.pdf"
+                    if companion is not None:
+                        shutil.copyfile(companion, dest / "files" / charts_pdf)
+                    else:
+                        _to_pdf(dest / "files" / stored, dest / "files" / charts_pdf, show_hidden=True)
             except doc_text.Unreadable as exc:
                 raise Refused(f"“{name}”: {exc}") from exc
             (dest / "files" / f"{did}.text").write_text(got["text"], encoding="utf-8")
             docs.append({"doc_id": did, "name": name, "stored": stored, "pdf": pdf, "pages": got["pages"],
-                         "scanned": got["scanned"], "chars": len(got["text"])})
+                         "scanned": got["scanned"], "chars": len(got["text"]),
+                         **({"charts_pdf": charts_pdf} if charts_pdf else {})})
         rec = {"review_id": rid, "client_id": client_id, "case_id": case_id, "state": "ready",
                "created_at": _now(), "by": by, "user_id": user_id, "mode": mode, "supplied": supplied,
                "use_picture": bool(use_picture), "needs_picture": bool(needs_picture), "documents": docs,
@@ -228,11 +238,11 @@ def link_draft(team: str, client_id: str, case_id: str, review_id: str, draft_id
         _save(rec, team)
 
 
-def _to_pdf(src: Path, dst: Path) -> None:
+def _to_pdf(src: Path, dst: Path, show_hidden: bool = False) -> None:
     """Word to PDF with the Office already on this PC. Never a text-only substitute:
     that would drop every chart and picture without saying so."""
     try:
-        office_bridge.convert_to_pdf(src, dst)
+        office_bridge.convert_to_pdf(src, dst, **({"show_hidden": True} if show_hidden else {}))
     except office_bridge.OfficeUnavailable as exc:
         raise doc_text.Unreadable("Word is needed to convert this file and is not available on the host PC. "
                                   "Save it as a PDF and add that.") from exc
@@ -252,7 +262,13 @@ def _doc_parts(folder: Path, d: dict, title: str) -> list[dict]:
     closing = {"type": "text", "text": f"===== END {d['doc_id']} ====="}
     if not d.get("pdf"):                                      # spreadsheets and text files
         text = (folder / f"{d['doc_id']}.text").read_text(encoding="utf-8")
-        return [{"type": "text", "text": f"{opening}\n{text}"}, closing]
+        parts = [{"type": "text", "text": f"{opening}\n{text}"}]
+        if d.get("charts_pdf"):
+            data = base64.b64encode((folder / d["charts_pdf"]).read_bytes()).decode("ascii")
+            parts += [{"type": "text", "text": "The same workbook as a PDF, for its charts and pictures:"},
+                      {"type": "file", "file": {"filename": f"{d['doc_id']}.pdf",
+                                                "file_data": f"data:application/pdf;base64,{data}"}}]
+        return parts + [closing]
     b64 = base64.b64encode((folder / d["pdf"]).read_bytes()).decode("ascii")
     return [{"type": "text", "text": opening},
             {"type": "file",
