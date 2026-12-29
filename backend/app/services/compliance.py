@@ -54,7 +54,7 @@ MODES = ("draft", "given")
 SUPPLIED = ("whole", "part", "not_stated")
 # Room that must be left for the answer. One entry an obligation, each with its evidence.
 ROOM = int(os.getenv("PP_COMPLIANCE_ROOM", "64000"))
-PAGE_TOKENS = 2500                   # what one page sent as a picture costs, generously
+PAGE_TOKENS = 2500                   # what one PDF page costs to read, generously
 # The client's own documents go with the client information, so a figure can be traced
 # to where it came from. Without them the review can prove very little. Costs more;
 # set PP_COMPLIANCE_SEND_SOURCES=0 to send the client information alone.
@@ -255,7 +255,7 @@ def _doc_parts(folder: Path, d: dict, title: str) -> list[dict]:
         return [{"type": "text", "text": f"{opening}\n{text}"}, closing]
     b64 = base64.b64encode((folder / d["pdf"]).read_bytes()).decode("ascii")
     return [{"type": "text", "text": opening},
-            {"type": "file", "aiq_required": True,
+            {"type": "file",
              "file": {"filename": f"{d['doc_id']}.pdf", "file_data": f"data:application/pdf;base64,{b64}"}},
             closing]
 

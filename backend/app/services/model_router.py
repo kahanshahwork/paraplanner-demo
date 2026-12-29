@@ -12,7 +12,7 @@ Every call returns the text AND a token record (in/out) so the UI can show
 from dataclasses import dataclass, field
 from typing import Any, Optional
 from app.services.writing import with_standard
-from app.services import net, pages
+from app.services import net
 import datetime as _dt
 import os
 
@@ -25,34 +25,6 @@ from app.core.config import (MODEL_REGISTRY, PROVIDERS,
                              LOOP_MAX_REPEATS, LOOP_CHECK_EVERY,
                              MAX_OUTPUT_TOKENS, PROMPT_ESTIMATE_MARGIN,
                              OUTPUT_HEADROOM_TOKENS)
-
-
-# A model that reads PDF files is given the file itself, never a converted copy.
-_NATIVE_PDF = ({"id": "file-parser", "pdf": {"engine": "native"}},)
-
-
-def _files_for(messages: list[dict], upstream_model: str) -> tuple[list[dict], dict]:
-    """Attached PDFs in the form this model takes, and what the request needs added."""
-    parts = [p for m in messages if isinstance(m.get("content"), list) for p in m["content"]]
-    if not any(isinstance(p, dict) and p.get("type") == "file" for p in parts):
-        return messages, {}
-    from app.services import model_catalog, task_models
-    takes_file, takes_image = model_catalog.takes(upstream_model)
-    order = task_models.providers_for(upstream_model)
-    images, chars, strict = pages.limits(order, task_models.host_limits())
-    out = pages.adapt(messages, takes_file, takes_image, images, chars)
-    if takes_file:
-        return out, {"plugins": list(_NATIVE_PDF)}
-    # A raised limit holds only on the hosts it was measured on.
-    return out, {"only": order} if strict else {}
-
-
-def _add(payload: dict, extra: dict) -> dict:
-    if "plugins" in extra:
-        payload["plugins"] = extra["plugins"]
-    if "only" in extra:
-        payload["provider"] = {**payload.get("provider", {}), "only": extra["only"], "allow_fallbacks": False}
-    return payload
 
 
 @dataclass
@@ -161,15 +133,9 @@ class ModelRouter:
                 error="No API key has been supplied for model access on this PC. Please tell your supplier.",
             )
 
-        try:
-            messages, extra = _files_for(messages, upstream_model)
-        except pages.PagesRefused as exc:
-            return ModelResult(text="", model_id=model_id, error=str(exc))
-
         payload = _build_payload(model_id, upstream_model, messages,
                                  max_tokens, temperature, response_json,
                                  reasoning_effort)
-        _add(payload, extra)
         try:
             leave_out = privacy.check(conf["base_url"], upstream_model)
         except privacy.NotPrivate as exc:
@@ -295,16 +261,9 @@ class ModelRouter:
             yield {"type": "error",
                    "error": "No API key has been supplied for model access on this PC. Please tell your supplier."}
             return
-
-        try:
-            messages, extra = _files_for(messages, upstream_model)
-        except pages.PagesRefused as exc:
-            yield {"type": "error", "error": str(exc)}
-            return
         payload = _build_payload(model_id, upstream_model, messages,
                                  max_tokens, temperature, response_json,
                                  reasoning_effort)
-        _add(payload, extra)
         payload["stream"] = True
         payload["stream_options"] = {"include_usage": True}
         try:

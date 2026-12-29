@@ -90,15 +90,6 @@ def invalidate_cache() -> None:
 
 
 # ------------------------------------------------------------- catalog -------
-def takes(upstream_model: str, provider: str = "openrouter") -> tuple[bool | None, bool | None]:
-    """(reads PDF files, reads pictures) for one model. (None, None) when the list
-    of models could not be read: a guess here would send pages the model cannot see."""
-    meta = (fetch_catalog(provider).get("meta") or {}).get(upstream_model)
-    if not meta:
-        return None, None
-    return meta.get("takes_file"), meta.get("supports_vision")
-
-
 def fetch_catalog(provider: str, force: bool = False) -> dict:
     """Fetch (and cache) the provider's live model list."""
     conf = PROVIDERS.get(provider)
@@ -155,7 +146,6 @@ def fetch_catalog(provider: str, force: bool = False) -> dict:
                     "context": m.get("context_length") or top.get("context_length"),
                     "max_output": top.get("max_completion_tokens"),
                     "supports_vision": "image" in (arch.get("input_modalities") or []),
-                    "takes_file": "file" in (arch.get("input_modalities") or []),
                     "reasoning": "reasoning" in params or "include_reasoning" in params,
                     "supported_parameters": params,
                     "pricing": m.get("pricing") or {},
