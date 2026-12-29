@@ -596,7 +596,18 @@ def _already(team: str, client_id: str, case_id: str, review) -> list[dict]:
     for row in reversed(list_for_case(team, client_id, case_id)):
         rec = _load(team, client_id, case_id, row["review_id"]) or {}
         suggestions.update(rec.get("suggestions") or {})
-        answers += [a for a in (rec.get("answers") or {}).values() if a.get("text")]
+        result = rec.get("result") or {}
+        for k, a in (rec.get("answers") or {}).items():
+            if a.get("text"):
+                answers.append({**a, "asks": (asked_of(result, k) or {}).get("asks")})
+        # Answered on the draft's page or from the Word file, where the draft keeps them.
+        prefix = f"c{row['review_id'][-6:]}-"
+        for d in drafts:
+            for k, text in (d.get("inputs") or {}).items():
+                asked = asked_of(result, k[len(prefix):]) if k.startswith(prefix) else None
+                if asked and text:
+                    answers.append({"title": asked.get("title") or asked.get("item") or asked.get("what"),
+                                    "text": text, "asks": asked.get("asks")})
     return raised.matters(review, list(latest.values()), set_aside.read(team, client_id, case_id), suggestions,
                           answers)
 

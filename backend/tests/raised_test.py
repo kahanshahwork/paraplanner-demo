@@ -27,7 +27,13 @@ found = raised.matters(review, drafts, [{"title": "Old nomination", "reason": "r
 text = raised.block(found)
 check("open, answered, set aside and decided all go",
       all(x in text for x in ("Fee", "What is the fee?", "Not included", "set aside", "rejected")))
-check("an answered review query is not listed as open", "Done" in text, False)
+check("an answered review query is listed with its answer",
+      "Done" in text and "answered by the adviser: yes" in text)
+again = {"ledger": [{"asks": [{"ask": "What is the fee ?"}]}, {"asks": [ask, {"ask": "Who pays it?"}]}]}
+raised.mark(again, found)
+check("a question repeated word for word is held back even when the review did not say so",
+      again["ledger"][0].get("already_raised"), "Fee")
+check("a row that also asks something new is left to be asked", "already_raised" in again["ledger"][1], False)
 check("it says the whole document is still tested", "never changes what is tested" in text)
 result = {"ledger": [{"already_raised": found[0]["mark"]}, {"already_raised": "Z9"}]}
 raised.mark(result, found)
