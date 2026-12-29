@@ -481,6 +481,7 @@ def to_preview_json(wb: WorkbookGrid, workbook_name: str) -> dict:
     return {
         "workbook": workbook_name,
         "legend": LEGEND_TEMPLATE.format(name=workbook_name),
+        "media": wb.media,
         "sheets": [
             {
                 "name": s.name,

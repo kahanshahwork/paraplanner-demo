@@ -264,6 +264,11 @@ def _block_for(ccm: dict, t: dict) -> str:
     else:
         line = ("The picture holds no parameter traced to this workbook; the table is attached "
                 "so its content is not lost.")
+    media = (t.get("grid") or {}).get("media") or []
+    if media:
+        line += ("\nThis workbook also has charts or pictures (" + ", ".join(media) + ") which are NOT attached "
+                 "here. The cells below are complete. Where something depends on what a chart or picture "
+                 "shows, say so.")
     return "\n".join([head, line, "The full table follows, cell for cell.", "", t.get("md") or ""])
 
 

@@ -87,5 +87,10 @@ done = extraction._finish_picture({"narratives": passages}, r, got)
 check("adding documents never loses the grouping",
       [m["narrative_ids"] for m in done["matters"]], [["n1", "n3"], ["n2"], ["n4"]])
 
+print("\n-- later stages are told a chart exists -----------------------")
+_, block = ccm_tables.for_prompt({"tables": [{"table_id": "t1", "name": "Flows.xlsx", "md": "| a |",
+                                              "grid": {"media": ["Budget"]}}]})
+check("the table says its charts are not attached", "charts or pictures (Budget) which are NOT attached" in block)
+
 print(f"\n{PASS} passed, {FAIL} failed")
 sys.exit(1 if FAIL else 0)

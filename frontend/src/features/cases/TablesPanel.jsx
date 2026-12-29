@@ -49,6 +49,10 @@ export default function TablesPanel({ ccm, meta, onRemove, focusId, onOpenParam 
             <div className="tbl-head">
               <span className="tbl-title">▦ {t.name}</span>
               <span className="muted tbl-when">read {stamp(t.attached_at)}</span>
+              {t.grid?.media?.length > 0 && (
+                <span className="tbl-badge warn" title={`In: ${t.grid.media.join(", ")}. The draft and chat get every cell, not the charts or pictures.`}>
+                  Has charts or pictures: not sent to draft or chat</span>
+              )}
               {st === "updated" && (
                 <span className="tbl-badge warn" title="The workbook in this case has changed since this table was attached">
                   Updated since — read it again to refresh</span>
