@@ -64,12 +64,12 @@ class Unknown(ValueError):
 
 
 # ----------------------------------------------------------------- the rules ---
-_RULES = re.compile(r"### FILE: [^\n]*2_knowledge/rules\.json\n\n(.*?)\n\n─{20,}", re.S)
+_RULES = re.compile(r"### FILE: [^\n]*/rules\.json\n\n(.*?)\n\n─{20,}", re.S)
 
 
-def rules_from_kit(kit: str) -> dict[str, dict]:
+def rules_from_prompt(prompt: str) -> dict[str, dict]:
     """Every dated rule in the kit, by reference. Empty where the kit carries none."""
-    m = _RULES.search(kit or "")
+    m = _RULES.search(prompt or "")
     if not m:
         return {}
     try:
@@ -89,7 +89,7 @@ def current_year(today: Optional[date] = None) -> str:
 def _value(rules: dict, ref: str, year: str) -> dict:
     rule = rules.get(ref)
     if not rule:
-        raise Unknown(f"the knowledge base holds no rule {ref}")
+        raise Unknown(f"the dated rules hold no rule {ref}")
     if str(rule.get("status", "CONFIRMED")) != "CONFIRMED":
         raise Unknown(f"the figure for {rule.get('topic', ref).lower()} is not confirmed")
     if rule.get("applies_to") in (year, "structural"):
@@ -97,12 +97,12 @@ def _value(rules: dict, ref: str, year: str) -> dict:
     prior = (rule.get("prior_years") or {}).get(year)
     if isinstance(prior, dict):
         return prior
-    raise Unknown(f"the knowledge base holds no {rule.get('topic', ref).lower()} for {year}")
+    raise Unknown(f"the dated rules hold no {rule.get('topic', ref).lower()} for {year}")
 
 
 def _need(value: dict, key: str, what: str, year: str):
     if not isinstance(value, dict) or value.get(key) is None:
-        raise Unknown(f"the knowledge base holds no {what} for {year}")
+        raise Unknown(f"the dated rules hold no {what} for {year}")
     return value[key]
 
 
@@ -299,7 +299,7 @@ def _non_concessional_cap(rules, year, inp):
         ref = re.match(r"\{(R-\d+)\.(\w+)\}", limit)
         limit = _need(_value(rules, ref.group(1), year), ref.group(2), "balance limit", year) if ref else None
     if limit is None:
-        raise Unknown(f"the knowledge base holds no balance limit for {year}")
+        raise Unknown(f"the dated rules hold no balance limit for {year}")
     already = inp.number("already_contributed_this_year", required=False)
     proposed = inp.number("proposed_amount", required=False, decision=True)
     triggered = inp.raw.get("bring_forward_already_triggered")
@@ -326,7 +326,7 @@ def _non_concessional_cap(rules, year, inp):
                     or (over and tsb >= float(over)):
                 cap, years = tier["cap_across_period"], tier["years"]
         if cap is None:
-            raise Unknown(f"the knowledge base holds no bring-forward levels for {year}")
+            raise Unknown(f"the dated rules hold no bring-forward levels for {year}")
         if str(triggered).lower() != "false":
             notes.append("Assumes no bring-forward is already running. Check this before contributing.")
         working.append(f"Most that can go in using bring-forward: {_money(cap)} over {years} year(s)")

@@ -67,7 +67,7 @@ def given(value, **more):
 
 
 def one(kind, inputs, supplied, **more):
-    rules = calculator.rules_from_kit(KIT)
+    rules = calculator.rules_from_prompt(KIT)
     return calculator.work_out([{"type": kind, "for": "x", "inputs": inputs, **more}], rules, supplied, TODAY)[0]
 
 
@@ -76,7 +76,7 @@ def got(c):
 
 
 print("\n-- the calculator --")
-check("the rules are read out of the kit", len(calculator.rules_from_kit(KIT)) == 6)
+check("the rules are read out of the kit", len(calculator.rules_from_prompt(KIT)) == 6)
 c = one("concessional_contribution", {"taxable_income": given(90000), "contribution": given(10000),
         "employer_contributions": given("9,000")}, "salary $90k, sacrifice $10,000, employer $9,000")
 r = got(c)
@@ -134,7 +134,7 @@ check("a total that is not the sum of its rows is found", found and "$3,500" in 
 check("a right total says nothing", money_check.totals(table.replace("$3,000", "$3,500")) == [])
 
 print("\n-- standard wording --")
-entries = standard_wording.from_kit(KIT_WITH_WORDS)
+entries = standard_wording.from_prompt(KIT_WITH_WORDS)
 check("only approved wording is used", list(entries) == ["A"], str(entries))
 doc, used, unknown = standard_wording.expand(
     "| Benefit | • Your own point.<br>• {{SW:A:benefits}} |\n- {{SW:A:risks:-2}}\n{{SW:B:benefits}}", entries)

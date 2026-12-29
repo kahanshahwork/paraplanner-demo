@@ -11,7 +11,7 @@ from __future__ import annotations
 import json
 import re
 
-_FILE = re.compile(r"### FILE: [^\n]*2_knowledge/standard_wording\.json\n\n(.*?)\n\n─{20,}", re.S)
+_FILE = re.compile(r"### FILE: [^\n]*/standard_wording\.json\n\n(.*?)\n\n─{20,}", re.S)
 MARKER = re.compile(r"\{\{SW:([\w-]+):(what_it_is|benefits|risks|text)(?::-([\d, ]+))?\}\}")
 
 RUN = (
@@ -24,8 +24,8 @@ RUN = (
 )
 
 
-def from_kit(kit: str) -> dict[str, dict]:
-    m = _FILE.search(kit or "")
+def from_prompt(prompt: str) -> dict[str, dict]:
+    m = _FILE.search(prompt or "")
     if not m:
         return {}
     try:

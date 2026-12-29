@@ -619,7 +619,7 @@ ALSO_MONEY = (
 def _figures(key, token, *, team, user, model_id, effort, event, system: str, supplied: str) -> dict:
     """The sums this draft needs, done by the app from the kit's own dated rules. A call that
     fails leaves the draft to be written without them, and says so."""
-    rules = calculator.rules_from_kit(system)
+    rules = calculator.rules_from_prompt(system)
     if not rules:
         return {"calcs": [], "money": [], "failed": False}
     seen, began = {}, time.time()
@@ -671,7 +671,7 @@ def start(team: str, rec: dict, *, msgs: list[dict], model_id: str, effort, user
     key, out = rec["draft_id"], {}
 
     system, supplied = str(msgs[0].get("content", "")), str(msgs[-1].get("content", ""))
-    wording = standard_wording.from_kit(system)
+    wording = standard_wording.from_prompt(system)
     figures: dict = {"calcs": [], "money": [], "failed": False}
 
     def work(token, seen):
@@ -701,7 +701,7 @@ def start(team: str, rec: dict, *, msgs: list[dict], model_id: str, effort, user
             found = money_matters(s.trace_json, document, figures)
             if unknown:
                 found.append(_figure_matter("Some standard wording could not be put in",
-                                            "The draft named wording the knowledge base does not hold: "
+                                            "The draft named wording that is not held: "
                                             + ", ".join(unknown) + ".", level="good",
                                             do="Check those places in the document."))
             issues = carry_states(fresh.get("issues"), parse_notes(s.issues) + found)
