@@ -480,7 +480,7 @@ export default function Extraction() {
           <h3>1 · Documents</h3>
           <div className="ext-drop" onClick={() => fileRef.current.click()}>
             <input ref={fileRef} type="file" multiple hidden onChange={onFiles}
-              accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.csv,.txt,.md,.zip" />
+              accept=".pdf,.png,.jpg,.jpeg,.webp,.doc,.docx,.xls,.xlsx,.xlsm,.xlsb,.ods,.csv,.tsv,.txt,.md,.zip" />
             <div className="ext-drop-icon">⬆</div>
             <div><strong>Click to upload</strong> — files or a .zip</div>
             <div className="muted" style={{ fontSize: 12 }}>PDF, images, Word, Excel, CSV, or a zip (nested zips ok)</div>

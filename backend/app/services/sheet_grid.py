@@ -39,36 +39,31 @@ here anyway, to decide what to bold or how to format row 1, would smuggle a
 subjective judgement about the DATA into a module whose only job is to copy
 it faithfully. It does not exist in this file on purpose.
 
-THE LESSON FROM THE VERSION OF THIS APP THAT TRIED SPREADSHEET-MARKDOWN BEFORE
-render_layer.py documents that a previous Markdown-via-openpyxl path was
-removed because it read cell values only, so a pasted picture or chart
-vanished from the model's view while the manifest still said the conversion
-worked. This module inherits that lesson directly: convert() raises
-NeedsFallback the moment any sheet it would convert carries an image or a
-chart, so the caller (render_layer.py) routes that file through the existing
-Office-PDF-plus-vision path instead — visibly, in the manifest, never
-silently. Nothing here ever drops a picture and calls it a success.
+CHARTS AND PICTURES
+An earlier Markdown path read cell values only, so a pasted picture or chart
+vanished while the manifest still said the conversion worked. Text cannot carry
+them, so convert() names every sheet that has one (WorkbookGrid.media), the text
+says so, and the caller (render_layer.py) sends the same workbook as a PDF as
+well. The cells are never left to the PDF alone.
 
-WHAT THIS DOES NOT HANDLE (so the caller knows when to fall back)
-  * .xls (legacy binary), .xlsb (binary) and .ods are not OOXML zips and are
-    not read by this module at all — GRID_EXTS lists only what it does read.
-  * A file openpyxl cannot open (corrupt, password-protected, a non-Excel
-    file wearing an .xlsx extension) raises NeedsFallback rather than
-    guessing.
+WHICH FILES
+  * .xlsx .xlsm are read directly; .csv .tsv are read as text, every field kept
+    as written.
+  * .xls .xlsb .ods are first re-saved as .xlsx by Excel (render_layer.py).
+  * Every sheet is read, hidden ones included and labelled.
+  * A file openpyxl cannot open (corrupt, password-protected, a non-Excel file
+    wearing an .xlsx extension), or one with no cell at all, raises
+    NeedsFallback rather than guessing.
   * Formulas are read as their LAST CALCULATED value (load_workbook with
-    data_only=True) — the number Excel shows without recalculating — never
-    re-evaluated. A formula that has never been calculated (a cell Excel
-    has not opened since it was typed) has no cached value and reads as
-    blank; this is openpyxl's own behaviour, not a choice made here.
+    data_only=True), never re-evaluated. A formula never calculated has no
+    cached value and reads as blank.
   * Number-format rendering covers the common tokens (thousands separators,
-    fixed decimals, percentages, literal prefix/suffix text, dates). It does
-    not implement colour tags ([Red]), fractions, scientific notation or
-    locale-swapped separators — an unrecognised format falls back to the
-    plain stored number rather than guessing, which is still faithful data,
-    just not prettied.
+    fixed decimals, percentages, literal prefix/suffix text, dates); an
+    unrecognised format falls back to the plain stored number.
 """
 from __future__ import annotations
 
+import csv
 import datetime as _dt
 import io
 import json as _json
@@ -81,10 +76,16 @@ from pathlib import Path
 from openpyxl import load_workbook
 from openpyxl.utils import get_column_letter
 
-# The OOXML-zip Excel formats this module reads. Everything else in
-# office_bridge.EXCEL_EXTS (.xls .xlsb .ods .csv .tsv) keeps going through the
-# existing Office-COM path unchanged — this module never touches them.
-GRID_EXTS = {".xlsx", ".xlsm"}
+# What this module reads itself, and what Excel re-saves as .xlsx for it first.
+TEXT_EXTS = {".csv", ".tsv"}
+GRID_EXTS = {".xlsx", ".xlsm"} | TEXT_EXTS
+OFFICE_SHEET_EXTS = {".xls", ".xlsb", ".ods"}
+SHEET_EXTS = GRID_EXTS | OFFICE_SHEET_EXTS
+# Bumped when the reading changes, so a spreadsheet prepared before is read again.
+READER = 2
+
+# Parts of an .xlsx package that hold something a grid of text cannot.
+_MEDIA_PART = re.compile(r"^xl/(media/|charts/|chartex|diagrams/|drawings/drawing\d*\.xml$)", re.I)
 
 
 class NeedsFallback(Exception):
@@ -112,11 +113,14 @@ class SheetGrid:
     n_cols: int
     rows: list[list[GridCell]] = field(default_factory=list)
     merges: list[str] = field(default_factory=list)
+    hidden: bool = False
+    media: bool = False            # a chart or picture the grid cannot show
 
 
 @dataclass
 class WorkbookGrid:
     sheets: list[SheetGrid] = field(default_factory=list)
+    media: list[str] = field(default_factory=list)   # where charts or pictures are
 
 
 # ---------------------------------------------------------- number rendering ---
@@ -218,21 +222,6 @@ def _safe_format(value, number_format) -> str:
 
 
 # --------------------------------------------------------------- the reader ---
-def _is_empty(ws) -> bool:
-    """True only if no cell in the sheet holds a value.
-
-    NOT a dimension check. openpyxl reports max_row == max_column == 1 for a
-    brand-new, genuinely empty worksheet (never 0) — relying on the reported
-    dimensions would call every freshly-created empty sheet "non-empty" and
-    convert a single meaningless blank cell.
-    """
-    for row in ws.iter_rows():
-        for cell in row:
-            if cell.value is not None:
-                return False
-    return True
-
-
 def _has_media(ws) -> bool:
     """True if this worksheet carries a picture or a chart.
 
@@ -283,7 +272,59 @@ def _build_sheet_grid(ws) -> SheetGrid:
             ))
         rows.append(row_cells)
 
-    return SheetGrid(name=ws.title, n_rows=max_row, n_cols=max_col, rows=rows, merges=merges)
+    return _trimmed(ws.title, rows, merges)
+
+
+def _trimmed(name: str, rows: list[list[GridCell]], merges: list[str]) -> SheetGrid:
+    """Up to the last cell that holds something. Formatting alone can stretch a
+    sheet to a million empty rows; blank cells after the last value say nothing.
+    Leading and inner blanks stay, so every row and column keeps its number."""
+    last_row = last_col = 0
+    for r, row in enumerate(rows, 1):
+        for c, cell in enumerate(row, 1):
+            if cell.value not in (None, ""):
+                last_row, last_col = r, max(last_col, c)
+    rows = [row[:last_col] for row in rows[:last_row]]
+    return SheetGrid(name=name, n_rows=last_row, n_cols=last_col, rows=rows, merges=merges)
+
+
+def _read_delimited(src: Path) -> WorkbookGrid:
+    data = src.read_bytes()
+    encodings = ("utf-16",) if data[:2] in (b"\xff\xfe", b"\xfe\xff") else ("utf-8-sig", "cp1252", "latin-1")
+    for enc in encodings:
+        try:
+            text = data.decode(enc)
+            break
+        except UnicodeDecodeError:
+            continue
+    else:
+        raise NeedsFallback("the file's text encoding could not be read")
+    delimiter = "\t"
+    if src.suffix.lower() == ".csv":
+        try:
+            delimiter = csv.Sniffer().sniff(text[:20000], delimiters=",;\t|").delimiter
+        except csv.Error:
+            delimiter = ","
+    try:
+        lines = list(csv.reader(io.StringIO(text, newline=""), delimiter=delimiter))
+    except csv.Error as exc:
+        raise NeedsFallback(f"could not be read as a table — {exc}") from exc
+    width = max((len(x) for x in lines), default=0)
+    rows = [[GridCell(row=r, col=c, col_letter=get_column_letter(c), value=v, display=v)
+             for c, v in enumerate(line + [""] * (width - len(line)), 1)]
+            for r, line in enumerate(lines, 1)]
+    sheet = _trimmed(src.stem, rows, [])
+    if not sheet.n_rows:
+        raise NeedsFallback("the file holds no values")
+    return WorkbookGrid(sheets=[sheet])
+
+
+def _media_parts(data: bytes) -> bool:
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            return any(_MEDIA_PART.match(n) for n in z.namelist())
+    except zipfile.BadZipFile:
+        return False
 
 
 def _canonical_zip_bytes(src: Path) -> bytes | None:
@@ -345,6 +386,8 @@ def convert(src: Path) -> WorkbookGrid:
     NeedsFallback with the ORIGINAL error, since the repair is a recovery
     attempt, not the primary diagnosis.
     """
+    if src.suffix.lower() in TEXT_EXTS:
+        return _read_delimited(src)
     try:
         wb = load_workbook(src, data_only=True, read_only=False)
     except Exception as exc:                          # noqa: BLE001
@@ -360,33 +403,29 @@ def convert(src: Path) -> WorkbookGrid:
             raise NeedsFallback(f"could not be opened as an Excel workbook — {exc}") from exc
 
     sheets: list[SheetGrid] = []
+    media: list[str] = []
     try:
         for ws in wb.worksheets:
-            # Matches the existing Office-export precedent in
-            # office_converter._prepare_sheets: hidden or empty sheets are not
-            # part of what the client sees either, so they are not part of
-            # what reaches the model.
-            if ws.sheet_state != "visible":
-                continue
-            # Media is checked BEFORE the emptiness check, deliberately. A
-            # sheet that is nothing but a pasted picture or chart has no
-            # cell VALUES at all, so an emptiness check run first would call
-            # it empty and skip it silently — the exact failure this module
-            # exists to never reproduce, just reached through "nothing to
-            # convert" instead of "converted it wrong".
-            if _has_media(ws):
-                raise NeedsFallback(
-                    f"sheet '{ws.title}' contains an embedded picture or chart — "
-                    f"sent as PDF instead so nothing in it is lost")
-            if _is_empty(ws):
-                continue
-            sheets.append(_build_sheet_grid(ws))
+            grid = _build_sheet_grid(ws)
+            grid.hidden = ws.sheet_state != "visible"
+            grid.media = _has_media(ws)
+            if grid.media:
+                media.append(ws.title)
+            # A sheet that is nothing but a picture or chart has no values; it is
+            # still listed, so the text says it exists.
+            if grid.n_rows or grid.media:
+                sheets.append(grid)
+        media += [cs.title for cs in wb.chartsheets]
     finally:
         wb.close()
 
-    if not sheets:
-        raise NeedsFallback("no visible sheet with content to convert — sent as PDF")
-    return WorkbookGrid(sheets=sheets)
+    # openpyxl drops some chart kinds and shapes without a word, so the package
+    # itself is asked as well.
+    if not media and _media_parts(src.read_bytes()):
+        media.append("a drawing in this workbook")
+    if not any(s.n_rows for s in sheets):
+        raise NeedsFallback("no sheet holds a value that can be written as text")
+    return WorkbookGrid(sheets=sheets, media=media)
 
 
 # --------------------------------------------------------- shared rendering ---
@@ -418,8 +457,12 @@ def to_markdown(wb: WorkbookGrid, workbook_name: str) -> str:
     the preview JSON uses (see to_preview_json), so the two can never drift."""
     parts = [LEGEND_TEMPLATE.format(name=workbook_name), ""]
     for sheet in wb.sheets:
-        parts.append(f"## Sheet: {sheet.name}  ({sheet.n_rows} rows x {sheet.n_cols} columns)")
+        hidden = "  [hidden in the workbook]" if sheet.hidden else ""
+        parts.append(f"## Sheet: {sheet.name}  ({sheet.n_rows} rows x {sheet.n_cols} columns){hidden}")
         parts.append("")
+        if sheet.media:
+            parts.append("This sheet also holds a chart or picture, which this text cannot show.")
+            parts.append("")
         header = ["Row"] + [get_column_letter(c) for c in range(1, sheet.n_cols + 1)]
         parts.append("| " + " | ".join(header) + " |")
         parts.append("|" + "|".join(["---"] * len(header)) + "|")
@@ -438,6 +481,7 @@ def to_preview_json(wb: WorkbookGrid, workbook_name: str) -> dict:
     return {
         "workbook": workbook_name,
         "legend": LEGEND_TEMPLATE.format(name=workbook_name),
+        "media": wb.media,
         "sheets": [
             {
                 "name": s.name,
@@ -445,6 +489,7 @@ def to_preview_json(wb: WorkbookGrid, workbook_name: str) -> dict:
                 "n_cols": s.n_cols,
                 "col_letters": [get_column_letter(c) for c in range(1, s.n_cols + 1)],
                 "merges": s.merges,
+                "hidden": s.hidden,
                 "rows": [
                     {"row": r[0].row, "cells": [_cell_text(c) for c in r]}
                     for r in s.rows
@@ -455,15 +500,15 @@ def to_preview_json(wb: WorkbookGrid, workbook_name: str) -> dict:
     }
 
 
-def convert_to_sheet_files(src: Path, dest_md: Path, dest_json: Path) -> dict:
+def convert_to_sheet_files(src: Path, dest_md: Path, dest_json: Path, name: str = "") -> dict:
     """Write dest_md (sent to the model) and dest_json (the preview, read back
     verbatim by the preview endpoint — never regenerated at preview time) in
-    one pass from one WorkbookGrid. Returns stats for the manifest row.
-    Raises NeedsFallback; the caller is responsible for routing that file to
-    the existing PDF path instead.
+    one pass from one WorkbookGrid. Returns stats for the manifest row, with
+    "media" naming where charts or pictures are. `name` is the workbook's own
+    name when src is a re-saved copy. Raises NeedsFallback.
     """
     wb = convert(src)
-    workbook_name = src.name
+    workbook_name = name or src.name
     dest_md.write_text(to_markdown(wb, workbook_name), encoding="utf-8")
     dest_json.write_text(
         _json.dumps(to_preview_json(wb, workbook_name), ensure_ascii=False),
@@ -471,6 +516,8 @@ def convert_to_sheet_files(src: Path, dest_md: Path, dest_json: Path) -> dict:
     )
     return {
         "sheets": len(wb.sheets),
+        "hidden": sum(1 for s in wb.sheets if s.hidden),
         "cells": sum(s.n_rows * s.n_cols for s in wb.sheets),
         "merges": sum(len(s.merges) for s in wb.sheets),
+        "media": wb.media,
     }

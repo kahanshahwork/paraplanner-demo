@@ -197,12 +197,14 @@ def _rendered_from_prepared(team_id: str, client_id: str, case_id: str, manifest
         if not it.get("ok") or not it.get("rendered"):
             continue
         p = prepared / it["rendered"]
-        if not p.exists():
+        companion = it.get("companion", "")
+        if not p.exists() or (companion and not (prepared / companion).exists()):
             return None
         res.files.append(RenderedFile(
             name=it["rendered"], path=p, kind=it.get("kind", "text"),
             note=it.get("note", ""), origin=it.get("origin", ""),
             sel_id=it.get("id", ""), preview_name=it.get("preview", ""),
+            companion=companion,
         ))
     return res if res.files else None
 
@@ -1194,16 +1196,14 @@ def _current_picture(team_id: str, client_id: str, case_id: str):
 
 def tables_meta(team_id: str, client_id: str, case_id: str, ccm: Optional[dict]) -> dict:
     """What the screens need to say about the spreadsheets attached to a picture:
-    for each, whether the workbook in the case is still the version attached, and
-    whether the later models are sent all of them or some are over the size limit."""
+    for each, whether the workbook in the case is still the version attached."""
     from app.services import ccm_tables
     from app.storage import disk as _d
     if not isinstance(ccm, dict) or not ccm_tables.tables_of(ccm):
-        return {"state": {}, "budget": None, "links": {}}
+        return {"state": {}, "links": {}}
     manifest = _d.read_json(_manifest_path(team_id, client_id, case_id))
     return {
         "state": ccm_tables.state_of(ccm, manifest),
-        "budget": ccm_tables.budget(ccm),
         "links": {t["table_id"]: ccm_tables.linked_params(ccm, t) for t in ccm_tables.tables_of(ccm)},
     }
 
@@ -1212,7 +1212,8 @@ def canonical_tables_for_save(team_id: str, client_id: str, case_id: str, ccm: d
     """The picture to save, with its tables replaced by the app's stored versions
     (see ccm_tables.canonical_on_save). The stored versions are those of the saved
     CCM and of the latest finished extraction — the two pictures Verify can load."""
-    from app.services import ccm_tables, run_history
+    from app.services import ccm_tables, matters, run_history
+    ccm = matters.normalise(ccm)
     if not isinstance(ccm, dict) or not ccm_tables.tables_of(ccm) and "tables" not in ccm:
         return ccm
     saved = CCMRepo(team_id).get_current(client_id, case_id)

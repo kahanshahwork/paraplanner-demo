@@ -269,9 +269,9 @@ class OfficeConverter:
 
     # -- dispatch ----------------------------------------------------------- #
 
-    def convert(self, src: Path, dst: Path) -> Path:
+    def convert(self, src: Path, dst: Path, show_hidden: bool = False, as_xlsx: bool = False) -> Path:
         """
-        Convert one file to PDF. Raises ConversionError on failure; the caller
+        Convert one file to PDF (or, with as_xlsx, save a workbook as .xlsx). Raises ConversionError on failure; the caller
         should log it and carry on with the rest of the batch.
         """
         src = Path(src).resolve()
@@ -293,20 +293,22 @@ class OfficeConverter:
             tmp = tempfile.mkdtemp(prefix="pdfx_")
             try:
                 staged_in = Path(tmp) / f"in{ext}"
-                staged_out = Path(tmp) / "out.pdf"
+                staged_out = Path(tmp) / ("out.xlsx" if as_xlsx else "out.pdf")
                 shutil.copy2(src, staged_in)
                 _strip_mark_of_the_web(staged_in)
 
                 with self._lock:
                     if ext in WORD_EXTS:
                         self._convert_word(staged_in, staged_out)
+                    elif as_xlsx:
+                        self._save_as_xlsx(staged_in, staged_out)
                     elif ext in CSV_EXTS:
                         self._convert_excel(staged_in, staged_out, is_csv=True)
                     else:
-                        self._convert_excel(staged_in, staged_out, is_csv=False)
+                        self._convert_excel(staged_in, staged_out, is_csv=False, show_hidden=show_hidden)
 
                 if not staged_out.is_file() or staged_out.stat().st_size == 0:
-                    raise ConversionError(f"{src.name}: Office produced an empty PDF")
+                    raise ConversionError(f"{src.name}: Office produced an empty file")
                 shutil.move(str(staged_out), str(dst))
                 return dst
             except ConversionError as exc:
@@ -372,7 +374,29 @@ class OfficeConverter:
 
     # -- Excel -------------------------------------------------------------- #
 
-    def _convert_excel(self, src: Path, dst: Path, is_csv: bool) -> None:
+    def _save_as_xlsx(self, src: Path, dst: Path) -> None:
+        """An older or binary workbook, re-saved by Excel so every sheet and cell
+        can be read directly. 51 is xlOpenXMLWorkbook."""
+        if "excel" in self._dirty:
+            self._recycle_locked("excel")
+        excel = self._get_excel()
+        wb = None
+        try:
+            wb = excel.Workbooks.Open(Filename=str(src), UpdateLinks=0, ReadOnly=True,
+                                      IgnoreReadOnlyRecommended=True, AddToMru=False)
+            wb.SaveAs(Filename=str(dst), FileFormat=51)
+        except Exception as exc:
+            raise ConversionError(f"{src.name}: Excel could not re-save the workbook — {exc}") from exc
+        finally:
+            if wb is not None:
+                try:
+                    wb.Close(SaveChanges=False)
+                except Exception as exc:                  # noqa: BLE001
+                    log.warning("%s: Excel would not close the workbook (%s); the instance will be replaced",
+                                src.name, str(exc)[:160])
+                    self._dirty.add("excel")
+
+    def _convert_excel(self, src: Path, dst: Path, is_csv: bool, show_hidden: bool = False) -> None:
         if "excel" in self._dirty:
             self._recycle_locked("excel")
         excel = self._get_excel()
@@ -387,7 +411,7 @@ class OfficeConverter:
                 Local=True,  # honours regional list separators in CSVs
             )
 
-            plans = self._prepare_sheets(excel, wb, is_csv=is_csv)
+            plans = self._prepare_sheets(excel, wb, is_csv=is_csv, show_hidden=show_hidden)
             if all(p.empty for p in plans):
                 raise ConversionError(f"{src.name}: workbook has no printable content")
 
@@ -412,7 +436,7 @@ class OfficeConverter:
                                 src.name, str(exc)[:160])
                     self._dirty.add("excel")
 
-    def _prepare_sheets(self, excel, wb, is_csv: bool) -> list[SheetPlan]:
+    def _prepare_sheets(self, excel, wb, is_csv: bool, show_hidden: bool = False) -> list[SheetPlan]:
         """
         The part that actually decides whether your cashflow is readable.
 
@@ -436,7 +460,9 @@ class OfficeConverter:
         try:
             for ws in wb.Worksheets:
                 if ws.Visible != XL_SHEET_VISIBLE:
-                    continue
+                    if not show_hidden:
+                        continue
+                    ws.Visible = XL_SHEET_VISIBLE     # read-only copy, never saved
 
                 used = ws.UsedRange
                 is_empty = excel.WorksheetFunction.CountA(used) == 0

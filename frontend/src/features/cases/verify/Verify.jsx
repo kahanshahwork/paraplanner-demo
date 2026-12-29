@@ -207,7 +207,6 @@ function VerifyInner({ clientId, caseId, loaded, nav, switchTo }) {
         <div className="verify-warn">
           {attention.updated.length > 0 && <span>{attention.updated.length} attached spreadsheet(s) changed since they were read. </span>}
           {attention.gone.length > 0 && <span>{attention.gone.length} attached spreadsheet(s) no longer in the case. </span>}
-          {attention.omitted.length > 0 && <span>{attention.omitted.length} too large to send to the review and SoA. </span>}
           <button className="btn btn-sm" onClick={() => setActive("tables")}>See the Tables</button>
         </div>
       )}
@@ -287,7 +286,7 @@ function VerifyInner({ clientId, caseId, loaded, nav, switchTo }) {
             filter={filter} marks={marks} matches={(p) => paramMatches(p, filter, marks)}
             tablesByDoc={tableByDoc(withTables)} onOpenTable={openTable} />}
           {active === "subjects" && <SubjectsPanel subjects={ccm.subjects} editor={editor} />}
-          {active === "narratives" && <NarrativesPanel narratives={ccm.narratives} subjects={ccm.subjects} editor={editor} />}
+          {active === "narratives" && <NarrativesPanel narratives={ccm.narratives} matters={ccm.matters} subjects={ccm.subjects} editor={editor} />}
           {active === "observations" && <ObservationsPanel observations={ccm.observations} editor={editor} />}
           {active === "documents" && <DocumentsPanel documents={ccm.documents} />}
           {active === "tables" && (

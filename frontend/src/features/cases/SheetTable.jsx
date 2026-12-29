@@ -79,7 +79,7 @@ export default function SheetTable({ grid }) {
         <div className="shtabs">
           {grid.sheets.map((s, i) => (
             <button key={s.name} type="button" className={`shtab ${i === tab ? "on" : ""}`}
-              onClick={() => setTab(i)}>{s.name}</button>
+              onClick={() => setTab(i)}>{s.name}{s.hidden ? " (hidden)" : ""}</button>
           ))}
         </div>
       )}

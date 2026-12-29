@@ -93,7 +93,9 @@ check("xlsm is in GRID_EXTS", ".xlsm" in sheet_grid.GRID_EXTS)
 check("legacy .xls stays on the Office path", ".xls" not in sheet_grid.GRID_EXTS)
 check(".xlsb stays on the Office path", ".xlsb" not in sheet_grid.GRID_EXTS)
 check(".ods stays on the Office path", ".ods" not in sheet_grid.GRID_EXTS)
-check(".csv stays on the Office path", ".csv" not in sheet_grid.GRID_EXTS)
+check(".csv is read directly", ".csv" in sheet_grid.GRID_EXTS)
+check("every spreadsheet type is read as a grid", sheet_grid.SHEET_EXTS,
+      {".xlsx", ".xlsm", ".xls", ".xlsb", ".ods", ".csv", ".tsv"})
 
 
 # --------------------------------------------------------------------------- #
@@ -170,15 +172,15 @@ wb.save(p3)
 
 g3 = sheet_grid.convert(p3)
 names = [s.name for s in g3.sheets]
-check("both named, visible, non-empty sheets are present, in order",
-      names, ["CashAccount", "Assumption"])
-check("a hidden sheet is excluded (matches the existing Office-export precedent)",
-      "Hidden" in names, False)
+check("every sheet with content is present, in order", names, ["CashAccount", "Assumption", "Hidden"])
+check("a hidden sheet is read and labelled", [s.hidden for s in g3.sheets], [False, False, True])
+check("the text says it is hidden", "## Sheet: Hidden  (1 rows x 1 columns)  [hidden in the workbook]"
+      in sheet_grid.to_markdown(g3, "w.xlsx"))
 check("a sheet with no content at all is excluded", "TrulyEmpty" in names, False)
 
 
 # --------------------------------------------------------------------------- #
-print("\na sheet with a picture or a chart raises NeedsFallback, never converts")
+print("\na sheet with a picture or a chart is written out AND named, so a PDF goes too")
 # --------------------------------------------------------------------------- #
 p4 = _TMP / "has_image.xlsx"
 wb = Workbook()
@@ -198,16 +200,9 @@ img = _XLImage(str(img_path))
 ws.add_image(img, "C1")
 wb.save(p4)
 
-msg = raises(lambda: sheet_grid.convert(p4))
-check("NeedsFallback is raised for a sheet with an embedded picture", msg is not None, True)
-check("the fallback reason names the sheet", "WithPicture" in (msg or ""), True,
-      note=f"got: {msg!r}")
-
-# The lesson this guards: convert() must NEVER silently drop the sheet and
-# carry on — it is checked BEFORE ANY sheet in the workbook is converted, so
-# a workbook with one clean sheet and one picture-bearing sheet still falls
-# back as a whole rather than mixing a converted sheet with a silently
-# dropped one.
+g4 = sheet_grid.convert(p4)
+check("the cells are still written", "| note" in sheet_grid.to_markdown(g4, "w.xlsx"))
+check("the sheet with the picture is named", g4.media, ["WithPicture"])
 p4b = _TMP / "image_plus_clean_sheet.xlsx"
 wb = Workbook()
 ws_pic = wb.active
@@ -216,9 +211,23 @@ ws_pic.add_image(_XLImage(str(img_path)), "A1")
 ws_clean = wb.create_sheet("Clean")
 ws_clean["A1"] = "fine"
 wb.save(p4b)
-msg2 = raises(lambda: sheet_grid.convert(p4b))
-check("a workbook with ANY media-bearing sheet falls back as a whole",
-      msg2 is not None, True)
+g4b = sheet_grid.convert(p4b)
+check("a picture-only sheet is still listed beside the others",
+      ([s.name for s in g4b.sheets], g4b.media), (["WithPicture", "Clean"], ["WithPicture"]))
+
+p4c = _TMP / "formatted_far.xlsx"
+wb = Workbook()
+wb.active["B2"] = "x"
+wb.active["Z5000"].number_format = "0.00"
+wb.save(p4c)
+s4c = sheet_grid.convert(p4c).sheets[0]
+check("formatting alone does not stretch the sheet", (s4c.n_rows, s4c.n_cols), (2, 2))
+
+p4d = _TMP / "export.csv"
+p4d.write_bytes('Name;Amount;Code\nZoë;1.234,50;007\n'.encode("cp1252"))
+s4d = sheet_grid.convert(p4d).sheets[0]
+check("a text table keeps every field as written",
+      [[c.display for c in r] for r in s4d.rows], [["Name", "Amount", "Code"], ["Zoë", "1.234,50", "007"]])
 
 
 # --------------------------------------------------------------------------- #

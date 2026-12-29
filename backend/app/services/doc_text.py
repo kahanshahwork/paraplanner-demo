@@ -18,6 +18,7 @@ from __future__ import annotations
 import io
 import re
 import xml.etree.ElementTree as ET
+import tempfile
 import zipfile
 from pathlib import Path
 
@@ -25,7 +26,9 @@ W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 MAX_BYTES = 60 * 1024 * 1024
 MAX_XML = 40 * 1024 * 1024
 TEXT_TYPES = {".txt", ".md", ".csv"}
-READABLE = {".pdf", ".docx", ".xlsx"} | TEXT_TYPES
+SHEET_TYPES = {".xlsx", ".xlsm", ".xls", ".xlsb", ".ods"}
+TEXT_TYPES = TEXT_TYPES | {".tsv"}
+READABLE = {".pdf", ".docx"} | SHEET_TYPES | TEXT_TYPES
 
 
 class Unreadable(ValueError):
@@ -140,23 +143,37 @@ def _pdf(data: bytes) -> tuple[str, int, list[int]]:
         raise Unreadable("This PDF could not be opened. Open it, save a new copy and add that.") from exc
 
 
-def _xlsx(path: Path) -> str:
-    from app.services import sheet_grid
+def _workbook(path: Path, charts_ok: bool) -> dict:
+    """Every sheet of a workbook as text. `media` says where it holds charts or
+    pictures; a caller that cannot send them as well (charts_ok False) refuses."""
+    from app.services import office_bridge, sheet_grid
+    failed = Unreadable("This workbook could not be read. Save it as a PDF and add that instead.")
     try:
-        return sheet_grid.to_markdown(sheet_grid.convert(path), path.name)
+        if path.suffix.lower() in sheet_grid.OFFICE_SHEET_EXTS:
+            with tempfile.TemporaryDirectory(prefix="xlsx_") as tmp:
+                saved = Path(tmp) / "book.xlsx"
+                office_bridge.convert_to_xlsx(path, saved)
+                wb = sheet_grid.convert(saved)
+        else:
+            wb = sheet_grid.convert(path)
+        text = sheet_grid.to_markdown(wb, path.name)
     except Exception as exc:                                   # noqa: BLE001
-        raise Unreadable("This workbook could not be read. Save it as a PDF and add that instead.") from exc
+        raise failed from exc
+    if wb.media and not charts_ok:
+        raise Unreadable("This workbook has charts or pictures that cannot be read here. "
+                         "Save it as a PDF and add that instead.")
+    return {"text": text, "pages": None, "scanned": [], "media": wb.media}
 
 
-def read(path: Path) -> dict:
+def read(path: Path, charts_ok: bool = False) -> dict:
     """→ {"text", "pages" (PDF only), "scanned": [page numbers with no text]}"""
     ext = path.suffix.lower()
     if ext not in READABLE:
-        raise Unreadable("This type of file cannot be read here. Use Word (.docx), PDF, Excel (.xlsx) or text.")
+        raise Unreadable("This type of file cannot be read here. Use Word (.docx), PDF, Excel or text.")
     if path.stat().st_size > MAX_BYTES:
         raise Unreadable("This file is over 60 MB. Save a smaller copy and add that.")
-    if ext == ".xlsx":
-        return {"text": _xlsx(path), "pages": None, "scanned": []}
+    if ext in SHEET_TYPES:
+        return _workbook(path, charts_ok)
     data = path.read_bytes()
     if ext == ".pdf":
         text, pages, scanned = _pdf(data)
