@@ -45,7 +45,7 @@ import re
 from datetime import datetime, timezone
 from typing import Iterable, Optional
 
-from app.services import picture
+from app.services import picture, supplements
 
 TABLES_KEY = "tables"
 
@@ -307,4 +307,10 @@ def for_prompt(ccm: dict) -> tuple[dict, str]:
 def dump_with_tables(ccm: dict, indent: int) -> tuple[str, str]:
     """→ (JSON text of the CCM with the slim table index, the tables block)."""
     base, block = for_prompt(picture.for_later(ccm))
+    # Supporting material (services/supplements.py) follows the tables.
+    index, material = supplements.for_prompt(ccm)
+    base = {k: v for k, v in base.items() if k != supplements.KEY}
+    if index:
+        base[supplements.KEY] = index
+        block = "\n\n".join(x for x in (block, material) if x)
     return json.dumps(base, ensure_ascii=False, indent=indent), block

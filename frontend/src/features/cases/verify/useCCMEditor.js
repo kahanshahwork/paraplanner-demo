@@ -25,7 +25,15 @@ export function useCCMEditor(initial) {
     setTables((ts) => (ts ? ts.filter((t) => t.table_id !== tableId) : ts));
     setDirty(true);
   }, []);
-  const full = useMemo(() => (tables ? { ...ccm, tables } : ccm), [ccm, tables]);
+  // Supporting material is held apart the same way: it carries page text.
+  const [supplementary, setSupplementary] = useState(
+    () => (Array.isArray(initial?.supplementary) ? initial.supplementary : null));
+  const includeSupplement = useCallback((id, included) => {
+    setSupplementary((ss) => (ss ? ss.map((s) => (s.supp_id === id ? { ...s, included } : s)) : ss));
+    setDirty(true);
+  }, []);
+  const full = useMemo(() => ({ ...ccm, ...(tables ? { tables } : {}),
+    ...(supplementary ? { supplementary } : {}) }), [ccm, tables, supplementary]);
 
   const mutate = useCallback((fn) => {
     setCcm((prev) => {
@@ -89,7 +97,7 @@ export function useCCMEditor(initial) {
     });
   }, [mutate]);
 
-  const addParam = useCallback((areaId, { label, owner, value, unit }) => {
+  const addParam = useCallback((areaId, { label, owner, value, unit, provenance }) => {
     mutate((c) => {
       const a = c.areas.find((x) => x.area_id === areaId);
       if (!a) return;
@@ -100,7 +108,7 @@ export function useCCMEditor(initial) {
         value: value === "" ? null : value,
         unit: unit || null,
         status: value === "" || value == null ? "not_held" : "established",
-        provenance: [],
+        provenance: provenance || [],
         corroborated_by: [],
         conflict: null,
         authored_by: "advisor",
@@ -211,7 +219,7 @@ export function useCCMEditor(initial) {
   }, [ccm]);
 
   return {
-    ccm, dirty, stats, tables, full, removeTable,
+    ccm, dirty, stats, tables, full, removeTable, includeSupplement,
     editParam, confirmCarried, resolveConflict, acknowledgeParam, acknowledgeAllBlanks,
     addParam, deleteParam, addArea, renameArea, deleteArea,
     addNarrative, editNarrative, deleteNarrative,
@@ -228,7 +236,7 @@ function normalize(c) {
   if (!c) return base;
   // The spreadsheets attached by the app are NOT part of the editable picture: they
   // are held apart (see useCCMEditor), so every edit does not copy them.
-  const { tables: _t, ...rest } = c;
+  const { tables: _t, supplementary: _s, ...rest } = c;
   return { ...base, ...rest,
     subjects: c.subjects || [], areas: c.areas || [],
     narratives: c.narratives || [], observations: c.observations || [], documents: c.documents || [] };

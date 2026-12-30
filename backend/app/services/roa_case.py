@@ -108,8 +108,9 @@ def _picture_relied_on(team: str, client_id: str, case_id: str) -> tuple[Optiona
 
 def _mark_carried(ccm: dict, as_at: str) -> dict:
     out = extension.strip_internal(ccm)
-    if ccm.get("tables") is not None:
-        out["tables"] = copy.deepcopy(ccm["tables"])
+    for key in ("tables", "supplementary"):
+        if ccm.get(key) is not None:
+            out[key] = copy.deepcopy(ccm[key])
     for area in out.get("areas") or []:
         for p in area.get("parameters") or []:
             if isinstance(p, dict):

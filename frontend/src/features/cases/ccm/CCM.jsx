@@ -4,6 +4,8 @@ import { api } from "../../../api/client";
 import { money } from "../format";
 import TablesPanel from "../TablesPanel";
 import { tablesOf, tableByDoc } from "../tables";
+import SupportingPanel from "../SupportingPanel";
+import { supplementsOf } from "../supplements";
 import "./ccm.css";
 import { docName, narrativeKind, narrativeText } from "../record";
 import { Cites, DocFilter } from "../SourceList";
@@ -82,6 +84,8 @@ export default function CCM() {
     { key: "observations", label: "Observations", count: observations.length },
     { key: "documents", label: "Documents", count: (ccm.documents || []).length },
     ...(tablesOf(ccm).length ? [{ key: "tables", label: "Tables", count: tablesOf(ccm).length }] : []),
+    ...(supplementsOf(ccm).length ? [{ key: "supporting", label: "Supporting material",
+      count: supplementsOf(ccm).filter((e) => e.included && (!doc || e.doc_id === doc)).length }] : []),
   ];
   const tablesByDoc = tableByDoc(ccm);
 
@@ -224,6 +228,10 @@ export default function CCM() {
             ))}
             {observations.length === 0 && <div className="muted">{doc ? "No observation is about that document." : "No observations recorded."}</div>}
           </div>
+        )}
+
+        {tab === "supporting" && (
+          <SupportingPanel ccm={ccm} meta={data.tables_meta} doc={doc} clientId={clientId} caseId={caseId} />
         )}
 
         {tab === "tables" && (

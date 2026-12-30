@@ -21,6 +21,7 @@ from app.services import roa_case
 from app.services import extension
 from app.services import run_instruction
 from app.services import ccm_tables
+from app.services import supplements
 from app.services import picture
 from app.services.render_layer import RenderResult
 from app.services.model_router import router, ModelResult
@@ -411,6 +412,7 @@ def run_extraction(
     # neither sees nor writes them (services/ccm_tables.py).
     ccm = _finish_picture(ccm, rendered)
     ccm, _tables_report = ccm_tables.attach(ccm, rendered, base_ccm)
+    ccm = supplements.attach(ccm, rendered, base_ccm)
     outcome.ok = True
     outcome.ccm = ccm
     outcome.output_checks = check_ccm(ccm)
@@ -554,6 +556,7 @@ def stream_extraction(rendered, model_id: str, max_tokens: int | None = None,
         ccm, report = _merge(picture.settle(base_ccm), picture.settle(ccm))
     ccm = _finish_picture(ccm, rendered)
     ccm, tables_report = ccm_tables.attach(ccm, rendered, base_ccm)
+    ccm = supplements.attach(ccm, rendered, base_ccm)
     yield {"type": "complete", "ok": True, "ccm": ccm,
            "merge_report": report,
            "tables_report": tables_report,
