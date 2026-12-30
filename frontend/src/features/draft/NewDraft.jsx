@@ -82,7 +82,7 @@ export default function NewDraft() {
             {info && (
               <p className="dr-status">
                 {!info.review.done ? <em className="dr-pill amber">Initial review not run</em>
-                  : info.review.open ? <em className={`dr-pill ${info.review.blocking ? "red" : "amber"}`}>{info.review.open} review questions open</em>
+                  : info.review.open ? <em className={`dr-pill ${info.review.blocking ? "red" : "amber"}`}>{info.review.open} review matter{info.review.open === 1 ? "" : "s"} open</em>
                   : <em className="dr-pill green">Initial review settled</em>}
                 <Link to={`/clients/${info.client_id}/cases/${caseId}/review`}>Open the review</Link>
               </p>
