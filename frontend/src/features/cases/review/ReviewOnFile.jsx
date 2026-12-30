@@ -14,7 +14,7 @@ import { byOwner, docName, narrativeKind, narrativeText, scopeNames, showValue, 
 import { reviewItems } from "./onFile";
 import "./onFile.css";
 import "../../fixes/fixes.css";
-import { Cites, DocFilter } from "../Cites";
+import { Cites, DocFilter } from "../SourceList";
 import { groupValues, inDoc, paramCites, sourcesOf } from "../cites";
 
 const NAMES = { must: "Blocking", good: "Check", idea: "Strategy the facts point to" };

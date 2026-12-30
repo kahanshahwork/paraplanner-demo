@@ -6,7 +6,7 @@ import TablesPanel from "../TablesPanel";
 import { tablesOf, tableByDoc } from "../tables";
 import "./ccm.css";
 import { docName, narrativeKind, narrativeText } from "../record";
-import { Cites, DocFilter } from "../Cites";
+import { Cites, DocFilter } from "../SourceList";
 import { groupValues, inDoc, paramCites, sourcesOf } from "../cites";
 
 /* The saved, versioned client record — read-only by design. Editing happens at

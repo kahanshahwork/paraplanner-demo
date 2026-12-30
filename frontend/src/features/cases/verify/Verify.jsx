@@ -9,7 +9,7 @@ import MergeReport from "../MergeReport";
 import TablesPanel from "../TablesPanel";
 import { tablesOf, tableByDoc, tableAttention } from "../tables";
 import { isBlank, isOpen, paramMatches } from "./filters";
-import { DocFilter } from "../Cites";
+import { DocFilter } from "../SourceList";
 import { inDoc } from "../cites";
 import { stamp } from "../../../lib/datetime";
 import "./verify.css";

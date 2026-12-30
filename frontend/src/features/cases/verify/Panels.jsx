@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Cites } from "../Cites";
+import { Cites } from "../SourceList";
 import { sourcesOf } from "../cites";
 import { narrativeText } from "../record";
 
