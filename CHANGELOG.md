@@ -4,7 +4,23 @@ One file, newest first. Each section is the former `docs/ParaIQ-Changelog-v<vers
 
 ---
 
-# Next: figures the app works out, and money that adds up
+# 9.3.0: one query list, one number per question, 2026-12-30
+
+A new installer is needed. Not yet run on a model.
+
+## One query list for each case
+
+- Each question has one number, with a, b and c where it has parts, the same on the initial review, draft, compliance review, strategy check, chat and Word files.
+- One count everywhere: "X matters, Y questions". The "carried from the initial review" block on the draft page is gone.
+- Each screen's Word file holds only that screen's questions. An answer given in any place settles the question everywhere.
+- What you have acknowledged on the client picture is not asked about again. It is listed as set aside and can be brought back.
+- Approving a fresh reading starts a new round: earlier reviews, answers and set-aside matters are kept for reference and not used in new work.
+- Word files made before this build, or before the latest fresh reading, are no longer accepted on import.
+- "Reopen" on an answered review question clears its answer. A minor compliance finding is listed as a quick check.
+- Chats from before a fresh reading start unticked. Typed instructions and the strategy plan are kept.
+- A compliance review says when the draft has changed since it was made.
+
+## Figures the app works out, and money that adds up
 
 A salary sacrifice and a fee comparison now come to the draft as a table, without and with, or now and proposed. Every strategy takes its standard wording.
 
@@ -13,7 +29,7 @@ A salary sacrifice and a fee comparison now come to the draft as a table, withou
 - The app checks that no pot of money is used for more than it holds, and that table totals add up.
 - Where the knowledge base holds approved standard wording, the app puts it into the draft word for word.
 
-# Next: the question first, plain words, and accept, change or reject
+## The question first, plain words, and accept, change or reject
 
 - Initial review, draft and compliance: each query shows its question first, to put to the adviser, answered with a press or a line. What was found and why sits under "Full detail".
 - Everything Orin says, other than SoA and RoA text, follows one plain-language standard. Around 20 to 35 words is a guide, not a limit.
@@ -22,7 +38,7 @@ A salary sacrifice and a fee comparison now come to the draft as a table, withou
 - Records made before this show as they did.
 - Not yet run on a model: the new questions come from the kits that go with this.
 
-# Next: one press for answers and comments, editing the draft, optional strategies
+## One press for answers and comments, editing the draft, optional strategies
 
 - A draft can be edited where it stands: words, bold and italics. Selecting words adds a comment on them, and a box takes instructions for the whole document. None of this costs an AI call.
 - One button sends the answers, comments, instructions and the document as it now stands in a single call, and can be undone. It changes only the passages concerned.
