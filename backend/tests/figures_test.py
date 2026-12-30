@@ -84,6 +84,10 @@ check("salary sacrifice: tax with and without, in the fund, and take home",
       c["state"] == "done" and r["Personal tax saved"] == "$4,200" and r["Tax paid in the fund"] == "$1,000"
       and r["Net tax saving for the year"] == "$3,200" and r["Change in take-home pay"] == "-$5,800"
       and r["Cap room left after it"] == "$1,000", str(c))
+shown = calculator.block([c])
+check("the contribution is handed over as a without/with table",
+      "| Each year | Without it | With it | Difference |" in shown and "| Total tax |" in shown
+      and money_check.totals(shown) == [], shown)
 c = one("concessional_contribution", {"taxable_income": given(300000), "contribution": given(10000),
         "employer_contributions": given(5000)}, "300000 10000 5000")
 check("a high income pays the extra contributions tax", got(c)["Tax paid in the fund"] == "$2,000", str(c))

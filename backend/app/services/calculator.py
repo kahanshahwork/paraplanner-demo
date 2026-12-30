@@ -276,7 +276,15 @@ def _concessional_contribution(rules, year, inp):
     if extra_tax:
         working.append(f"Division 293: {_money(over)} x {_pct(more)} = {_money(extra_tax)}")
     working.append(f"Net tax saving: {_money(saved)} - {_money(fund)} = {_money(net)}")
-    return {"results": [("Contribution", _money(amount)), ("Tax without it", _money(before)),
+    table = [["Each year", "Without it", "With it", "Difference"],
+             ["Taxable income", _money(income), _money(income - amount), _money(-amount)],
+             ["Income tax and Medicare levy", _money(before), _money(after), _money(after - before)],
+             ["Tax on the contribution in the fund", _money(0), _money(fund), _money(fund)],
+             ["Total tax", _money(before), _money(after + fund), _money(after + fund - before)],
+             ["Added to super after tax", _money(0), _money(amount - fund), _money(amount - fund)],
+             ["Income left after tax", _money(income - before), _money(income - amount - after),
+              _money(saved - amount)]]
+    return {"table": table, "results": [("Contribution", _money(amount)), ("Tax without it", _money(before)),
                         ("Tax with it", _money(after)), ("Personal tax saved", _money(saved)),
                         ("Tax paid in the fund", _money(fund)), ("Net tax saving for the year", _money(net)),
                         ("Added to super after tax", _money(amount - fund)),
@@ -372,7 +380,9 @@ def _fee_comparison(rules, year, inp):
         results.append((f"{label}, cost a year", _money(total)))
     gap = totals["proposed"] - totals["current"]
     results.append(("Proposed costs more a year" if gap > 0 else "Proposed saves a year", _money(abs(gap))))
-    return {"results": results, "working": working, "rules": [],
+    table = [["Each year", "Now", "Proposed", "Difference"],
+             ["Fees", _money(totals["current"]), _money(totals["proposed"]), _money(gap)]]
+    return {"table": table, "results": results, "working": working, "rules": [],
             "basis": "Flat yearly percentages and dollar amounts on the balance shown. Tiered fees, "
                      "caps, rebates and transaction costs are included only where given as amounts."}
 
@@ -408,7 +418,7 @@ def work_out(requests: list, rules: dict, supplied: str, today: Optional[date] =
         try:
             got = fn(rules, year, inp)
             rec.update(state="done", example=inp.example, results=[list(r) for r in got["results"]],
-                       working=got["working"], basis=got["basis"],
+                       working=got["working"], basis=got["basis"], table=got.get("table"),
                        rules=[{"ref": r, "topic": rules[r].get("topic"),
                                "checked": (rules[r].get("source") or {}).get("verified_on")}
                               for r in got["rules"] if r in rules])
@@ -439,6 +449,13 @@ def block(calcs: list[dict]) -> str:
             continue
         lines.append(head + ":")
         lines += [f"    {k}: {v}" for k, v in c["results"]]
+        if c.get("table"):
+            head, *rows = c["table"]
+            if c.get("example"):
+                head = [f"{head[0]} (example)", *head[1:]]
+            lines.append("    Show this table in the strategy it belongs to, exactly as given, then its basis:")
+            lines += ["| " + " | ".join(head) + " |", "|" + "---|" * len(head)]
+            lines += ["| " + " | ".join(row) + " |" for row in rows]
         lines.append("    Inputs: " + "; ".join(f"{i['name']} {i['value']}" for i in c["inputs"]))
         if c.get("basis"):
             lines.append(f"    Basis: {c['basis']}")
