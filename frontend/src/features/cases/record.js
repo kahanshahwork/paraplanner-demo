@@ -55,8 +55,8 @@ export function narrativeKind(n) {
   const k = n.kind || n.type || "note";
   return KIND[k] || (k.charAt(0).toUpperCase() + k.slice(1)).replace(/_/g, " ");
 }
-/** The words as written. Older pictures kept them under `text`. */
-export const narrativeText = (n) => n.verbatim || n.text || "";
+/** The entry as written. Older pictures kept it under `verbatim` or `text`. */
+export const narrativeText = (n) => n.statement || n.verbatim || n.text || "";
 
 /** An area's values under the person each belongs to: each subject in turn, then joint,
  *  then anyone the picture names without listing, so nothing can disappear. */

@@ -10,12 +10,12 @@ import { WHO_DEFAULT } from "../../annotate/queries";
 import { asksOf, confirmAsks, headline } from "../../annotate/asks";
 import Asks, { FullDetail } from "../../fixes/Asks";
 import { requestText, reviewRequest } from "../../fixes/fixes";
-import { byOwner, docName, narrativeKind, narrativeText, scopeNames, showValue, sourceText, statusOf, subjectName } from "../record";
+import { byOwner, docName, narrativeKind, narrativeText, scopeNames, showValue, statusOf, subjectName } from "../record";
 import { reviewItems } from "./onFile";
 import "./onFile.css";
 import "../../fixes/fixes.css";
-import { matterGroups, isGroup } from "../matters";
-import "../matters.css";
+import { Cites, DocFilter } from "../SourceList";
+import { groupValues, inDoc, paramCites, sourcesOf } from "../cites";
 
 const NAMES = { must: "Blocking", good: "Check", idea: "Strategy the facts point to" };
 
@@ -141,10 +141,14 @@ function body(item, onPatch, caseId) {
 
 /** The client file as tables. Every row that a matter can point at carries its id. */
 function ClientFile({ ccm }) {
-  const subjects = ccm.subjects || [], narratives = ccm.narratives || [];
+  const [doc, setDoc] = useState("");
+  const from = inDoc(ccm, doc);
+  const subjects = ccm.subjects || [], narratives = (ccm.narratives || []).filter(from.narrative);
+  const areas = (ccm.areas || []).map((a) => ({ ...a, parameters: (a.parameters || []).filter(from.param) }));
   return (
     <div className="cf">
       <h1>Client file</h1>
+      <DocFilter ccm={ccm} value={doc} onChange={setDoc} />
       {subjects.length > 0 && (
         <section>
           <h2>People</h2>
@@ -157,24 +161,18 @@ function ClientFile({ ccm }) {
       {narratives.length > 0 && (
         <section>
           <h2>Goals, reasons and instructions</h2>
-          <table><thead><tr><th className="cf-k">Kind</th><th>In the words used</th><th className="cf-w">Who</th></tr></thead>
-            {matterGroups(narratives, ccm.matters).map((g) => (
-              <tbody key={g.id}>
-                {isGroup(g) && (
-                  <tr className="cf-matter"><th colSpan={3}>{g.title || "Same matter"}
-                    {g.differs && <div className="cf-conflict">{g.differs}</div>}</th></tr>
-                )}
-                {g.items.map((n) => (
-                  <tr key={n.narrative_id} data-anchor={n.narrative_id}>
-                    <td>{narrativeKind(n)}</td><td>{narrativeText(n)}</td>
-                    <td>{n.subject_scope ? scopeNames(ccm, n.subject_scope) : ""}</td>
-                  </tr>
-                ))}
-              </tbody>
-            ))}</table>
+          <table><thead><tr><th className="cf-k">Kind</th><th>What is recorded</th><th className="cf-w">Who</th></tr></thead>
+            <tbody>
+              {narratives.map((n) => (
+                <tr key={n.narrative_id} data-anchor={n.narrative_id}>
+                  <td>{narrativeKind(n)}</td><td>{narrativeText(n)}<Cites ccm={ccm} cites={sourcesOf(n)} /></td>
+                  <td>{n.subject_scope ? scopeNames(ccm, n.subject_scope) : ""}</td>
+                </tr>
+              ))}
+            </tbody></table>
         </section>
       )}
-      {(ccm.areas || []).filter((a) => a.parameters?.length).map((a) => (
+      {areas.filter((a) => a.parameters.length).map((a) => (
         <section key={a.area_id}>
           <h2>{a.label || a.area_id}</h2>
           <table><thead><tr><th>Item</th><th className="cf-w">Whose</th><th className="cf-v">Value</th><th className="cf-s">Where it comes from</th></tr></thead>
@@ -185,10 +183,10 @@ function ClientFile({ ccm }) {
                   <td>{p.label}</td><td>{g.name}</td>
                   <td>{value || <span className="cf-none">{st.label}</span>}
                     {value && p.status !== "established" && <span className={`badge badge-${st.tone}`}>{st.label}</span>}
-                    {p.conflict && <div className="cf-conflict">{(p.conflict.values || []).map((v, i) => (
-                      <div key={i}>{showValue(v.value, v.unit || p.unit)} in {docName(ccm, v.doc_id)}</div>))}</div>}
+                    {p.conflict && <div className="cf-conflict">{groupValues(p.conflict.values).map((v, i) => (
+                      <div key={i}>{showValue(v.value, v.unit || p.unit)} in {v.docs.map((d) => docName(ccm, d)).join(", ")}</div>))}</div>}
                   </td>
-                  <td className="cf-src">{(p.provenance || []).map((s) => sourceText(ccm, s)).join("; ")}</td>
+                  <td className="cf-src"><Cites ccm={ccm} cites={paramCites(p)} /></td>
                 </tr>
               );
             }))}</tbody></table>

@@ -28,6 +28,8 @@ from __future__ import annotations
 
 import copy
 import json
+
+from app.services import picture
 from typing import Any
 
 BLANK = ("not_held", "not_disclosed", "unknown")
@@ -43,10 +45,10 @@ EXTEND_INSTRUCTION = (
     "existing picture with what the new documents add, exactly as the resource's rules for "
     "extending a picture (C.12) and its guards (G-13) require. Keep every existing id; "
     "the adviser's own work comes back exactly as it arrived.\n\n"
-    "COMPLETENESS IS STILL MANDATORY for the new documents (Guard G10): transcribe every "
-    "value they state, whether or not it seems significant, and create one narrative for "
-    "every distinct goal, reason or scope block they contain. Return ONLY the JSON object, "
-    "and the whole picture, not only what is new."
+    "COMPLETENESS IS STILL MANDATORY for the new documents (Guard G10): record every value "
+    "and statement they make, whether or not it seems significant, and name them on each "
+    "entry they state. Return ONLY the JSON object, and the whole picture, not only what "
+    "is new."
 )
 
 
@@ -77,7 +79,7 @@ def strip_internal(ccm: dict) -> dict:
 
 def existing_picture_text(base: dict) -> str:
     return ("===== EXISTING PICTURE (JSON) — context for extending, not a source =====\n"
-            + json.dumps(strip_internal(base), ensure_ascii=False, indent=1)
+            + json.dumps(picture.for_update(strip_internal(base)), ensure_ascii=False, indent=1)
             + "\n===== END EXISTING PICTURE =====")
 
 
@@ -94,6 +96,16 @@ def _is_protected(item: dict) -> bool:
     if item.get("status") == "answered" or item.get("answered_ref"):
         return True
     return False
+
+
+def _added(before, after) -> list:
+    """Every passage held before, then any the update names that was not."""
+    out, have = [], set()
+    for s in list(before or []) + list(after or []):
+        if isinstance(s, dict) and (s.get("doc_id"), s.get("excerpt")) not in have:
+            have.add((s.get("doc_id"), s.get("excerpt")))
+            out.append(copy.deepcopy(s))
+    return out
 
 
 def _by_id(items, key) -> dict:
@@ -166,13 +178,25 @@ def reconcile(base: dict, merged: dict) -> tuple[dict, dict]:
             if (p.get("value"), p.get("status")) != (bp.get("value"), bp.get("status")) \
                     or (p.get("conflict") or {}).get("resolution") != (bp.get("conflict") or {}).get("resolution"):
                 counts["kept_as_you_left_it"] += 1
+                if bp.get("acknowledged"):
+                    bp = dict(bp, acknowledged=False)     # there is something new to look at
                 items.append({"type": "kept_as_you_left_it", "area": a.get("label") or "",
                               "param_id": pid, "label": bp.get("label") or "",
                               "was": _short(bp), "now": _short(p),
                               "note": "Your own entry was kept exactly; the update proposed something different."})
+            else:
+                bp = dict(bp, provenance=_added(bp.get("provenance"), p.get("provenance")))
             p.clear()
             p.update(copy.deepcopy(bp))
             continue
+        # nothing that stated it before is lost: the update is not sent what the app fills
+        also = list(dict.fromkeys(list(bp.get("corroborated_by") or []) + list(p.get("corroborated_by") or [])))
+        if also:
+            p["corroborated_by"] = also
+        if (p.get("value"), p.get("status")) == (bp.get("value"), bp.get("status")):
+            both = _added(bp.get("provenance"), p.get("provenance"))
+            if both:
+                p["provenance"] = both
         if bp.get("acknowledged") and p.get("status") in BLANK:
             p["acknowledged"] = True
 
@@ -192,7 +216,21 @@ def reconcile(base: dict, merged: dict) -> tuple[dict, dict]:
         for it in out[coll]:
             b = bmap.get(it.get(key)) if isinstance(it, dict) else None
             if b is not None and _is_protected(b):
+                # the adviser's wording stays; a new document saying it again is still cited
+                also = _added(picture.sources_of(b), picture.sources_of(it)) if coll == "narratives" else []
                 it.clear(); it.update(copy.deepcopy(b))
+                if also:
+                    it["sources"] = also
+
+    # ---- a narrative keeps every passage it already had
+    before = _by_id(base.get("narratives"), "narrative_id")
+    for n in out["narratives"]:
+        b = before.get(n.get("narrative_id")) if isinstance(n, dict) else None
+        if b is None or _is_protected(b):
+            continue
+        both = _added(picture.sources_of(b), picture.sources_of(n))
+        if both:
+            n["sources"] = both
 
     # ---- nothing lost: put back what the update left out
     def restore(coll, key, label_of, what):
@@ -248,6 +286,8 @@ def reconcile(base: dict, merged: dict) -> tuple[dict, dict]:
                           "label": p.get("label") or "", "was": was, "now": "two values now disagree",
                           "note": "A new document states a different value. Both are kept for you to choose."})
             touched.append(pid)
+            if "acknowledged" in p:
+                p["acknowledged"] = False      # a new disagreement is to be looked at
         elif bs in BLANK and ns in ("established", "derived"):
             counts["filled_blanks"] += 1
             items.append({"type": "filled_blank", "area": a.get("label") or "", "param_id": pid,
@@ -262,6 +302,8 @@ def reconcile(base: dict, merged: dict) -> tuple[dict, dict]:
                           "label": p.get("label") or "", "was": was, "now": now,
                           "note": "The value changed without being marked as a disagreement. Check it."})
             touched.append(pid)
+            if "acknowledged" in p:
+                p["acknowledged"] = False
         elif bs != ns and not _is_protected(bp):
             counts["changed"] += 1
             items.append({"type": "status_changed", "area": a.get("label") or "", "param_id": pid,

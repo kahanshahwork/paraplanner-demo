@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { matterGroups, isGroup } from "../matters";
-import "../matters.css";
+import { Cites } from "../SourceList";
+import { sourcesOf } from "../cites";
+import { narrativeText } from "../record";
 
-/** Editable panels: goals/reasons/scope (verbatim), observations, subjects. */
+/** Editable panels: goals, reasons and scope, observations, subjects. */
 
 const KIND_LABEL = {
   goal: "Goal",
@@ -63,7 +64,7 @@ function SubjectRow({ s, editor }) {
 }
 
 // ----------------------------------------------------------- Narratives -----
-export function NarrativesPanel({ narratives, matters, subjects, editor }) {
+export function NarrativesPanel({ ccm, narratives, subjects, editor, filtered }) {
   const [adding, setAdding] = useState(false);
   const owners = [
     ...subjects.map((s) => ({ key: s.subject_id, name: s.display_name })),
@@ -85,30 +86,19 @@ export function NarrativesPanel({ narratives, matters, subjects, editor }) {
       )}
 
       {narratives.length === 0 && !adding && (
-        <div className="empty">No goals, reasons, or scope statements captured. Add any the documents state.</div>
+        <div className="empty">{filtered ? "None of the goals, reasons or scope statements come from that document." : "No goals, reasons, or scope statements captured. Add any the documents state."}</div>
       )}
 
-      {matterGroups(narratives, matters).map((g) => {
-        const cards = g.items.map((n) => <NarrativeCard key={n.narrative_id} n={n} owners={owners} editor={editor} />);
-        if (!isGroup(g)) return cards[0];
-        return (
-          <section key={g.id} className="matter">
-            <div className="matter-head"><strong>{g.title || "Same matter"}</strong>
-              <span className="muted">{g.items.length} statement{g.items.length === 1 ? "" : "s"}</span></div>
-            {g.differs && <div className="matter-differs">{g.differs}</div>}
-            <div className="vstack">{cards}</div>
-          </section>
-        );
-      })}
+      {narratives.map((n) => <NarrativeCard key={n.narrative_id} ccm={ccm} n={n} owners={owners} editor={editor} />)}
 
       <p className="muted" style={{ fontSize: 12 }}>
-        Goals, reasons, and scope are carried verbatim from the documents. Add any the model missed, or correct wording to match the source exactly.
+        Each goal, reason, scope line or instruction is written once, with every document and its exact words under it. Add any that are missing, or correct the wording.
       </p>
     </div>
   );
 }
 
-function NarrativeCard({ n, owners, editor }) {
+function NarrativeCard({ ccm, n, owners, editor }) {
   const [editing, setEditing] = useState(false);
   if (editing) {
     return (
@@ -130,15 +120,15 @@ function NarrativeCard({ n, owners, editor }) {
         <button className="btn btn-sm" onClick={() => setEditing(true)}>Edit</button>
         <button className="btn btn-danger btn-sm" onClick={() => { if (confirm("Delete this narrative?")) editor.deleteNarrative(n.narrative_id); }}>Delete</button>
       </div>
-      <blockquote className="narr-verbatim">"{n.verbatim}"</blockquote>
-      {n.source && <div className="muted" style={{ fontSize: 12 }}>Source: {n.source.doc_id}{n.source.page ? ` · p${n.source.page}` : ""}</div>}
+      <blockquote className="narr-verbatim">{narrativeText(n)}</blockquote>
+      <Cites ccm={ccm} cites={sourcesOf(n)} />
     </div>
   );
 }
 
 function NarrativeEditor({ owners, initial, onSave, onCancel }) {
   const [kind, setKind] = useState(initial?.kind || "goal");
-  const [verbatim, setVerbatim] = useState(initial?.verbatim || "");
+  const [verbatim, setVerbatim] = useState(initial ? narrativeText(initial) : "");
   const [scope, setScope] = useState(initial?.subject_scope?.[0] || "joint");
   return (
     <div className="card narr" style={{ borderColor: "var(--accent)" }}>
@@ -151,19 +141,19 @@ function NarrativeEditor({ owners, initial, onSave, onCancel }) {
         </select>
       </div>
       <textarea className="input" rows={4} value={verbatim} autoFocus
-        placeholder="Paste the goal / reason / scope EXACTLY as written in the document (verbatim)."
+        placeholder="The goal, reason, scope line or instruction, in complete sentences."
         onChange={(e) => setVerbatim(e.target.value)} />
       <div className="hstack" style={{ justifyContent: "flex-end", marginTop: 10 }}>
         <button className="btn btn-sm" onClick={onCancel}>Cancel</button>
         <button className="btn btn-primary btn-sm" disabled={!verbatim.trim()}
-          onClick={() => onSave({ kind, verbatim: verbatim.trim(), subject_scope: [scope] })}>Save</button>
+          onClick={() => onSave({ kind, verbatim: verbatim.trim(), statement: verbatim.trim(), subject_scope: [scope] })}>Save</button>
       </div>
     </div>
   );
 }
 
 // --------------------------------------------------------- Observations -----
-export function ObservationsPanel({ observations, editor }) {
+export function ObservationsPanel({ observations, editor, filtered }) {
   const [adding, setAdding] = useState(false);
   const [text, setText] = useState("");
   return (
@@ -183,7 +173,7 @@ export function ObservationsPanel({ observations, editor }) {
           </div>
         </div>
       )}
-      {observations.length === 0 && !adding && <div className="empty">No observations flagged.</div>}
+      {observations.length === 0 && !adding && <div className="empty">{filtered ? "No observation is about that document." : "No observations flagged."}</div>}
       {observations.map((o) => (
         <div key={o.observation_id} className="card obs">
           <span className="obs-icon">⚠</span>

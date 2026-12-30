@@ -21,7 +21,7 @@ from app.services import roa_case
 from app.services import extension
 from app.services import run_instruction
 from app.services import ccm_tables
-from app.services import matters
+from app.services import picture
 from app.services.render_layer import RenderResult
 from app.services.model_router import router, ModelResult
 
@@ -209,15 +209,11 @@ def check_ccm(ccm) -> list[dict]:
 COMPREHENSION_INSTRUCTION = (
     "Below are all rendered documents for ONE client case. Read them and produce "
     "the single JSON client picture per the output spec.\n\n"
-    "COMPLETENESS IS MANDATORY (Guard G10): transcribe every value every document "
-    "states, whatever kind of value it is and whether or not it seems significant — "
-    "significance orders what you record, it never filters it. Create ONE narrative "
-    "for every distinct goal, reason or scope block, wherever it appears and however "
-    "it is grouped; do not merge or skip any. Then, without changing any narrative, "
-    "list in `matters` which narratives are about the same matter, each narrative "
-    "under exactly one, as the output spec sets out. Work through each document section by "
-    "section. A stated fact with no matching parameter is a failure as serious as "
-    "inventing one. Return ONLY the JSON object."
+    "COMPLETENESS IS MANDATORY. Work in the resource's order: first read every "
+    "document fully and extract every value and statement it makes, whether or not it "
+    "seems significant; then process across all the documents together, naming on each "
+    "entry every document that states it. A stated fact left out is a failure as "
+    "serious as inventing one. Return ONLY the JSON object."
 )
 
 
@@ -409,11 +405,11 @@ def run_extraction(
         return outcome
 
     if base_ccm is not None:
-        ccm, report = _merge(base_ccm, ccm)
+        ccm, report = _merge(picture.settle(base_ccm), picture.settle(ccm))
         outcome.merge_report = report
     # The whole workbooks go beside the picture, after the model's answer — it
     # neither sees nor writes them (services/ccm_tables.py).
-    ccm = _finish_picture(ccm, rendered, base_ccm)
+    ccm = _finish_picture(ccm, rendered)
     ccm, _tables_report = ccm_tables.attach(ccm, rendered, base_ccm)
     outcome.ok = True
     outcome.ccm = ccm
@@ -432,12 +428,10 @@ def _source_names(rendered) -> dict[str, str]:
     return out
 
 
-def _finish_picture(ccm: dict, rendered, base_ccm: dict | None = None) -> dict:
-    """What the app settles after the model's answer: every narrative under one
-    matter, and each document named as the file it came from."""
-    if base_ccm and base_ccm.get(matters.KEY) and not ccm.get(matters.KEY):
-        ccm = {**ccm, matters.KEY: base_ccm[matters.KEY]}   # an addition never loses the grouping
-    ccm = matters.normalise(ccm)
+def _finish_picture(ccm: dict, rendered) -> dict:
+    """What the app settles after the model's answer: the fields it fills
+    (services/picture.py) and each document named as the file it came from."""
+    ccm = picture.settle(ccm)
     names = _source_names(rendered)
     known = {}
     for prepared, source in names.items():
@@ -557,8 +551,8 @@ def stream_extraction(rendered, model_id: str, max_tokens: int | None = None,
 
     report = None
     if base_ccm is not None:
-        ccm, report = _merge(base_ccm, ccm)
-    ccm = _finish_picture(ccm, rendered, base_ccm)
+        ccm, report = _merge(picture.settle(base_ccm), picture.settle(ccm))
+    ccm = _finish_picture(ccm, rendered)
     ccm, tables_report = ccm_tables.attach(ccm, rendered, base_ccm)
     yield {"type": "complete", "ok": True, "ccm": ccm,
            "merge_report": report,

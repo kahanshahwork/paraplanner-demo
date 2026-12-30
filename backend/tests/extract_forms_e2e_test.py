@@ -47,6 +47,7 @@ from pypdf import PdfReader                             # noqa: E402
 from app.main import app                                 # noqa: E402
 from app.services import model_router                    # noqa: E402
 from app.services import extraction as extraction_service  # noqa: E402
+from app.services import picture                          # noqa: E402
 from pdf_forms_support import make_form                  # noqa: E402
 
 PASS = FAIL = 0
@@ -166,8 +167,8 @@ with TestClient(app) as c:
           [("p_form", "Lifestyle asset form values")])
     check("the clean parameter is not named",
           any(x.get("param_id") == "p_ok" for x in checks), False)
-    check("the picture itself is returned unchanged",
-          final.get("ccm"), PICTURE)
+    check("nothing but the app's own fields is added to the picture",
+          final.get("ccm"), picture.settle(PICTURE))
 
     saved = c.get(f"{base}/extraction").json()
     check("the saved record carries the same findings",
