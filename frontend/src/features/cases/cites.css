@@ -1,0 +1,7 @@
+.cites { margin-top: 6px; font-size: 12px; color: var(--text-soft); flex-basis: 100%; }
+.cites summary { cursor: pointer; width: fit-content; }
+.cites ul { margin: 6px 0 0; padding-left: 18px; }
+.cites li { margin-bottom: 4px; }
+.cites q { display: block; white-space: pre-wrap; overflow-wrap: anywhere; }
+.docfilter { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 0 0 12px; font-size: 13px; }
+.docfilter select { max-width: 340px; display: inline-block; }

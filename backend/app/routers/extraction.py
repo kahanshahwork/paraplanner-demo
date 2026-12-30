@@ -1212,8 +1212,8 @@ def canonical_tables_for_save(team_id: str, client_id: str, case_id: str, ccm: d
     """The picture to save, with its tables replaced by the app's stored versions
     (see ccm_tables.canonical_on_save). The stored versions are those of the saved
     CCM and of the latest finished extraction — the two pictures Verify can load."""
-    from app.services import ccm_tables, matters, run_history
-    ccm = matters.normalise(ccm)
+    from app.services import ccm_tables, picture, run_history
+    ccm = picture.settle(ccm)
     if not isinstance(ccm, dict) or not ccm_tables.tables_of(ccm) and "tables" not in ccm:
         return ccm
     saved = CCMRepo(team_id).get_current(client_id, case_id)

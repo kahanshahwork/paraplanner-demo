@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { Cites } from "../Cites";
+import { groupValues, paramCites } from "../cites";
 import { money } from "../format";
 
 const STATUS = {
@@ -89,16 +91,8 @@ export default function ParamRow({ areaId, param, editor, mark, tablesByDoc = {}
         <button className="btn btn-danger btn-sm" onClick={() => editor.deleteParam(areaId, param.param_id)}>Delete</button>
       </div>
 
-      {/* provenance */}
-      {param.provenance?.length > 0 && (
-        <div className="prow-prov">
-          {param.provenance.map((pr, i) => (
-            <span key={i} className="prow-provitem">
-              📎 {docName(pr.doc_id)}{pr.page ? ` · p${pr.page}` : ""}{pr.excerpt ? ` · "${pr.excerpt}"` : ""}
-            </span>
-          ))}
-        </div>
-      )}
+      {/* where it comes from, closed until asked for */}
+      <Cites ccm={editor.ccm} cites={paramCites(param)} />
 
       {/* the whole workbook this value was read from, when one is attached */}
       {onOpenTable && (() => {
@@ -121,15 +115,15 @@ export default function ParamRow({ areaId, param, editor, mark, tablesByDoc = {}
       {param.conflict && (
         <div className="prow-conflictbox">
           <div className="muted" style={{ fontSize: 12, marginBottom: 6 }}>
-            {param.conflict.resolution != null ? "Resolved to:" : "Two values disagree — pick one:"}
+            {param.conflict.resolution != null ? "Resolved to:" : "The documents disagree — pick one:"}
           </div>
           <div className="prow-conflictopts">
-            {param.conflict.values.map((v, i) => (
+            {groupValues(param.conflict.values).map((v, i) => (
               <button key={i}
                 className={`btn btn-sm ${param.conflict.resolution === v.value ? "btn-primary" : ""}`}
                 onClick={() => editor.resolveConflict(areaId, param.param_id, v.value)}>
                 {v.unit === "AUD" || param.unit === "AUD" ? money(v.value) : String(v.value)}
-                <span className="muted" style={{ marginLeft: 6, fontSize: 11 }}>({docName(v.doc_id)})</span>
+                <span className="muted" style={{ marginLeft: 6, fontSize: 11 }}>({v.docs.map(docName).join(", ")})</span>
               </button>
             ))}
           </div>

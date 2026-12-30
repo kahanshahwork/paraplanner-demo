@@ -9,6 +9,8 @@ import MergeReport from "../MergeReport";
 import TablesPanel from "../TablesPanel";
 import { tablesOf, tableByDoc, tableAttention } from "../tables";
 import { isBlank, isOpen, paramMatches } from "./filters";
+import { DocFilter } from "../Cites";
+import { inDoc } from "../cites";
 import { stamp } from "../../../lib/datetime";
 import "./verify.css";
 
@@ -52,8 +54,14 @@ function VerifyInner({ clientId, caseId, loaded, nav, switchTo }) {
   const [newArea, setNewArea] = useState("");
   const [saving, setSaving] = useState(false);
   const [filter, setFilter] = useState("all");
+  const [doc, setDoc] = useState("");
 
   const { ccm, stats } = editor;
+  const from = inDoc(ccm, doc);
+  const shows = (p) => paramMatches(p, filter, marks) && from.param(p);
+  const narrowed = filter !== "all" || doc !== "";
+  const narratives = ccm.narratives.filter(from.narrative);
+  const observations = ccm.observations.filter(from.observation);
   // the picture with its attached spreadsheets, for the Tables section and the links
   const withTables = editor.full;
   const tableList = tablesOf(withTables);
@@ -84,22 +92,22 @@ function VerifyInner({ clientId, caseId, loaded, nav, switchTo }) {
     return t;
   }, [ccm, marks]);
 
-  const shownIn = (a) => a.parameters.filter((p) => paramMatches(p, filter, marks)).length;
-  const visibleAreas = filter === "all" ? ccm.areas : ccm.areas.filter((a) => shownIn(a) > 0);
+  const shownIn = (a) => a.parameters.filter(shows).length;
+  const visibleAreas = narrowed ? ccm.areas.filter((a) => shownIn(a) > 0) : ccm.areas;
   const hiddenAreas = ccm.areas.length - visibleAreas.length;
 
   // A filter must not leave the screen on a module it has emptied.
   useEffect(() => {
-    if (filter === "all") return;
+    if (!narrowed) return;
     const cur = ccm.areas.find((a) => a.area_id === active);
     if (cur && shownIn(cur) === 0 && visibleAreas.length) setActive(visibleAreas[0].area_id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filter]);
+  }, [filter, doc]);
 
   const fixed = [
     { key: "subjects", label: "Subjects", count: ccm.subjects.length },
-    { key: "narratives", label: "Goals & narratives", count: ccm.narratives.length },
-    { key: "observations", label: "Observations", count: ccm.observations.length },
+    { key: "narratives", label: "Goals & narratives", count: narratives.length },
+    { key: "observations", label: "Observations", count: observations.length },
     { key: "documents", label: "Documents", count: ccm.documents.length },
     ...(tableList.length ? [{ key: "tables", label: "Tables", count: tableList.length, flag: attention.any }] : []),
   ];
@@ -240,6 +248,9 @@ function VerifyInner({ clientId, caseId, loaded, nav, switchTo }) {
         )}
       </div>
 
+      <DocFilter ccm={ccm} value={doc} onChange={setDoc} />
+      {doc && <p className="muted vf-hint">Entries you add yourself have no document, so they show under All documents.</p>}
+
       <div className="verify-body">
         {/* left rail */}
         <aside className="verify-rail card">
@@ -250,11 +261,11 @@ function VerifyInner({ clientId, caseId, loaded, nav, switchTo }) {
                 onClick={() => setActive(a.area_id)}>
                 <span>{a.label}</span>
                 <span className="verify-rail-count">
-                  {filter === "all" ? a.parameters.length : `${shownIn(a)}/${a.parameters.length}`}
+                  {narrowed ? `${shownIn(a)}/${a.parameters.length}` : a.parameters.length}
                 </span>
               </button>
             ))}
-            {filter !== "all" && visibleAreas.length === 0 && (
+            {narrowed && visibleAreas.length === 0 && (
               <div className="muted vf-none">Nothing matches this filter.</div>
             )}
             {addingArea ? (
@@ -283,11 +294,11 @@ function VerifyInner({ clientId, caseId, loaded, nav, switchTo }) {
         {/* active view */}
         <section className="verify-content">
           {activeArea && <AreaView area={activeArea} subjects={ccm.subjects} editor={editor}
-            filter={filter} marks={marks} matches={(p) => paramMatches(p, filter, marks)}
+            filter={narrowed ? "narrowed" : "all"} marks={marks} matches={shows}
             tablesByDoc={tableByDoc(withTables)} onOpenTable={openTable} />}
           {active === "subjects" && <SubjectsPanel subjects={ccm.subjects} editor={editor} />}
-          {active === "narratives" && <NarrativesPanel narratives={ccm.narratives} matters={ccm.matters} subjects={ccm.subjects} editor={editor} />}
-          {active === "observations" && <ObservationsPanel observations={ccm.observations} editor={editor} />}
+          {active === "narratives" && <NarrativesPanel ccm={ccm} narratives={narratives} subjects={ccm.subjects} editor={editor} />}
+          {active === "observations" && <ObservationsPanel observations={observations} editor={editor} />}
           {active === "documents" && <DocumentsPanel documents={ccm.documents} />}
           {active === "tables" && (
             <TablesPanel ccm={withTables} meta={tableMeta} onRemove={editor.removeTable} focusId={focusTable}

@@ -5,9 +5,9 @@ import { money } from "../format";
 import TablesPanel from "../TablesPanel";
 import { tablesOf, tableByDoc } from "../tables";
 import "./ccm.css";
-import { matterGroups, isGroup } from "../matters";
-import { narrativeKind, narrativeText } from "../record";
-import "../matters.css";
+import { docName, narrativeKind, narrativeText } from "../record";
+import { Cites, DocFilter } from "../Cites";
+import { groupValues, inDoc, paramCites, sourcesOf } from "../cites";
 
 /* The saved, versioned client record — read-only by design. Editing happens at
    the Verify gate; this page is what the SoA is written FROM, shown as it is
@@ -37,6 +37,7 @@ export default function CCM() {
   const [error, setError] = useState("");
   const [tab, setTab] = useState(null);
   const [focusTable, setFocusTable] = useState(null);
+  const [doc, setDoc] = useState("");
   const nav = useNavigate();
 
   useEffect(() => {
@@ -70,11 +71,15 @@ export default function CCM() {
       </div>
     );
 
+  const from = inDoc(ccm, doc);
+  const narratives = (ccm.narratives || []).filter(from.narrative);
+  const observations = (ccm.observations || []).filter(from.observation);
+
   const tabs = [
-    ...(ccm.areas || []).map((a) => ({ key: a.area_id, label: a.label || a.area_id, count: (a.parameters || []).length })),
+    ...(ccm.areas || []).map((a) => ({ key: a.area_id, label: a.label || a.area_id, count: (a.parameters || []).filter(from.param).length })),
     { key: "subjects", label: "Subjects", count: (ccm.subjects || []).length },
-    { key: "narratives", label: "Goals & narratives", count: (ccm.narratives || []).length },
-    { key: "observations", label: "Observations", count: (ccm.observations || []).length },
+    { key: "narratives", label: "Goals & narratives", count: narratives.length },
+    { key: "observations", label: "Observations", count: observations.length },
     { key: "documents", label: "Documents", count: (ccm.documents || []).length },
     ...(tablesOf(ccm).length ? [{ key: "tables", label: "Tables", count: tablesOf(ccm).length }] : []),
   ];
@@ -113,6 +118,8 @@ export default function CCM() {
         </div>
       )}
 
+      <DocFilter ccm={ccm} value={doc} onChange={setDoc} />
+
       <div className="ccm-tabs">
         {tabs.map((t) => (
           <button key={t.key}
@@ -126,7 +133,7 @@ export default function CCM() {
       <div className="card ccm-panel">
         {area && (
           <div className="ccm-params">
-            {(area.parameters || []).map((p) => {
+            {(area.parameters || []).filter(from.param).map((p) => {
               const st = STATUS[p.status] || STATUS.unknown;
               return (
                 <div key={p.param_id} className="ccm-param">
@@ -140,13 +147,7 @@ export default function CCM() {
                       <div className="ccm-param-sub">from: {p.derived_from}</div>
                     )}
                     {p.as_at && <div className="ccm-param-sub">as at: {p.as_at}</div>}
-                    {(p.provenance || []).length > 0 && (
-                      <div className="ccm-prov">
-                        {p.provenance.map((pr, i) => (
-                          <span key={i}>📎 {pr.doc_id}{pr.page ? ` · p${pr.page}` : ""}</span>
-                        ))}
-                      </div>
-                    )}
+                    <Cites ccm={ccm} cites={paramCites(p)} />
                     {(() => {
                       const seen = new Set();
                       const ids = [...(p.provenance || []).map((pr) => pr.doc_id),
@@ -161,9 +162,9 @@ export default function CCM() {
                     })()}
                     {p.conflict && (
                       <div className="ccm-conflict">
-                        {p.conflict.values.map((v, i) => (
+                        {groupValues(p.conflict.values).map((v, i) => (
                           <span key={i} className={p.conflict.resolution === v.value ? "chosen" : ""}>
-                            {String(v.value)} <em>({v.doc_id})</em>
+                            {String(v.value)} <em>({v.docs.map((d) => docName(ccm, d)).join(", ")})</em>
                           </span>
                         ))}
                       </div>
@@ -174,8 +175,8 @@ export default function CCM() {
                 </div>
               );
             })}
-            {(area.parameters || []).length === 0 && (
-              <div className="muted">No parameters recorded in this area.</div>
+            {(area.parameters || []).filter(from.param).length === 0 && (
+              <div className="muted">{doc ? "Nothing in this area comes from that document." : "No parameters recorded in this area."}</div>
             )}
           </div>
         )}
@@ -193,30 +194,20 @@ export default function CCM() {
 
         {tab === "narratives" && (
           <div className="ccm-list">
-            {matterGroups(ccm.narratives, ccm.matters).map((g) => (
-              <div key={g.id} className={isGroup(g) ? "matter" : undefined}>
-                {isGroup(g) && (
-                  <>
-                    <div className="matter-head"><strong>{g.title || "Same matter"}</strong>
-                      <span className="muted">{g.items.length} statement{g.items.length === 1 ? "" : "s"}</span></div>
-                    {g.differs && <div className="matter-differs">{g.differs}</div>}
-                  </>
-                )}
-                {g.items.map((n) => (
-                  <div key={n.narrative_id} className="ccm-listitem">
-                    <div className="ccm-narrtype">{narrativeKind(n)}</div>
-                    <div className="ccm-narrtext">{narrativeText(n)}</div>
-                    {n.structured && (
-                      <div className="ccm-structured">
-                        {Object.entries(n.structured).map(([k, v]) => (
-                          v != null && v !== "" && typeof v !== "object" ? (
-                            <span key={k}><em>{k.replace(/_/g, " ")}:</em> {String(v)}</span>
-                          ) : null
-                        ))}
-                      </div>
-                    )}
+            {narratives.map((n) => (
+              <div key={n.narrative_id} className="ccm-listitem">
+                <div className="ccm-narrtype">{narrativeKind(n)}</div>
+                <div className="ccm-narrtext">{narrativeText(n)}</div>
+                {n.structured && (
+                  <div className="ccm-structured">
+                    {Object.entries(n.structured).map(([k, v]) => (
+                      v != null && v !== "" && typeof v !== "object" ? (
+                        <span key={k}><em>{k.replace(/_/g, " ")}:</em> {String(v)}</span>
+                      ) : null
+                    ))}
                   </div>
-                ))}
+                )}
+                <Cites ccm={ccm} cites={sourcesOf(n)} />
               </div>
             ))}
           </div>
@@ -224,13 +215,13 @@ export default function CCM() {
 
         {tab === "observations" && (
           <div className="ccm-list">
-            {(ccm.observations || []).map((o) => (
+            {observations.map((o) => (
               <div key={o.observation_id} className="ccm-listitem">
                 <div className="ccm-narrtext">{o.text || o.note}</div>
                 {o.kind && <span className="badge badge-gray">{o.kind}</span>}
               </div>
             ))}
-            {(ccm.observations || []).length === 0 && <div className="muted">No observations recorded.</div>}
+            {observations.length === 0 && <div className="muted">No observations recorded.</div>}
           </div>
         )}
 
