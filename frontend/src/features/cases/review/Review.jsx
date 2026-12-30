@@ -234,7 +234,7 @@ export default function Review() {
         {review && (
           <>
             <input ref={answersFileRef} type="file" accept=".docx" hidden onChange={onAnswersFile} />
-            <QuestionFile clientId={clientId} caseId={caseId} importing={false} />
+            <QuestionFile clientId={clientId} caseId={caseId} importing={false} only="review" />
             <button className="btn btn-primary" onClick={() => nav(`/clients/${clientId}/cases/${caseId}/verify`)}>
               Continue to verify →
             </button>
@@ -287,7 +287,8 @@ export default function Review() {
 
       {!review && loaded && !running && (
         <div className="card rv-empty no-print">
-          <p>No review has been run for this case yet.</p>
+          <p>{runs.length ? "No review has been run since the latest fresh reading. Earlier reviews are kept below and are not used."
+            : "No review has been run for this case yet."}</p>
           <p className="muted">
             The review reads the current draft CCM — including the adviser's
             instructions — and checks it against what every nominated strategy,
@@ -296,6 +297,8 @@ export default function Review() {
           </p>
         </div>
       )}
+
+      {!review && loaded && !running && <RunHistory kind="review" runs={runs} clientId={clientId} caseId={caseId} />}
 
       {review && (
         <div className="rv-pack">

@@ -23,7 +23,7 @@ import os
 import re
 import uuid
 
-from app.services import answers_state, asks, date_checks, practice, set_aside
+from app.services import answers_state, asks, date_checks, practice, rounds, set_aside
 from app.core.config import DEFAULT_FIRM, MODEL_REGISTRY
 from app.storage import paths, disk
 from app.services import partial_json
@@ -53,7 +53,12 @@ def _now() -> str:
 
 # ----------------------------------------------------------------- storage ----
 def get_review(client_id: str, case_id: str, *, team: str, firm: str = DEFAULT_FIRM):
-    return disk.read_json(paths.review_file(firm, team, client_id, case_id), default=None)
+    """The case's review. One made before the latest fresh reading is history: nothing
+    reads it as the case's review (see services/rounds.py)."""
+    review = disk.read_json(paths.review_file(firm, team, client_id, case_id), default=None)
+    if review and rounds.is_earlier(team, client_id, case_id, review.get("generated_at")):
+        return None
+    return review
 
 
 def save_review(client_id: str, case_id: str, review: dict, *, team: str, firm: str = DEFAULT_FIRM) -> None:

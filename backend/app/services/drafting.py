@@ -36,7 +36,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from app.core.config import DEFAULT_FIRM
-from app.services import activity, answers_state, asks, calculator, cancel, money_check, set_aside, standard_wording, telemetry
+from app.services import activity, answers_state, asks, calculator, cancel, money_check, rounds, set_aside, standard_wording, telemetry
 from app.services.artefact_split import SplitStream
 from app.services.model_router import router
 from app.services.public_error import public_error
@@ -244,9 +244,17 @@ def tidy_reasons(text: str) -> list[dict]:
     return out
 
 
+def _of_this_round(team, client_id, case_id, path: Path) -> dict:
+    """A kept result, or nothing where it was made before the latest fresh reading."""
+    rec = disk.read_json(path, default=None) or {}
+    if rec.get("at") and rounds.is_earlier(team, client_id, case_id, rec["at"]):
+        return {}
+    return rec
+
+
 def get_reasons(team, client_id, case_id) -> dict:
     progress = live(_reasons_key(case_id))
-    rec = disk.read_json(_reasons_file(team, client_id, case_id), default=None) or {"state": "none"}
+    rec = _of_this_round(team, client_id, case_id, _reasons_file(team, client_id, case_id)) or {"state": "none"}
     if progress:
         rec["state"], rec["progress"] = "running", progress
     elif rec.get("state") == "running":
@@ -275,7 +283,7 @@ def confirmed_reasons(team, client_id, case_id) -> str:
 def start_reasons(team: str, client_id: str, case_id: str, *, msgs: list[dict], model_id: str, effort, user,
                   local: bool, event: str, wait: bool = False) -> None:
     path = _reasons_file(team, client_id, case_id)
-    before = disk.read_json(path, default=None) or {}
+    before = _of_this_round(team, client_id, case_id, path)
     disk.write_json(path, {**before, "state": "running", "error": None})
     key, out = _reasons_key(case_id), {}
 
@@ -1195,7 +1203,7 @@ def _strategy_key(case_id: str) -> str:
 
 def get_strategy(team, client_id, case_id) -> dict:
     progress = live(_strategy_key(case_id))
-    rec = disk.read_json(_strategy_file(team, client_id, case_id), default=None) or {"state": "none"}
+    rec = _of_this_round(team, client_id, case_id, _strategy_file(team, client_id, case_id)) or {"state": "none"}
     if progress:
         rec["state"], rec["progress"] = "running", progress
     elif rec.get("state") == "running":
@@ -1273,7 +1281,7 @@ def tidy_strategy(text: str) -> dict:
 
 def start_strategy(team: str, client_id: str, case_id: str, *, msgs: list[dict], model_id: str, effort, user,
                    local: bool, event: str, picture_version, wait: bool = False) -> None:
-    before = disk.read_json(_strategy_file(team, client_id, case_id), default=None) or {}
+    before = _of_this_round(team, client_id, case_id, _strategy_file(team, client_id, case_id))
     disk.write_json(_strategy_file(team, client_id, case_id), {**before, "state": "running", "error": None})
     key, out = _strategy_key(case_id), {}
 
@@ -1329,7 +1337,7 @@ def added_strategies(plan: dict, result: Optional[dict]) -> list[str]:
 def get_check(team, client_id, case_id) -> dict:
     """The check as it stands against the plan: a dropped strategy takes its questions with it."""
     progress = live(_check_key(case_id))
-    rec = disk.read_json(_check_file(team, client_id, case_id), default=None) or {"state": "none"}
+    rec = _of_this_round(team, client_id, case_id, _check_file(team, client_id, case_id)) or {"state": "none"}
     if progress:
         rec["state"], rec["progress"] = "running", progress
     elif rec.get("state") == "running":
@@ -1379,7 +1387,7 @@ def tidy_check(text: str) -> list[dict]:
 def start_check(team: str, client_id: str, case_id: str, *, msgs: list[dict], model_id: str, effort, user,
                 local: bool, event: str, wait: bool = False) -> None:
     path = _check_file(team, client_id, case_id)
-    before = disk.read_json(path, default=None) or {}
+    before = _of_this_round(team, client_id, case_id, path)
     disk.write_json(path, {**before, "state": "running", "error": None})
     key, out = _check_key(case_id), {}
 

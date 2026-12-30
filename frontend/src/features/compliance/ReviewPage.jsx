@@ -114,6 +114,7 @@ function AckDialog({ entry, reviewId, onClose, onSaved }) {
           <textarea id="ack-why" className="input" rows={3} maxLength={2000} value={reason} onChange={(e) => setReason(e.target.value)} /></div>
         <p className="field-hint">The finding stays in the report with its severity. It is raised again if the facts or the law change.</p>
         {error && <p className="field-error" role="alert">{error}</p>}
+      {rec.earlier_round && <p className="muted" role="note">From before the latest fresh reading. It is kept for reference, and nothing in it is used in new work.</p>}
         <div className="modal-actions">
           <button type="button" className="btn" onClick={onClose}>Cancel</button>
           <button type="submit" className="btn btn-primary" disabled={busy || !who.trim() || !reason.trim()}>Acknowledge</button>
@@ -301,7 +302,7 @@ export default function ReviewPage() {
       <BackLink to="/compliance" label="Compliance" />
       <PageHead title={rec.documents[0].name.replace(/\.(md|docx|pdf|txt|xlsx|csv)$/i, "")}
                 sub={<><Link className="link" to={`/clients/${cid}/cases/${kid}`}>{names.kase || "The advice"}</Link>, {names.client}. {done ? "Reviewed" : "Added"} {whenShort(rec.finished_at || rec.created_at)} by {rec.by}.</>}>
-        {done && <QuestionFile clientId={rec.client_id} caseId={rec.case_id} onApplied={() => load()} />}
+        {done && !rec.earlier_round && <QuestionFile clientId={rec.client_id} caseId={rec.case_id} onApplied={() => load()} />}
         {done && <button type="button" className="btn btn-primary" disabled={busy} onClick={word}><Download size={16} aria-hidden="true" />Report in Word</button>}
         {!running && <RowMenu label="More for this review" items={[{ label: "Delete review", icon: Trash2, danger: true, onSelect: remove }]} />}
       </PageHead>

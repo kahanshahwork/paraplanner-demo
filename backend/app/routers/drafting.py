@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from app.core.config import DEFAULT_EXTRACTION_MODEL, DEFAULT_FIRM
 from app.routers.auth import current_user
 from app.routers.chat import _case_context, _resource_or_503
-from app.services import answers_state, practice, activity, compliance, drafting, readiness, roa_case, roa_inputs, set_aside, task_models
+from app.services import answers_state, practice, activity, compliance, drafting, readiness, roa_case, roa_inputs, rounds, set_aside, task_models
 from app.services import auth as auth_svc
 from app.services.soa import render_ccm_for_prompt, resolve_case
 from app.storage.chat_store import ChatRepo
@@ -106,6 +106,8 @@ def setup(case_id: str, user=Depends(current_user)):
                        "blocking": sum(1 for f in open_items if f.get("severity") == "blocking")},
             "chats": [{"chat_id": c["chat_id"], "title": c.get("title") or "Untitled", "mode": c.get("mode"),
                        "updated_at": c.get("updated_at"),
+                       # From before the latest fresh reading: offered, not ticked.
+                       "earlier_round": rounds.is_earlier(team_id, client_id, case_id, c.get("updated_at")),
                        "messages": sum(1 for m in c.get("messages", []) if m.get("role") == "user")}
                       for c in _chats(team_id, case_id)],
             "plan": drafting.get_plan(team_id, client_id, case_id),
@@ -303,12 +305,14 @@ def create_draft(body: NewDraft, request: Request, user=Depends(current_user)):
 def get_draft(draft_id: str, user=Depends(current_user)):
     team_id, client_id, case_id, rec = _draft(user, draft_id)
     # What the initial review still has open, shown beside the draft rather than raised again.
-    review = readiness.get_review(client_id, case_id, team=team_id)
+    earlier = rounds.is_earlier(team_id, client_id, case_id, rec.get("created_at"))
+    review = None if earlier else readiness.get_review(client_id, case_id, team=team_id)
     carried = [{"id": f.get("finding_id") or f.get("confirmation_id"),
                 "title": f.get("title") or f.get("asked_as") or "", "blocking": f.get("severity") == "blocking"}
                for coll in ("findings", "confirmations") for f in (review or {}).get(coll, []) or []
                if answers_state.still_open(f)]
-    return {**_public(rec), "carried": carried, "set_aside": set_aside.read(team_id, client_id, case_id)}
+    return {**_public(rec), "carried": carried, "set_aside": set_aside.read(team_id, client_id, case_id),
+            "earlier_round": earlier}
 
 
 class Issued(BaseModel):

@@ -16,7 +16,7 @@ from typing import Optional
 from xml.sax.saxutils import escape
 
 from app.core.config import DEFAULT_FIRM
-from app.services import answers_import, answers_state, compliance, drafting, readiness, set_aside
+from app.services import answers_import, answers_state, compliance, drafting, readiness, rounds, set_aside
 from app.storage import disk, paths
 from app.storage.repositories import CaseRepo, ClientRepo
 
@@ -85,7 +85,8 @@ def _from_review(review: Optional[dict]) -> list[dict]:
 def _latest_drafts(team: str, client_id: str, case_id: str) -> list[dict]:
     got = [drafting.get(team, client_id, case_id, r["draft_id"])
            for r in drafting.list_drafts(team, client_id, case_id)]
-    got = sorted((d for d in got if d), key=lambda d: d["created_at"])
+    got = sorted((d for d in got if d and not rounds.is_earlier(team, client_id, case_id, d["created_at"])),
+                 key=lambda d: d["created_at"])
     return list({d["kind"]: d for d in got}.values())       # the newest of each kind of advice
 
 
@@ -113,8 +114,11 @@ def _from_drafts(drafts: list[dict]) -> list[dict]:
 
 def _latest_compliance(team: str, client_id: str, case_id: str) -> Optional[dict]:
     for row in compliance.list_for_case(team, client_id, case_id):
-        if row["state"] == "done":
-            return compliance.get(team, client_id, case_id, row["review_id"])
+        if row["state"] != "done":
+            continue
+        rec = compliance.get(team, client_id, case_id, row["review_id"])
+        if rec and not rec["earlier_round"]:
+            return rec
     return None
 
 
@@ -163,11 +167,12 @@ def _from_compliance(rec: Optional[dict], draft: Optional[dict]) -> list[dict]:
     return out
 
 
-def collect(team: str, client_id: str, case_id: str) -> list[dict]:
-    """Every open question of the case, in the order it goes out."""
+def collect(team: str, client_id: str, case_id: str, *, only: str = "") -> list[dict]:
+    """Every open question of the case's current round, in the order it goes out.
+    `only="review"` gives the initial review's questions alone."""
     review = readiness.get_review(client_id, case_id, team=team)
-    drafts = _latest_drafts(team, client_id, case_id)
-    rec = _latest_compliance(team, client_id, case_id)
+    drafts = [] if only == "review" else _latest_drafts(team, client_id, case_id)
+    rec = None if only == "review" else _latest_compliance(team, client_id, case_id)
     draft = drafting.get(team, client_id, case_id, rec["draft_id"]) if rec and rec.get("draft_id") else None
     aside = {set_aside.key(x["title"]) for x in set_aside.read(team, client_id, case_id)}
     found, seen = [], set()
@@ -272,9 +277,9 @@ def build(questions: list[dict], *, heading: str, ref: str) -> bytes:
     return out.getvalue()
 
 
-def create(team: str, client_id: str, case_id: str) -> Optional[bytes]:
+def create(team: str, client_id: str, case_id: str, *, only: str = "") -> Optional[bytes]:
     """The file for what is open now, or None where nothing is."""
-    questions = collect(team, client_id, case_id)
+    questions = collect(team, client_id, case_id, only=only)
     if not questions:
         return None
     ref = f"qf_{uuid.uuid4().hex[:10]}"
@@ -354,6 +359,31 @@ def answer_of(q: dict, block: list[str]) -> tuple[str, str]:
     return (f"{value}. {words}" if words else value), ""
 
 
+_EARLIER = "asked before the latest fresh reading, so it is not recorded"
+
+
+def _ended(team: str, client_id: str, case_id: str, made_at: str, q: dict) -> bool:
+    """Whether a question of a returned file belongs to a round that has ended. A file
+    made after the fresh reading can still hold one, so each is checked where it lives."""
+    if not rounds.since(team, client_id, case_id):
+        return False
+    if rounds.is_earlier(team, client_id, case_id, made_at):
+        return True
+    t = q["target"]
+    if t["store"] == "review":
+        # A new review numbers its matters from the start again: the id alone is not enough.
+        review = readiness.get_review(client_id, case_id, team=team) or {}
+        item = next((i for part in ("findings", "confirmations") for i in review.get(part) or []
+                     if (i.get("finding_id") or i.get("confirmation_id")) == t["id"]), None)
+        return not item or q["title"] not in (item.get("title"), item.get("query"), item.get("asked_as"), "Question")
+    made = []
+    if t.get("draft"):
+        made.append((drafting.get(team, client_id, case_id, t["draft"]) or {}).get("created_at"))
+    if t.get("review"):
+        made.append((compliance.get(team, client_id, case_id, t["review"]) or {}).get("created_at"))
+    return any(at and rounds.is_earlier(team, client_id, case_id, at) for at in made)
+
+
 def read(team: str, client_id: str, case_id: str, data: bytes) -> dict:
     """The answers in a returned file, each beside what it would answer. Nothing is written."""
     lines = paragraphs(data)
@@ -390,6 +420,9 @@ def read(team: str, client_id: str, case_id: str, data: bytes) -> dict:
             else:
                 blank += 1
             continue
+        if _ended(team, client_id, case_id, held.get("at"), q):
+            unmatched.append({"ref": q["number"], "answer": f"{q['ask']} ({_EARLIER})"})
+            continue
         still = _target_key(q) in open_now
         matches.append({"id": q["number"], "kind": q["target"]["store"], "title": q["title"], "query": q["ask"],
                         "answer": answer, "existing_answer": "", "status": "open" if still else "closed",
@@ -412,7 +445,7 @@ def apply(team: str, client_id: str, case_id: str, ref: str, items: list[dict], 
     done = 0
     for it in items:
         q, answer = by_number.get(str(it.get("id"))), str(it.get("answer") or "").strip()
-        if not q or not answer:
+        if not q or not answer or _ended(team, client_id, case_id, held.get("at"), q):
             continue
         t = q["target"]
         parts = {str(t.get("part", 0)): answer}

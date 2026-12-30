@@ -140,10 +140,14 @@ def list_runs(kind: str, team: str, client_id: str, case_id: str,
         recs[run_id_of(main, kind)] = main          # the main file wins on a clash
     out = [_summary(r, kind) for r in recs.values()]
     out.sort(key=lambda r: r["at"] or "", reverse=True)
+    if kind == "review":
+        from app.services import rounds          # here: rounds reads the extraction history
+        for r in out:
+            r["earlier_round"] = rounds.is_earlier(team, client_id, case_id, r["at"])
     for r in out:
         r["current"] = False
     for r in out:
-        if r.get("ok"):
+        if r.get("ok") and not r.get("earlier_round"):
             r["current"] = True
             break
     return out
