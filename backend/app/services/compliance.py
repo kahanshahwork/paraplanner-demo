@@ -39,7 +39,7 @@ from pathlib import Path
 from typing import Optional
 
 from app.core.config import DEFAULT_FIRM
-from app.services import asks, activity, cancel, compliance_confirm, doc_text, extension, office_bridge, run_gateway, telemetry
+from app.services import answers_state, asks, activity, practice, raised, cancel, compliance_confirm, doc_text, extension, office_bridge, partial_json, run_gateway, telemetry
 from app.services.model_router import router
 from app.services.public_error import public_error
 from app.services.readiness import _est_tokens, _looks_truncated, _model_context, _strip_fences
@@ -54,6 +54,8 @@ MODES = ("draft", "given")
 SUPPLIED = ("whole", "part", "not_stated")
 # Room that must be left for the answer. One entry an obligation, each with its evidence.
 ROOM = int(os.getenv("PP_COMPLIANCE_ROOM", "64000"))
+INCOMPLETE = ("This report is incomplete. It reached the most this model could write. What it finished is "
+              "shown; requirements after that were not reported. Run the check again before relying on it.")
 PAGE_TOKENS = 2500                   # what one PDF page costs to read, generously
 # The client's own documents go with the client information, so a figure can be traced
 # to where it came from. Without them the review can prove very little. Costs more;
@@ -144,7 +146,8 @@ def _row(rec: dict, acks: list[dict]) -> dict:
     return {"review_id": rec["review_id"], "client_id": rec["client_id"], "case_id": rec["case_id"],
             "at": rec.get("finished_at") or rec["created_at"], "state": rec["state"], "by": rec.get("by"),
             "document": rec["documents"][0]["name"], "mode": rec["mode"],
-            "to_fix": cov.get("to_fix"), "by_severity": cov.get("by_severity")}
+            "to_fix": cov.get("to_fix"), "by_severity": cov.get("by_severity"),
+            "incomplete": bool((rec.get("result") or {}).get("incomplete"))}
 
 
 def list_for_case(team: str, client_id: str, case_id: str) -> list[dict]:
@@ -184,16 +187,18 @@ def create(team: str, client_id: str, case_id: str, *, folder: Path, names: list
     Every file is read NOW, so a file that cannot be read is said before anything is
     spent, and never becomes a quiet gap in the review."""
     rid = f"cmp_{time.strftime('%Y%m%d%H%M%S', time.gmtime())}_{uuid.uuid4().hex[:6]}"
-    sources = [(folder / n, n) for n in names] + [(Path(f.path), f.name) for f in case_files]
+    sources = [(folder / n, n, None) for n in names] + [
+        (Path(f.path), f.name,
+         Path(f.path).parent / f.companion if getattr(f, "companion", "") else None) for f in case_files]
     dest = _dir(team, client_id, case_id, rid)
     (dest / "files").mkdir(parents=True, exist_ok=True)
     docs = []
     try:
-        for i, (src, name) in enumerate(sources):
+        for i, (src, name, companion) in enumerate(sources):
             did = f"D{i}"
             stored = did + src.suffix.lower()
             shutil.copyfile(src, dest / "files" / stored)
-            pdf = None
+            pdf = charts_pdf = None
             try:
                 if src.suffix.lower() == ".docx":
                     doc_text.read(src)                 # refuses a damaged or unsafe file first
@@ -201,18 +206,26 @@ def create(team: str, client_id: str, case_id: str, *, folder: Path, names: list
                     _to_pdf(dest / "files" / stored, dest / "files" / pdf)
                 elif src.suffix.lower() == ".pdf":
                     pdf = stored
-                got = doc_text.read(dest / "files" / (pdf or stored))
+                got = doc_text.read(dest / "files" / (pdf or stored), charts_ok=True)
+                if companion is not None or got.get("media"):
+                    # Charts and pictures go as a PDF beside the sheet text.
+                    charts_pdf = f"{did}.charts.pdf"
+                    if companion is not None:
+                        shutil.copyfile(companion, dest / "files" / charts_pdf)
+                    else:
+                        _to_pdf(dest / "files" / stored, dest / "files" / charts_pdf, show_hidden=True)
             except doc_text.Unreadable as exc:
                 raise Refused(f"“{name}”: {exc}") from exc
             (dest / "files" / f"{did}.text").write_text(got["text"], encoding="utf-8")
             docs.append({"doc_id": did, "name": name, "stored": stored, "pdf": pdf, "pages": got["pages"],
-                         "scanned": got["scanned"], "chars": len(got["text"])})
+                         "scanned": got["scanned"], "chars": len(got["text"]),
+                         **({"charts_pdf": charts_pdf} if charts_pdf else {})})
         rec = {"review_id": rid, "client_id": client_id, "case_id": case_id, "state": "ready",
                "created_at": _now(), "by": by, "user_id": user_id, "mode": mode, "supplied": supplied,
                "use_picture": bool(use_picture), "needs_picture": bool(needs_picture), "documents": docs,
                "result": None, "error": None,
                # Set for advice made in this app: the kind of document. Its papers are not sent.
-               "from_app": from_app, "instructions": instructions.strip()[:4000], "earlier": earlier}
+               "from_app": from_app, "instructions": instructions.strip(), "earlier": earlier}
         _save(rec, team)
         return rec
     except BaseException:
@@ -228,11 +241,11 @@ def link_draft(team: str, client_id: str, case_id: str, review_id: str, draft_id
         _save(rec, team)
 
 
-def _to_pdf(src: Path, dst: Path) -> None:
+def _to_pdf(src: Path, dst: Path, show_hidden: bool = False) -> None:
     """Word to PDF with the Office already on this PC. Never a text-only substitute:
     that would drop every chart and picture without saying so."""
     try:
-        office_bridge.convert_to_pdf(src, dst)
+        office_bridge.convert_to_pdf(src, dst, **({"show_hidden": True} if show_hidden else {}))
     except office_bridge.OfficeUnavailable as exc:
         raise doc_text.Unreadable("Word is needed to convert this file and is not available on the host PC. "
                                   "Save it as a PDF and add that.") from exc
@@ -252,7 +265,13 @@ def _doc_parts(folder: Path, d: dict, title: str) -> list[dict]:
     closing = {"type": "text", "text": f"===== END {d['doc_id']} ====="}
     if not d.get("pdf"):                                      # spreadsheets and text files
         text = (folder / f"{d['doc_id']}.text").read_text(encoding="utf-8")
-        return [{"type": "text", "text": f"{opening}\n{text}"}, closing]
+        parts = [{"type": "text", "text": f"{opening}\n{text}"}]
+        if d.get("charts_pdf"):
+            data = base64.b64encode((folder / d["charts_pdf"]).read_bytes()).decode("ascii")
+            parts += [{"type": "text", "text": "The same workbook as a PDF, for its charts and pictures:"},
+                      {"type": "file", "file": {"filename": f"{d['doc_id']}.pdf",
+                                                "file_data": f"data:application/pdf;base64,{data}"}}]
+        return parts + [closing]
     b64 = base64.b64encode((folder / d["pdf"]).read_bytes()).decode("ascii")
     return [{"type": "text", "text": opening},
             {"type": "file",
@@ -266,7 +285,7 @@ def _source_parts(rec: dict, folder: Path) -> list[dict]:
 
 
 def user_message(rec: dict, folder: Path, ccm: Optional[dict], acks: list[dict], as_at: str,
-                 answers: str = "") -> list[dict]:
+                 answers: str = "", already: str = "") -> list[dict]:
     header = "\n".join([
         "===== RUN HEADER =====",
         f"As-at date of this review: {as_at}",
@@ -295,6 +314,8 @@ def user_message(rec: dict, folder: Path, ccm: Optional[dict], acks: list[dict],
         parts.append({"type": "text", "text": "===== ANSWERS RECORDED TO THE INITIAL REVIEW =====\n"
                       "Recorded by the practice as the adviser's own statements. They are not client documents.\n"
                       + answers.replace("=====", "==") + "\n===== END ANSWERS ====="})
+    if already:
+        parts.append({"type": "text", "text": already})
     if rec.get("earlier"):
         parts.append({"type": "text", "text": "===== THE EARLIER ADVICE THIS RECORD RESTS ON =====\n"
                       + rec["earlier"].replace("=====", "==") + "\n===== END EARLIER ADVICE ====="})
@@ -509,8 +530,12 @@ def _ask(team, rec, model_id, effort, token, seen) -> dict:
     rec["as_at"] = date.today().isoformat()
     folder = _dir(team, client_id, case_id, rid) / "files"
     from app.services import drafting, readiness       # here: drafting is not needed to load this module
-    answers = drafting.review_answers(readiness.get_review(client_id, case_id, team=team))
-    content = user_message(rec, folder, ccm, acknowledgements(team, client_id, case_id), rec["as_at"], answers)
+    review = readiness.get_review(client_id, case_id, team=team)
+    answers = drafting.review_answers(review)
+    found = _already(team, client_id, case_id, review)
+    held = practice.block(practice.read(team, client_id)).replace("===", "=====")
+    content = user_message(rec, folder, ccm, acknowledgements(team, client_id, case_id), rec["as_at"], answers,
+                           "\n\n".join(x for x in (raised.block(found), held) if x))
 
     # Refused before it is sent if it cannot fit: a file trimmed at either end gives a
     # review that looks normal and is quietly wrong.
@@ -552,17 +577,90 @@ def _ask(team, rec, model_id, effort, token, seen) -> dict:
     body = _strip_fences(text)
     if not body.strip():
         raise Refused("The review ended without an answer. Please run it again.")
+    incomplete = False
     try:
         parsed = json.loads(body)
     except ValueError as exc:
-        if finish == "length" or _looks_truncated(body):
-            raise Refused("The review was cut off before the end, so there is no report. Try again with fewer documents, "
-                          "and tell your supplier if it happens again.") from exc
-        raise Refused("The review came back in a form that could not be read. Please run it again.") from exc
+        if not (finish == "length" or _looks_truncated(body)):
+            raise Refused("The review came back in a form that could not be read. Please run it again.") from exc
+        parsed = partial_json.salvage(body)
+        if not (parsed or {}).get("ledger"):
+            raise Refused("The review was cut off before any requirement was finished, so there is no report. "
+                          "Run it again, and tell your supplier if it happens again.") from exc
+        incomplete = True
+    incomplete = incomplete or finish == "length"
     compliance_confirm.apply(parsed, system, TO_FIX)
     result = tidy(parsed, rec["supplied"])
+    if incomplete:
+        result["incomplete"] = INCOMPLETE
+    raised.mark(result, found)
     check_quotes(result, {d["doc_id"]: (folder / f"{d['doc_id']}.text").read_text(encoding="utf-8") for d in sent})
     return result
+
+
+# ------------------------------------------------- what was already put ---
+def _already(team: str, client_id: str, case_id: str, review) -> list[dict]:
+    from app.services import drafting, set_aside
+    drafts = []
+    for row in drafting.list_drafts(team, client_id, case_id):
+        d = drafting.get(team, client_id, case_id, row["draft_id"])
+        if d:
+            drafts.append(d)
+    drafts.sort(key=lambda d: d["created_at"], reverse=True)
+    latest = {d["kind"]: d for d in reversed(drafts)}            # the newest of each kind of advice
+    suggestions, answers = {}, []
+    for row in reversed(list_for_case(team, client_id, case_id)):
+        rec = _load(team, client_id, case_id, row["review_id"]) or {}
+        suggestions.update(rec.get("suggestions") or {})
+        result = rec.get("result") or {}
+        for k, a in (rec.get("answers") or {}).items():
+            if a.get("text"):
+                answers.append({**a, "asks": (asked_of(result, k) or {}).get("asks")})
+        # Answered on the draft's page or from the Word file, where the draft keeps them.
+        prefix = f"c{row['review_id'][-6:]}-"
+        for d in drafts:
+            for k, text in (d.get("inputs") or {}).items():
+                asked = asked_of(result, k[len(prefix):]) if k.startswith(prefix) else None
+                if asked and text:
+                    answers.append({"title": asked.get("title") or asked.get("item") or asked.get("what"),
+                                    "text": text, "asks": asked.get("asks")})
+    return raised.matters(review, list(latest.values()), set_aside.read(team, client_id, case_id), suggestions,
+                          answers)
+
+
+def asked_of(result: dict, key: str) -> Optional[dict]:
+    """The row of a report a question sits on, by the mark the screen gives it."""
+    for e in result.get("ledger") or []:
+        if e.get("entry_id") == key:
+            return e
+    for t in result.get("source_trace") or []:
+        if t.get("trace_id") == key:
+            return t
+    for n, x in enumerate([c for c in result.get("cross_checks") or [] if c.get("agrees") is False]):
+        if key == f"sum-{n}":
+            return x
+    return None
+
+
+def answer(team: str, client_id: str, case_id: str, review_id: str, key: str, parts: dict, *, by_user: str) -> dict:
+    """The adviser's answers to the questions of one row, kept with the report."""
+    rec = disk.read_json(_file(team, client_id, case_id, review_id), default=None)
+    if not isinstance(rec, dict) or rec.get("state") != "done":
+        raise Refused("This review is not finished.")
+    row = asked_of(rec.get("result") or {}, key)
+    if row is None or not row.get("asks"):
+        raise Refused("That question is not in this review.")
+    held = rec.setdefault("answers", {})
+    item = {"asks": row["asks"], "parts": (held.get(key) or {}).get("parts")}
+    text, complete = answers_state.set_parts(item, parts)
+    if text:
+        held[key] = {"parts": item["parts"], "text": text, "complete": complete, "by": by_user, "at": _now(),
+                     "title": row.get("title") or row.get("item") or row.get("what") or ""}
+    else:
+        held.pop(key, None)
+    _save(rec, team)
+    practice.record(team, client_id, row["asks"], item["parts"], by=by_user)
+    return held
 
 
 # ---------------------------------------------------------------- suggestions ---

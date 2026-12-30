@@ -32,14 +32,14 @@ WHAT THIS PINS.
               one is honoured.
   FOR MODELS  no tables -> the CCM text is byte-for-byte what it always was;
               with tables -> a slim index in the JSON, the full Markdown after
-              END CCM with the parameter list; over the budget a table is left
-              out WHOLE and named, never cut in half.
+              END CCM with the parameter list, every table whole whatever its size.
 
 MUTATION CHECK: drop `ccm_tables.attach` from the stream -> the attach checks fail;
-make `canonical_on_save` return its input -> the tamper checks fail; make
-`for_prompt` ignore the budget -> the budget checks fail; stop `strip_internal`
-removing "tables" -> the "no tables sent to the model" check fails.
+make `canonical_on_save` return its input -> the tamper checks fail; stop
+`strip_internal` removing "tables" -> the "no tables sent to the model" check fails.
 """
+from __future__ import annotations
+
 import io
 import json
 import os
@@ -217,9 +217,8 @@ with TestClient(app) as c:
     r = c.put(f"{base}/ccm", json={"ccm": d})
     saved = c.get(f"{base}/ccm").json()
     check("the saved CCM carries the table", len(saved["ccm"].get("tables") or []), 1)
-    check("the screen is told its state and budget",
-          (saved["tables_meta"]["state"].get(t["table_id"], {}).get("state"),
-           saved["tables_meta"]["budget"]["omitted"]), ("current", []))
+    check("the screen is told its state",
+          saved["tables_meta"]["state"].get(t["table_id"], {}).get("state"), "current")
     check("and which parameters it came from",
           sorted(p["param_id"] for p in saved["tables_meta"]["links"][t["table_id"]]), ["p1", "p2"])
 
@@ -314,20 +313,14 @@ with TestClient(app) as c:
           st[fees["table_id"]]["state"], "removed")
 
 # ------------------------------------------------------------ pure checks ------
-print("\n-- the size budget: a table is left out whole, and named -------")
+print("\n-- no size limit of the app's own: every table goes whole -----")
 big = {"subjects": [], "documents": [], "areas": [], "tables": [
     {"table_id": "t_a", "name": "small.xlsx", "rendered": "small.md", "doc_id": None, "md": "| a |\n" * 20},
-    {"table_id": "t_b", "name": "huge.xlsx", "rendered": "huge.md", "doc_id": None, "md": "| " + "9 " * 4000 + "|\n" * 5},
-    {"table_id": "t_c", "name": "tiny.xlsx", "rendered": "tiny.md", "doc_id": None, "md": "| c |"},
+    {"table_id": "t_b", "name": "huge.xlsx", "rendered": "huge.md", "doc_id": None, "md": "| 9 9 9 |\n" * 40000},
 ]}
-b = ccm_tables.budget(big, limit=2000)
-check("the small ones fit, the huge one does not", (b["included"], [o["table_id"] for o in b["omitted"]]),
-      (["t_a", "t_c"], ["t_b"]))
-slim, block = ccm_tables.for_prompt(big, limit=2000)
-check("the omitted table's rows are not in the text at all (never half a table)", "9 9 9" in block, False)
-check("it is named as not included", "huge.xlsx" in block and "Not included" in block, True)
-check("and the index says so", [t["full_table"] for t in slim["tables"] if t["table_id"] == "t_b"][0].startswith("NOT INCLUDED"), True)
-check("the ones that fit are there whole", "| a |" in block and "| c |" in block, True)
+slim, block = ccm_tables.for_prompt(big)
+check("a very large table is sent whole", block.count("| 9 9 9 |"), 40000)
+check("and the index says it is attached", [t["full_table"] for t in slim["tables"]], ["attached after the CCM"] * 2)
 
 print("\n-- state of a table against the case --------------------------")
 tb = {"tables": [{"table_id": "t_1", "rel_path": "x.xlsx", "src_hash": "h1", "prepared_at": "T1"},

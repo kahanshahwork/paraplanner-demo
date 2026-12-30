@@ -21,6 +21,7 @@ from app.services import roa_case
 from app.services import extension
 from app.services import run_instruction
 from app.services import ccm_tables
+from app.services import matters
 from app.services.render_layer import RenderResult
 from app.services.model_router import router, ModelResult
 
@@ -212,7 +213,9 @@ COMPREHENSION_INSTRUCTION = (
     "states, whatever kind of value it is and whether or not it seems significant — "
     "significance orders what you record, it never filters it. Create ONE narrative "
     "for every distinct goal, reason or scope block, wherever it appears and however "
-    "it is grouped; do not merge or skip any. Work through each document section by "
+    "it is grouped; do not merge or skip any. Then, without changing any narrative, "
+    "list in `matters` which narratives are about the same matter, each narrative "
+    "under exactly one, as the output spec sets out. Work through each document section by "
     "section. A stated fact with no matching parameter is a failure as serious as "
     "inventing one. Return ONLY the JSON object."
 )
@@ -240,8 +243,9 @@ def _user_content(rendered, provider: str, base_ccm: dict | None,
             content.append({"type": "text", "text": note})
         content += [{"type": "text", "text": extension.existing_picture_text(base_ccm)},
                     {"type": "text", "text": "===== NEW DOCUMENTS ====="}]
+    names = _source_names(rendered)
     for rf in rendered.files:
-        content.extend(_file_to_parts(rf, provider))
+        content.extend(_file_to_parts(rf, provider, names[rf.name]))
     return content
 
 
@@ -274,7 +278,7 @@ def _provider_of(model_id: str) -> str:
     return model_id.split("/", 1)[0] if "/" in model_id else "openai"
 
 
-def _file_to_parts(rf, provider: str) -> list[dict]:
+def _file_to_parts(rf, provider: str, source: str = "") -> list[dict]:
     """Turn one prepared file into OpenAI-style content part(s).
 
     TWO BRANCHES. Every prepared file used to be a PDF, whatever it started
@@ -299,13 +303,26 @@ def _file_to_parts(rf, provider: str) -> list[dict]:
     speaks, so there is no provider question to answer. The parameter is kept
     only because callers pass it.
     """
+    # The name is said in words: a file part's own filename does not reach every model.
+    name = source or rf.name
+    header = f"--- Document file name: {name} ---"
     if rf.kind == "sheet":
         text = rf.path.read_text(encoding="utf-8")
-        return [{"type": "text", "text": f"--- {rf.name} ---\n{text}"}]
+        parts = [{"type": "text", "text": f"{header}\n{text}"}]
+        if rf.companion:
+            # Charts and pictures cannot be written as text, so the same workbook
+            # goes as a PDF too.
+            pdf = rf.path.parent / rf.companion
+            b64 = base64.b64encode(pdf.read_bytes()).decode("ascii")
+            parts += [{"type": "text", "text": f"--- {name}, the same workbook as a PDF, for its charts and pictures. "
+                                               "It is one document with the text above. ---"},
+                      {"type": "file", "file": {"filename": rf.companion,
+                                                "file_data": f"data:application/pdf;base64,{b64}"}}]
+        return parts
 
     data = rf.path.read_bytes()
     b64 = base64.b64encode(data).decode("ascii")
-    return [{
+    return [{"type": "text", "text": header}, {
         "type": "file",
         "file": {
             "filename": rf.name,
@@ -396,12 +413,42 @@ def run_extraction(
         outcome.merge_report = report
     # The whole workbooks go beside the picture, after the model's answer — it
     # neither sees nor writes them (services/ccm_tables.py).
+    ccm = _finish_picture(ccm, rendered, base_ccm)
     ccm, _tables_report = ccm_tables.attach(ccm, rendered, base_ccm)
     outcome.ok = True
     outcome.ccm = ccm
     outcome.output_checks = check_ccm(ccm)
     outcome.run_meta["params"] = count_params(ccm)
     return outcome
+
+
+def _source_names(rendered) -> dict[str, str]:
+    """The name each prepared file was uploaded under, keyed by the prepared name."""
+    rows = {r.get("id"): r for r in (getattr(rendered, "manifest", None) or []) if isinstance(r, dict)}
+    out = {}
+    for rf in rendered.files:
+        row = rows.get(getattr(rf, "sel_id", "")) or {}
+        out[rf.name] = row.get("source") or rf.name
+    return out
+
+
+def _finish_picture(ccm: dict, rendered, base_ccm: dict | None = None) -> dict:
+    """What the app settles after the model's answer: every narrative under one
+    matter, and each document named as the file it came from."""
+    if base_ccm and base_ccm.get(matters.KEY) and not ccm.get(matters.KEY):
+        ccm = {**ccm, matters.KEY: base_ccm[matters.KEY]}   # an addition never loses the grouping
+    ccm = matters.normalise(ccm)
+    names = _source_names(rendered)
+    known = {}
+    for prepared, source in names.items():
+        known[prepared.lower()] = source
+        known[source.lower()] = source
+    for d in ccm.get("documents") or []:
+        if isinstance(d, dict):
+            said = str(d.get("filename") or "").strip().lower()
+            if said in known:
+                d["filename"] = known[said]
+    return ccm
 
 
 def _parse_json(text: str) -> dict | None:
@@ -511,6 +558,7 @@ def stream_extraction(rendered, model_id: str, max_tokens: int | None = None,
     report = None
     if base_ccm is not None:
         ccm, report = _merge(base_ccm, ccm)
+    ccm = _finish_picture(ccm, rendered, base_ccm)
     ccm, tables_report = ccm_tables.attach(ccm, rendered, base_ccm)
     yield {"type": "complete", "ok": True, "ccm": ccm,
            "merge_report": report,

@@ -13,7 +13,7 @@ from app.core import security
 from app.core.config import DEFAULT_EXTRACTION_MODEL
 from app.routers.auth import current_user
 from app.routers.extraction import _manifest_path, _rendered_from_prepared
-from app.services import activity, compliance, doc_text, task_models
+from app.services import activity, compliance, doc_text, practice, task_models
 from app.services import auth as auth_svc
 from app.storage import disk
 from app.storage.repositories import CaseRepo, CCMRepo
@@ -80,7 +80,7 @@ def create_review(client: str = Form(...), case: str = Form(...), document: Uplo
             if i == 0 and ext.lower() not in (".docx", ".pdf", ".txt", ".md"):
                 raise HTTPException(400, "The document to check must be Word (.docx) or PDF.")
             if ext.lower() not in doc_text.READABLE:
-                raise HTTPException(400, f"“{name}” cannot be read here. Use Word (.docx), PDF, Excel (.xlsx) or text.")
+                raise HTTPException(400, f"“{name}” cannot be read here. Use Word (.docx), PDF, Excel or text.")
             n = 2
             while name in names:                    # two files of one name are two files
                 name, n = f"{stem} ({n}){ext}", n + 1
@@ -197,6 +197,33 @@ def suggestion(review_id: str, body: SuggestionBody, user=Depends(current_user))
                                                      by_user=user.display_name or user.username)}
     except compliance.Refused as exc:
         raise HTTPException(400, str(exc)) from exc
+
+
+class AnswerBody(BaseModel):
+    key: str = Field(min_length=1, max_length=60)
+    parts: dict[str, str]
+
+
+@compliance_router.post("/reviews/{review_id}/answers")
+def answer(review_id: str, body: AnswerBody, user=Depends(current_user)):
+    where = _review(user, review_id)
+    try:
+        return {"answers": compliance.answer(*where, review_id, body.key, body.parts,
+                                             by_user=user.display_name or user.username)}
+    except compliance.Refused as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@compliance_router.get("/practice-answers")
+def practice_answers(client_id: str, user=Depends(current_user)):
+    return {"answers": practice.read(auth_svc.team_for_request(user, None), client_id)}
+
+
+@compliance_router.delete("/practice-answers/{key}")
+def remove_practice_answer(key: str, client_id: str, user=Depends(current_user)):
+    team = auth_svc.team_for_request(user, None)
+    practice.remove(team, key)
+    return {"answers": practice.read(team, client_id)}
 
 
 @compliance_router.delete("/reviews/{review_id}/acknowledgements/{ack_id}")

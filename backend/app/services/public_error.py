@@ -34,7 +34,7 @@ def public_error(raw) -> str:
     m = _STATUS.match(text)
     if m:
         code = int(m.group(1))
-        if code == 413 or "context length" in text.lower():
+        if code == 413 or re.search(r"context length|prompt is too long|context window", text, re.I):
             return TOO_LONG
         if code in (401, 402, 403):
             return ACCOUNT

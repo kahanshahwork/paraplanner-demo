@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { matterGroups, isGroup } from "../matters";
+import "../matters.css";
 
 /** Editable panels: goals/reasons/scope (verbatim), observations, subjects. */
 
@@ -61,7 +63,7 @@ function SubjectRow({ s, editor }) {
 }
 
 // ----------------------------------------------------------- Narratives -----
-export function NarrativesPanel({ narratives, subjects, editor }) {
+export function NarrativesPanel({ narratives, matters, subjects, editor }) {
   const [adding, setAdding] = useState(false);
   const owners = [
     ...subjects.map((s) => ({ key: s.subject_id, name: s.display_name })),
@@ -86,9 +88,18 @@ export function NarrativesPanel({ narratives, subjects, editor }) {
         <div className="empty">No goals, reasons, or scope statements captured. Add any the documents state.</div>
       )}
 
-      {narratives.map((n) => (
-        <NarrativeCard key={n.narrative_id} n={n} owners={owners} editor={editor} />
-      ))}
+      {matterGroups(narratives, matters).map((g) => {
+        const cards = g.items.map((n) => <NarrativeCard key={n.narrative_id} n={n} owners={owners} editor={editor} />);
+        if (!isGroup(g)) return cards[0];
+        return (
+          <section key={g.id} className="matter">
+            <div className="matter-head"><strong>{g.title || "Same matter"}</strong>
+              <span className="muted">{g.items.length} statement{g.items.length === 1 ? "" : "s"}</span></div>
+            {g.differs && <div className="matter-differs">{g.differs}</div>}
+            <div className="vstack">{cards}</div>
+          </section>
+        );
+      })}
 
       <p className="muted" style={{ fontSize: 12 }}>
         Goals, reasons, and scope are carried verbatim from the documents. Add any the model missed, or correct wording to match the source exactly.

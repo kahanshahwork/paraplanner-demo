@@ -90,9 +90,8 @@ def _cell_text(tc) -> str:
     return "\n".join(x for x in paras).strip()
 
 
-def read_docx(data: bytes) -> tuple[str | None, list[list[list[str]]]]:
-    """→ (review ref or None, tables) where each table is a list of rows and each
-    row a list of cell texts."""
+def body_of(data: bytes):
+    """The body of a returned Word file, opened safely."""
     if not data or len(data) > MAX_BYTES:
         raise AnswerFileError("That file is empty or too large to be the returned query document.")
     try:
@@ -116,6 +115,13 @@ def read_docx(data: bytes) -> tuple[str | None, list[list[list[str]]]]:
     body = root.find(W + "body")
     if body is None:
         raise AnswerFileError("That document has no content to read.")
+    return body
+
+
+def read_docx(data: bytes) -> tuple[str | None, list[list[list[str]]]]:
+    """→ (review ref or None, tables) where each table is a list of rows and each
+    row a list of cell texts."""
+    body = body_of(data)
 
     review_ref = None
     tables: list[list[list[str]]] = []

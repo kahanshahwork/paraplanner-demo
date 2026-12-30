@@ -6,10 +6,11 @@ stored per case, regenerable at will, disposed (dismiss / edit / add) by the
 paraplanner, and finally exported as the query pack sent to the adviser.
 """
 from fastapi import Depends, APIRouter, HTTPException, UploadFile, File, Request
+from fastapi.responses import Response
 from pydantic import BaseModel
 from typing import Optional
 import time as _time
-from app.services import telemetry
+from app.services import answers_import, question_file, telemetry
 from app.services import cancel
 from app.services import activity   # the desktop pets: what is running, how it ended
 
@@ -182,6 +183,7 @@ class FindingPatch(BaseModel):
     status: Optional[str] = None      # open | dismissed | resolved | answered
     query: Optional[str] = None
     resolution: Optional[str] = None  # the adviser's answer, recorded verbatim
+    parts: Optional[dict[str, str]] = None  # answers to some of its questions, by their order
 
 
 @readiness_router.patch("/clients/{client_id}/cases/{case_id}/review/findings/{finding_id}")
@@ -196,14 +198,15 @@ def patch_finding(client_id: str, case_id: str, finding_id: str, body: FindingPa
     team_id = _team_of(user, team)
     patch = {k: v for k, v in body.model_dump().items() if v is not None}
     reason = patch.pop("reason", "")
-    review = readiness.patch_finding(client_id, case_id, finding_id, patch, team=team_id)
+    review = readiness.patch_finding(client_id, case_id, finding_id,
+                                     {**patch, "by": user.display_name or user.username}, team=team_id)
     if review is None:
         raise HTTPException(404, "finding not found")
     f = next((x for x in review.get("findings", []) if x.get("finding_id") == finding_id), None)
     if f and patch.get("status") == "dismissed":
         set_aside.add(team_id, client_id, case_id, title=f.get("title") or f.get("query"), what=f.get("query", ""),
                       reason=reason, by=user.display_name or user.username, source="review")
-    elif f and (patch.get("status") or patch.get("resolution")):
+    elif f and (patch.get("status") or patch.get("resolution") or patch.get("parts")):
         set_aside.remove(team_id, client_id, case_id, f.get("title") or f.get("query"))
     return review
 
@@ -263,6 +266,19 @@ async def _read_answers_upload(file: UploadFile) -> dict:
         raise HTTPException(400, str(e))
 
 
+@readiness_router.get("/clients/{client_id}/cases/{case_id}/questions.docx")
+def question_document(client_id: str, case_id: str, user=Depends(current_user), team: Optional[str] = None):
+    """Every open question of the case, from all three steps, as one Word file."""
+    team_id = _team_of(user, team)
+    if not CaseRepo(team_id).get(client_id, case_id):
+        raise HTTPException(404, "case not found")
+    data = question_file.create(team_id, client_id, case_id)
+    if data is None:
+        raise HTTPException(404, "Nothing is open on this case, so there is nothing to ask.")
+    return Response(data, media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    headers={"Content-Disposition": 'attachment; filename="Questions for you.docx"'})
+
+
 @readiness_router.post("/clients/{client_id}/cases/{case_id}/review/answers/preview")
 async def preview_answers(client_id: str, case_id: str, file: UploadFile = File(...),
                           user=Depends(current_user), team: Optional[str] = None):
@@ -272,6 +288,14 @@ async def preview_answers(client_id: str, case_id: str, file: UploadFile = File(
     if not CaseRepo(team_id).get(client_id, case_id):
         raise HTTPException(404, "case not found")
     review = readiness.get_review(client_id, case_id, team=team_id)
+    # The questions file of the case is read by its own mark; an older review file as before.
+    data = await file.read(MAX_ANSWER_FILE + 1)
+    try:
+        if question_file.ref_of(question_file.paragraphs(data)):
+            return question_file.read(team_id, client_id, case_id, data)
+    except answers_import.AnswerFileError as e:
+        raise HTTPException(400, str(e)) from e
+    await file.seek(0)
     if not review:
         raise HTTPException(404, "there is no review for this case yet")
     parsed = await _read_answers_upload(file)
@@ -303,6 +327,10 @@ def apply_answers(client_id: str, case_id: str, body: AnswersApply,
     team_id = _team_of(user, team)
     if not CaseRepo(team_id).get(client_id, case_id):
         raise HTTPException(404, "case not found")
+    if (body.file_review_id or "").startswith("qf_"):
+        applied = question_file.apply(team_id, client_id, case_id, body.file_review_id,
+                                      [i.model_dump() for i in body.items], by=user.display_name or user.username)
+        return {"review": readiness.get_review(client_id, case_id, team=team_id), "applied": applied}
     current = readiness.get_review(client_id, case_id, team=team_id)
     if not current:
         raise HTTPException(404, "there is no review for this case yet")

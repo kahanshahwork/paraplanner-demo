@@ -4,6 +4,13 @@ One file, newest first. Each section is the former `docs/ParaIQ-Changelog-v<vers
 
 ---
 
+# Next: figures the app works out, and money that adds up
+
+- A draft now starts with one short call that lists the sums it needs. The app does them from the dated rules in the kit and keeps the working under "Figures worked out".
+- Sums: income tax, salary sacrifice and deducted contributions, concessional cap room, after-tax limit with bring-forward, fee comparison. No long-term projections.
+- The app checks that no pot of money is used for more than it holds, and that table totals add up.
+- Where the knowledge base holds approved standard wording, the app puts it into the draft word for word.
+
 # Next: the question first, plain words, and accept, change or reject
 
 - Initial review, draft and compliance: each query shows its question first, to put to the adviser, answered with a press or a line. What was found and why sits under "Full detail".

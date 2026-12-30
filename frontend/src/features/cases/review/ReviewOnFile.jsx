@@ -14,6 +14,8 @@ import { byOwner, docName, narrativeKind, narrativeText, scopeNames, showValue, 
 import { reviewItems } from "./onFile";
 import "./onFile.css";
 import "../../fixes/fixes.css";
+import { matterGroups, isGroup } from "../matters";
+import "../matters.css";
 
 const NAMES = { must: "Blocking", good: "Check", idea: "Strategy the facts point to" };
 
@@ -114,7 +116,7 @@ function body(item, onPatch, caseId) {
     return (
       <>
         {dismissed && r.set_aside_reason && <><h4>Set aside because</h4><p>{r.set_aside_reason}</p></>}
-        <Asks asks={asks} saved={r.resolution} onSave={dismissed ? null : (resolution) => onPatch(item.id, { resolution, status: "resolved" })} />
+        <Asks asks={asks} titled={item.source === "confirmation" ? asks[0].ask : ""} saved={r.resolution} parts={r.parts} onSave={dismissed ? null : (parts) => onPatch(item.id, { parts })} />
         <FullDetail>
           {found.length > 0 && <><h4>What we found</h4><Points list={found} /></>}
           {holds.length > 0 && <><h4>What the file holds</h4><Points list={holds} /></>}
@@ -156,12 +158,20 @@ function ClientFile({ ccm }) {
         <section>
           <h2>Goals, reasons and instructions</h2>
           <table><thead><tr><th className="cf-k">Kind</th><th>In the words used</th><th className="cf-w">Who</th></tr></thead>
-            <tbody>{narratives.map((n) => (
-              <tr key={n.narrative_id} data-anchor={n.narrative_id}>
-                <td>{narrativeKind(n)}</td><td>{narrativeText(n)}</td>
-                <td>{n.subject_scope ? scopeNames(ccm, n.subject_scope) : ""}</td>
-              </tr>
-            ))}</tbody></table>
+            {matterGroups(narratives, ccm.matters).map((g) => (
+              <tbody key={g.id}>
+                {isGroup(g) && (
+                  <tr className="cf-matter"><th colSpan={3}>{g.title || "Same matter"}
+                    {g.differs && <div className="cf-conflict">{g.differs}</div>}</th></tr>
+                )}
+                {g.items.map((n) => (
+                  <tr key={n.narrative_id} data-anchor={n.narrative_id}>
+                    <td>{narrativeKind(n)}</td><td>{narrativeText(n)}</td>
+                    <td>{n.subject_scope ? scopeNames(ccm, n.subject_scope) : ""}</td>
+                  </tr>
+                ))}
+              </tbody>
+            ))}</table>
         </section>
       )}
       {(ccm.areas || []).filter((a) => a.parameters?.length).map((a) => (

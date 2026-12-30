@@ -27,6 +27,7 @@ function Body({ item, fixBox, asking, onAck, onWithdraw, prepared }) {
       {e?.source_reference && <><h4>What the rule asks</h4><p>{e.title}. {e.source_reference}</p></>}
       {item.line && <><h4>{item.source === "practice" ? "What it would add" : "What we found"}</h4><Points text={item.line} /></>}
       <Confirm items={e?.confirm} />
+      {item.put && <p className="muted">{item.put}</p>}
       {item.earlier && <p><strong>Already in the draft's notes:</strong> {item.earlier.title} ({item.earlier.status}).</p>}
       {item.figures?.length > 0 && item.source !== "sum" && (
         <><h4>Figures with no clear source</h4>
@@ -51,7 +52,7 @@ function Body({ item, fixBox, asking, onAck, onWithdraw, prepared }) {
 
 /** The advice itself with every comment on it, filtered by the three standards. Where the
     advice is a draft made here, each comment carries its ready wording or its request. */
-export default function ReportOnDocument({ rec, onAck, onWithdraw, onChoose }) {
+export default function ReportOnDocument({ rec, onAck, onWithdraw, onChoose, onAnswered }) {
   const [doc, setDoc] = useState(undefined);
   const [draft, setDraft] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -76,11 +77,16 @@ export default function ReportOnDocument({ rec, onAck, onWithdraw, onChoose }) {
     catch (e) { setError(String(e.message || e)); }
     await load();
   }, [draftId, load]);
-  const save = async (key, answer) => {
-    try { await api.patchDraftIssue(draftId, key, { answer }); await load(); }
+  const save = async (key, answer, parts) => {
+    try { await api.patchDraftIssue(draftId, key, { answer, ...(parts ? { parts } : {}) }); await load(); }
     catch (e) { setError(String(e.message || e)); }
   };
   const answers = draft?.inputs || {};
+  // A review of an uploaded document has no draft, so its answers are kept with the report.
+  const answer = async (key, parts) => {
+    try { await api.answerCompliance(rec.review_id, key, parts); await onAnswered(); }
+    catch (e) { setError(String(e.message || e)); }
+  };
 
   const apply = async (ids) => {
     setBusy(true); setError("");
@@ -120,9 +126,11 @@ export default function ReportOnDocument({ rec, onAck, onWithdraw, onChoose }) {
         );
       }
       if (i.done) return null;
-      if (!draft) return asks.length ? <Asks asks={asks} /> : null;
+      if (!draft) return asks.length ? <Asks asks={asks} saved={rec.answers?.[i.id]?.text || ""} parts={rec.answers?.[i.id]?.parts}
+                                        onSave={(parts) => answer(i.id, parts)} /> : null;
       return <FixBox fix={fix} asks={asks} preparing={preparing.includes(key)} busy={busy || moving} full={full}
-                     answer={answers[key] || ""} onApply={() => apply([key])} onAnswer={(a) => save(key, a)} onPrepare={() => prepare([matter(i)])} />;
+                     answer={answers[key] || ""} onApply={() => apply([key])} onAnswer={(a) => save(key, a)} onPrepare={() => prepare([matter(i)])}
+                     parts={draft.input_parts?.[key]} onParts={(parts, words) => save(key, words, parts)} />;
     };
     const first = i.entry ? steps(i.entry)[0] : null;
     const asked = asks.length ? requestText({ asks, why: fix?.why || i.entry?.finding, from: fix?.from || first?.who })

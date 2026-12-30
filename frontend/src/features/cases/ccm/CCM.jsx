@@ -5,6 +5,9 @@ import { money } from "../format";
 import TablesPanel from "../TablesPanel";
 import { tablesOf, tableByDoc } from "../tables";
 import "./ccm.css";
+import { matterGroups, isGroup } from "../matters";
+import { narrativeKind, narrativeText } from "../record";
+import "../matters.css";
 
 /* The saved, versioned client record — read-only by design. Editing happens at
    the Verify gate; this page is what the SoA is written FROM, shown as it is
@@ -190,19 +193,30 @@ export default function CCM() {
 
         {tab === "narratives" && (
           <div className="ccm-list">
-            {(ccm.narratives || []).map((n) => (
-              <div key={n.narrative_id} className="ccm-listitem">
-                <div className="ccm-narrtype">{(n.type || "narrative").replace(/_/g, " ")}</div>
-                <div className="ccm-narrtext">{n.text}</div>
-                {n.structured && (
-                  <div className="ccm-structured">
-                    {Object.entries(n.structured).map(([k, v]) => (
-                      v != null && v !== "" ? (
-                        <span key={k}><em>{k.replace(/_/g, " ")}:</em> {String(v)}</span>
-                      ) : null
-                    ))}
-                  </div>
+            {matterGroups(ccm.narratives, ccm.matters).map((g) => (
+              <div key={g.id} className={isGroup(g) ? "matter" : undefined}>
+                {isGroup(g) && (
+                  <>
+                    <div className="matter-head"><strong>{g.title || "Same matter"}</strong>
+                      <span className="muted">{g.items.length} statement{g.items.length === 1 ? "" : "s"}</span></div>
+                    {g.differs && <div className="matter-differs">{g.differs}</div>}
+                  </>
                 )}
+                {g.items.map((n) => (
+                  <div key={n.narrative_id} className="ccm-listitem">
+                    <div className="ccm-narrtype">{narrativeKind(n)}</div>
+                    <div className="ccm-narrtext">{narrativeText(n)}</div>
+                    {n.structured && (
+                      <div className="ccm-structured">
+                        {Object.entries(n.structured).map(([k, v]) => (
+                          v != null && v !== "" && typeof v !== "object" ? (
+                            <span key={k}><em>{k.replace(/_/g, " ")}:</em> {String(v)}</span>
+                          ) : null
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                ))}
               </div>
             ))}
           </div>

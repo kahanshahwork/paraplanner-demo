@@ -23,9 +23,10 @@ import os
 import re
 import uuid
 
-from app.services import asks, date_checks, set_aside
+from app.services import answers_state, asks, date_checks, practice, set_aside
 from app.core.config import DEFAULT_FIRM, MODEL_REGISTRY
 from app.storage import paths, disk
+from app.services import partial_json
 from app.storage.repositories import CCMRepo, ExtractionRepo
 from app.services import roa_case, roa_inputs
 from app.services.readiness_res import readiness_system_prompt, res_info
@@ -39,19 +40,11 @@ VALID_KINDS = {"missing", "conflict", "unclear", "confirmation_needed", "unbinda
 VALID_SEVERITIES = {"blocking", "attention"}
 VALID_GROUPS = {"blocking", "conflicts", "unclear"}
 
-# Headroom left for the model's own output after the prompt. If the prompt plus
-# this does not fit the model's context, the call is refused BEFORE it is sent:
-# an oversized prompt is silently truncated upstream, and a review run against a
-# half-delivered requirement index would report absences that are not real.
-#
-# 16k was far too small and produced a failure that looked like a different bug.
-# A real case reports dozens of findings — each with a title, detail, drafted
-# query, requirement_source and refers_to — plus a section_feasibility entry per
-# heading and a nominated_strategies block. One observed run was building 57
-# findings and ~16 sections when it hit the ceiling mid-object, so json.loads
-# failed on a document that was perfectly well-formed as far as it got. The
-# error then blamed the SHAPE of the answer rather than its length.
-REVIEW_MAX_OUTPUT = int(os.getenv("PP_REVIEW_MAX_OUTPUT", "64000"))
+# Room that must be left for the answer before the review is sent. It does not limit
+# the answer: that may run to whatever the model and its host allow. A prompt that
+# does not leave this much is refused, because an oversized one is silently trimmed
+# upstream and a review of half the requirement index reports absences that are not real.
+REVIEW_ROOM = 64_000
 
 
 def _now() -> str:
@@ -75,6 +68,7 @@ def patch_finding(client_id: str, case_id: str, finding_id: str, patch: dict,
     if not review:
         return None
     allowed = {"status", "query", "resolution", "answer_source"}
+    given = patch.get("parts")
     for coll in ("findings", "confirmations", "candidates"):
         for item in review.get(coll, []):
             iid = item.get("finding_id") or item.get("confirmation_id") or item.get("candidate_id")
@@ -83,10 +77,25 @@ def patch_finding(client_id: str, case_id: str, finding_id: str, patch: dict,
                     if k in allowed:
                         item[k] = v
                 if "query" in patch:
-                    f.pop("asks", None)          # the person's own wording is now the question
+                    item.pop("asks", None)       # the person's own wording is now the question
+                    item.pop("parts", None)
+                    item.pop("partial", None)
                 if "resolution" in patch:
+                    item.pop("parts", None)      # one answer in the person's words covers it
+                    item.pop("partial", None)
+                    item.pop("answered_with", None)
                     item["answered_at"] = _now()
+                if given:
+                    text, complete = answers_state.set_parts(item, given)
+                    item["resolution"], item["partial"] = text, bool(text) and not complete
+                    item["status"] = "resolved" if complete else "open"
+                    item.pop("answered_with", None)
+                    item["answered_at"] = _now()
+                    practice.record(team, client_id, item.get("asks"), item["parts"], by=str(patch.get("by") or ""))
+                if patch.get("status") == "open" and "resolution" not in patch and not given:
+                    item.pop("answered_with", None)
                 item["edited_at"] = _now()
+                answers_state.settle(review)
                 _recount(review)   # a dismissed or answered finding leaves the counts
                 save_review(client_id, case_id, review, team=team, firm=firm)
                 return review
@@ -257,6 +266,10 @@ def _validate(parsed: dict) -> dict:
     for i, c in enumerate(parsed["confirmations"]):
         c.setdefault("confirmation_id", f"c{i+1}")
         c.setdefault("status", "open")
+    answers_state.link(parsed)
+    for f in parsed["findings"]:
+        if f.get("asked_in") and not f["asks"]:
+            f["query"] = ""          # its question is the one it points to
     for i, x in enumerate(parsed["candidates"]):
         x.setdefault("candidate_id", f"x{i+1}")
     # Silence means held: the spec makes an omitted heading a positive statement,
@@ -372,11 +385,11 @@ def _fit_check(ccm_text: str, model_id: str) -> dict:
         "prompt_tokens_est": total,
         "context": context,
     }
-    if context and total + REVIEW_MAX_OUTPUT > context:
+    if context and total + REVIEW_ROOM > context:
         info["error"] = (
             f"The review does not fit this model. The instructions and CCM come to "
             f"about {total:,} tokens and {label} holds {context:,}, "
-            f"leaving no room for the {REVIEW_MAX_OUTPUT:,}-token answer. "
+            f"leaving no room for the answer. "
             f"Choose a longer-context model."
         )
     return info
@@ -442,7 +455,8 @@ def _stream_review_inner(client_id: str, case_id: str, model_id: str,
     # a note can never be what tips a review over the model's limit unseen.
     ccm_text = (_render_ccm(ccm) + _record_of_advice_run(client_id, case_id, team, ccm)
                 + (run_instruction.for_review(instruction) or "")
-                + "\n\n" + set_aside.block(set_aside.read(team, client_id, case_id))).rstrip()
+                + "\n\n" + set_aside.block(set_aside.read(team, client_id, case_id))
+                + "\n\n" + practice.block(practice.read(team, client_id))).rstrip()
     ship = _fit_check(ccm_text, model_id)
     if "error" in ship:
         yield {"type": "error", "reason": "too_large", "error": ship["error"], "sizing": ship,
@@ -483,7 +497,7 @@ def _stream_review_inner(client_id: str, case_id: str, model_id: str,
     from app.services.reasoning_signal import ReasoningSignal
     _thinking = ReasoningSignal()
     for ev in router.stream(model_id=model_id, messages=messages,
-                            max_tokens=REVIEW_MAX_OUTPUT, temperature=0.0,
+                            max_tokens=None, temperature=0.0,
                             reasoning_effort=reasoning_effort):
         kind = ev.get("type")
         if kind == "reasoning":
@@ -517,39 +531,35 @@ def _stream_review_inner(client_id: str, case_id: str, model_id: str,
 
     # Truncation first. A review cut off mid-object is well-formed JSON as far as
     # it got, so json.loads fails and the natural conclusion is "the model can't
-    # follow the output spec" — which is wrong, and sends you tuning the kit
-    # instead of raising a number.
-    if finish_reason == "length":
-        yield {"type": "error", "reason": "truncated", "sizing": ship,
-               "run_meta": _run_meta(),
-               "tokens_in": tokens_in, "tokens_out": tokens_out,
-               "raw_tail": text[-400:],
-               "error": (f"The review was cut off at the output limit "
-                         f"({tokens_out:,} of {REVIEW_MAX_OUTPUT:,} tokens), so the answer is "
-                         f"incomplete. This case has more findings than the allowance holds. "
-                         f"Please tell your supplier.")}
-        return
-
+    # follow the output spec" — which is wrong. What it finished is kept, and the
+    # review says on its face that it is incomplete.
     body = _strip_fences(text)
+    incomplete = None
     try:
         parsed = json.loads(body)
     except Exception:
-        # Distinguish "cut off" from "wrong shape" even when the provider does
-        # not report finish_reason: an answer that starts as valid JSON and
-        # never closes its braces was truncated, whatever the metadata says.
-        if _looks_truncated(body):
-            yield {"type": "error", "reason": "truncated", "sizing": ship,
+        parsed = None
+    if parsed is None or finish_reason == "length":
+        if finish_reason == "length" or _looks_truncated(body):
+            kept = parsed if isinstance(parsed, dict) else partial_json.salvage(body)
+            if not kept or not (kept.get("findings") or kept.get("confirmations")):
+                yield {"type": "error", "reason": "truncated", "sizing": ship,
+                       "run_meta": _run_meta(),
+                       "tokens_in": tokens_in, "tokens_out": tokens_out,
+                       "raw_tail": text[-400:],
+                       "error": (f"The review was cut off after {tokens_out:,} tokens, the most this "
+                                 f"model could write, before any query was finished. Run it again, "
+                                 f"and tell your supplier if it happens again.")}
+                return
+            parsed = kept
+            incomplete = (f"This review is incomplete. It reached the most this model could write "
+                          f"({tokens_out:,} tokens). What it finished is shown; more may be missing. "
+                          f"Run it again before relying on it as the full list.")
+        else:
+            yield {"type": "error", "reason": "bad_json", "raw_head": text[:800],
                    "run_meta": _run_meta(),
-                   "tokens_in": tokens_in, "tokens_out": tokens_out,
-                   "raw_tail": text[-400:],
-                   "error": (f"The review was cut off mid-answer after {tokens_out:,} tokens "
-                             f"(allowance {REVIEW_MAX_OUTPUT:,}), so the answer is incomplete. "
-                             f"Please tell your supplier.")}
+                   "sizing": ship, "error": "The review model did not return valid JSON."}
             return
-        yield {"type": "error", "reason": "bad_json", "raw_head": text[:800],
-               "run_meta": _run_meta(),
-               "sizing": ship, "error": "The review model did not return valid JSON."}
-        return
 
     review = _validate(parsed)
     review["review_id"] = f"rev_{uuid.uuid4().hex[:10]}"
@@ -560,6 +570,10 @@ def _stream_review_inner(client_id: str, case_id: str, model_id: str,
     review["draft_run_id"] = draft_run_id
     review["ccm_version"] = version if source == "ccm" else ccm.get("_version", 0)
     review["generated_at"] = _now()
+    if incomplete:
+        review["incomplete"] = incomplete
+    else:
+        review.pop("incomplete", None)
     review["model"] = model_id
     review["reasoning_effort"] = reasoning_effort
     # Kept on the run it was sent with, so the history can show it beside that run.
@@ -674,12 +688,31 @@ def apply_answers(client_id: str, case_id: str, items: list[dict], *, team: str,
         ans = (it.get("answer") or "").strip()
         if not item or not ans:
             continue
-        item["resolution"] = ans
-        item["status"] = "resolved"
+        # A query of several questions is answered only when each is: ticks for some
+        # of them are taken part by part.
+        asked = item.get("asks") or []
+        given = {}
+        if len(asked) > 1:
+            for line in ans.splitlines():
+                i = next((i for i, q in enumerate(asked) if line.startswith(q["ask"])), None)
+                if i is None:
+                    given = {}                  # words of the adviser's own answer the query whole
+                    break
+                given[str(i)] = line[len(asked[i]["ask"]):].strip()
+        if given:
+            text, complete = answers_state.set_parts(item, given)
+            item["resolution"], item["partial"] = text, not complete
+            item["status"] = "resolved" if complete else "open"
+        else:
+            item.pop("parts", None)
+            item.pop("partial", None)
+            item["resolution"] = ans
+            item["status"] = "resolved"
         item["answered_at"] = _now()
         item["edited_at"] = _now()
         item["answer_source"] = "word"
         done += 1
+    answers_state.settle(review)
     _recount(review)
     save_review(client_id, case_id, review, team=team, firm=firm)
     review["_applied"] = done

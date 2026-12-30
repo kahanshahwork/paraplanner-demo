@@ -37,12 +37,10 @@ export function paramsOfTable(ccm, table) {
   return out;
 }
 
-/** What needs the person's attention: tables updated since or gone from the case,
- *  and tables the later models are not sent because of size. */
+/** What needs the person's attention: tables updated since or gone from the case. */
 export function tableAttention(ccm, meta) {
   const state = meta?.state || {};
   const updated = tablesOf(ccm).filter((t) => state[t.table_id]?.state === "updated");
   const gone = tablesOf(ccm).filter((t) => state[t.table_id]?.state === "removed");
-  const omitted = meta?.budget?.omitted || [];
-  return { updated, gone, omitted, any: updated.length + gone.length + omitted.length > 0 };
+  return { updated, gone, any: updated.length + gone.length > 0 };
 }

@@ -3,6 +3,19 @@
  * its own. Each matter appears once: a finding, a confirmation or a strategy the facts
  * point to, pointed at the value or the words it is about.
  */
+import { isAnswered } from "../../annotate/asks.js";
+
+/** How one matter's question hangs on another's, in words. */
+export function linkedSays(review, item) {
+  const id = (x) => x.finding_id || x.confirmation_id;
+  const all = [...(review?.findings || []), ...(review?.confirmations || [])];
+  const name = (x) => x.title || x.asked_as || id(x);
+  const under = all.filter((x) => (item.asked_in || []).includes(id(x))).map(name);
+  const covers = all.filter((x) => (x.asked_in || []).includes(id(item))).map(name);
+  return [under.length && `Answered with the question under: ${under.join("; ")}.`,
+          covers.length && `This answer also settles: ${covers.join("; ")}.`].filter(Boolean).join(" ");
+}
+
 const LEVEL = { blocking: "must", attention: "good" };
 
 export const keysOf = (f) => [...(f.refers_to?.parameters || []), ...(f.refers_to?.narratives || [])];
@@ -12,13 +25,13 @@ export function reviewItems(review, { showDismissed = false } = {}) {
   for (const f of review?.findings || []) {
     if (f.status === "dismissed" && !showDismissed) continue;
     out.push({ id: f.finding_id, source: "finding", level: LEVEL[f.severity] || "good", title: f.title || f.query || "Matter",
-               line: f.query || f.detail || "", keys: keysOf(f), done: !!f.resolution || f.status !== "open",
-               tag: f.resolution ? "Answered" : f.status === "dismissed" ? "Set aside" : "", raw: f });
+               line: f.query || f.detail || "", keys: keysOf(f), done: isAnswered(f) || f.status !== "open",
+               tag: isAnswered(f) ? "Answered" : f.status === "dismissed" ? "Set aside" : f.partial ? "Partly answered" : "", raw: f });
   }
   for (const c of review?.confirmations || []) {
     out.push({ id: c.confirmation_id, source: "confirmation", level: "good", title: c.asked_as || "To confirm",
-               line: c.means || "", keys: keysOf(c), done: !!c.resolution || c.status !== "open",
-               tag: c.resolution ? "Answered" : "To confirm", raw: c });
+               line: c.means || "", keys: keysOf(c), done: isAnswered(c) || c.status !== "open",
+               tag: isAnswered(c) ? "Answered" : "To confirm", raw: c });
   }
   for (const x of review?.candidates || []) {
     out.push({ id: x.candidate_id, source: "candidate", level: "idea", title: x.strategy_name || x.strategy_id,

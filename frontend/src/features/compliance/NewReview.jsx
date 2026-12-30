@@ -13,7 +13,7 @@ import "../draft/draft.css";
 import "./compliance.css";
 
 const DOC_TYPES = ".docx,.pdf";
-const FILE_TYPES = ".docx,.pdf,.xlsx,.txt,.md,.csv";
+const FILE_TYPES = ".docx,.pdf,.xlsx,.xlsm,.xls,.xlsb,.ods,.txt,.md,.csv,.tsv";
 const typed = (f, list) => list.split(",").some((x) => f.name.toLowerCase().endsWith(x));
 
 /** Choose or drop files. `multiple` keeps what is already there. */
@@ -92,7 +92,7 @@ export default function NewReview() {
   const take = (list, types, then) => {
     const good = list.filter((f) => typed(f, types));
     const wrong = list.find((f) => !typed(f, types));
-    setError(wrong ? `“${wrong.name}” cannot be read here. Use ${types === DOC_TYPES ? "Word (.docx) or PDF" : "Word (.docx), PDF, Excel (.xlsx) or text"}.` : "");
+    setError(wrong ? `“${wrong.name}” cannot be read here. Use ${types === DOC_TYPES ? "Word (.docx) or PDF" : "Word (.docx), PDF, Excel or text"}.` : "");
     if (good.length) then(good);
   };
   const uploads = from === "uploads";

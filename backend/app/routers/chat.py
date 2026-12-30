@@ -614,7 +614,7 @@ def _room_report(chat: dict, team_id: str) -> dict:
     prompt from the kit and CCM and nothing else.
     """
     from app.services import model_router as _mr
-    from app.core.config import (MAX_OUTPUT_TOKENS, ROOM_WARN_TOKENS,
+    from app.core.config import (ROOM_WARN_TOKENS,
                                  ROOM_FLOOR_TOKENS)
     from app.services import task_models as _tm
 
@@ -632,7 +632,7 @@ def _room_report(chat: dict, team_id: str) -> dict:
     return {
         "room_known": True,
         "room_left": room,
-        "max_output": MAX_OUTPUT_TOKENS,
+        "max_output": room,
         "warn": room <= ROOM_WARN_TOKENS,
         "full": room <= ROOM_FLOOR_TOKENS,
     }

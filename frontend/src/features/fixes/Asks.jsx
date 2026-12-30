@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { compose, OTHER } from "../annotate/asks";
+import { compose, partsOf, OTHER } from "../annotate/asks";
 import "./fixes.css";
 
 const BUTTONS = { confirm: ["Yes", "No"], send: ["Sent", "Not available"] };
@@ -11,25 +11,35 @@ const typed = (a, pick) => !buttonsOf(a).length || a.answer === "send" || pick =
  * The questions of one matter, each answered in as little as one press. Without `onSave`
  * they are only shown.
  */
-export default function Asks({ asks, saved = "", busy = false, onSave }) {
+export default function Asks({ asks, saved = "", parts = null, linked = "", titled = "", busy = false, onSave }) {
   const [replies, setReplies] = useState({});
   const [sending, setSending] = useState(false);
   const set = (i, part) => setReplies((r) => ({ ...r, [i]: { ...r[i], ...part } }));
-  const answer = compose(asks, asks.map((_, i) => replies[i]));
+  const now = partsOf(asks, asks.map((_, i) => replies[i]));
+  const given = Object.keys(now).length;
+  const held = parts || {};
+  const all = { ...held, ...now };
+  const done = Object.keys(held).length;
   const save = async () => {
     setSending(true);
-    try { await onSave(answer); setReplies({}); }
+    // `onSave` gets each reply under its question, the words they come to, and whether all are in.
+    try { await onSave(now, compose(asks, all), asks.every((_, i) => all[i])); setReplies({}); }
     finally { setSending(false); }
   };
   return (
     <div className="fx-asks">
-      {saved && <p className="fx-done fx-saved">The answer is saved: {saved}</p>}
+      {linked && <p className="fx-known">{linked}</p>}
+      {saved && !done && <p className="fx-done fx-saved">The answer is saved: {saved}</p>}
+      {done > 0 && done < asks.length && <p className="fx-known">{done} of {asks.length} answered.</p>}
       {asks.map((a, i) => {
         const pick = replies[i]?.pick || "";
         return (
           <fieldset key={i}>
-            <legend>{a.ask}</legend>
+            {/* Where the line above already asks it, it is not shown a second time. */}
+            <legend className={a.ask === titled ? "sr-only" : undefined}>{a.ask}</legend>
             {a.known.length > 0 && <ul className="fx-known" aria-label="Already held">{a.known.map((k, n) => <li key={n}>{k}</li>)}</ul>}
+            {held[i] && <p className="fx-done fx-saved">Saved: {held[i]}</p>}
+            {a.practice && <p className="fx-known">About the practice. Your answer is kept for other clients too.</p>}
             {onSave ? (
               <>
                 {buttonsOf(a).length > 0 && (
@@ -49,8 +59,8 @@ export default function Asks({ asks, saved = "", busy = false, onSave }) {
         );
       })}
       {onSave && (
-        <button type="button" className="btn btn-sm btn-primary" disabled={busy || sending || !answer} onClick={save}>
-          {saved ? "Replace answer" : "Save answer"}
+        <button type="button" className="btn btn-sm btn-primary" disabled={busy || sending || !given} onClick={save}>
+          {saved && !done ? "Replace answer" : "Save answer"}
         </button>
       )}
     </div>

@@ -129,11 +129,10 @@ OPENROUTER_SAMPLING = {
 # at 131,000 the cliff sits at a prompt of ~917,576 tokens, and the failure
 # looks identical to the one this replaced.
 #
-# So the number sent is min(MAX_OUTPUT_TOKENS, whatever is actually left).
-# Early in a chat that is 131,000 every time. Late in a very long one it
-# shrinks, and the answer stops early with "Cut off" — a worse answer rather
-# than no answer, which is the right way round.
-MAX_OUTPUT_TOKENS = int(os.getenv("PP_MAX_OUTPUT_TOKENS", "131000"))
+# NO LIMIT OF OURS. The number sent is what the model and the host serving it allow,
+# cut only by the room the prompt leaves. A fixed figure here cut long reviews off
+# part way. PP_MAX_OUTPUT_TOKENS can still set one on a single install; 0 is none.
+MAX_OUTPUT_TOKENS = int(os.getenv("PP_MAX_OUTPUT_TOKENS", "0"))
 
 # Prompt size is estimated from characters; there is no tokenizer here. The
 # margin is deliberately generous and the headroom fixed, because the cost of
