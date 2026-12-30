@@ -189,6 +189,14 @@ def reconcile(base: dict, merged: dict) -> tuple[dict, dict]:
             p.clear()
             p.update(copy.deepcopy(bp))
             continue
+        # nothing that stated it before is lost: the update is not sent what the app fills
+        also = list(dict.fromkeys(list(bp.get("corroborated_by") or []) + list(p.get("corroborated_by") or [])))
+        if also:
+            p["corroborated_by"] = also
+        if (p.get("value"), p.get("status")) == (bp.get("value"), bp.get("status")):
+            both = _added(bp.get("provenance"), p.get("provenance"))
+            if both:
+                p["provenance"] = both
         if bp.get("acknowledged") and p.get("status") in BLANK:
             p["acknowledged"] = True
 

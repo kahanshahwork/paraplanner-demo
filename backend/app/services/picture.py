@@ -72,9 +72,35 @@ def _narratives(ccm: dict, drop: str) -> dict:
     return out
 
 
+# What the app fills for itself. Sending it back would only be copied into the answer,
+# which has a fixed length.
+_FILLED = {"authored_by": "model", "acknowledged": False, "status": "as_written",
+           "canonical_ref": None, "derived_from": None, "answered_ref": None,
+           "conflict": None, "register_note": None, "unit": None}
+
+
+def _bare(item: dict) -> None:
+    for k, v in _FILLED.items():
+        if k in item and item[k] is v or (k in item and isinstance(v, str) and item[k] == v):
+            del item[k]
+
+
 def for_update(ccm: dict) -> dict:
-    """What the reading model sees when it extends a picture: the names it writes."""
-    return _narratives(ccm, "verbatim")
+    """What the reading model sees when it extends a picture: the names it writes,
+    without what the app fills. Anything the adviser set stays."""
+    out = _narratives(ccm, "verbatim")
+    for n in _dicts(out.get("narratives")):
+        _bare(n)
+    for o in _dicts(out.get("observations")):
+        _bare(o)
+    for a in _dicts(out.get("areas")):
+        for p in _dicts(a.get("parameters")):
+            _bare(p)
+            for row in _dicts(p.get("provenance")):
+                for k in ("page", "as_at"):
+                    if k in row and row[k] is None:
+                        del row[k]
+    return out
 
 
 def for_later(ccm: dict) -> dict:

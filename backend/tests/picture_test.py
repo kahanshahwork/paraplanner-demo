@@ -101,6 +101,20 @@ own = one(None, "not_held", acknowledged=True, authored_by="advisor")
 kept = extension.reconcile(own, one(3, "established"))[0]
 check("the adviser's own blank is kept and reopened", (ack(kept), kept["areas"][0]["parameters"][0]["value"]), (False, None))
 
+print("\n-- an update is not sent what the app fills, and loses nothing ---")
+had = one(5, "established", corroborated_by=["d9"], canonical_ref=None)
+had["areas"][0]["parameters"][0]["provenance"] = [{"doc_id": "d1", "excerpt": "5", "page": None, "as_at": None}]
+seen = picture.for_update(had)["areas"][0]["parameters"][0]
+check("defaults are left out", (sorted(set(seen) & {"authored_by", "canonical_ref", "conflict", "unit"}), seen["provenance"]),
+      ([], [{"doc_id": "d1", "excerpt": "5"}]))
+check("the adviser's marks stay", picture.for_update(own)["areas"][0]["parameters"][0]["authored_by"], "advisor")
+back = picture.settle({"areas": [{"area_id": "a", "parameters": [
+    {"param_id": "p1", "label": "Salary", "owner": "s1", "value": 5, "status": "established",
+     "provenance": [{"doc_id": "d2", "excerpt": "five"}]}]}]})
+p = extension.reconcile(had, back)[0]["areas"][0]["parameters"][0]
+check("every document that stated it is still there",
+      ([s["doc_id"] for s in p["provenance"]], "d9" in p["corroborated_by"]), (["d1", "d2"], True))
+
 print("\n-- files are named to the model and in the picture ------------")
 tmp = Path(tempfile.mkdtemp())
 (tmp / "Email.pdf").write_bytes(b"%PDF-1.4 x")
