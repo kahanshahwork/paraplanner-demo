@@ -64,7 +64,7 @@ function SubjectRow({ s, editor }) {
 }
 
 // ----------------------------------------------------------- Narratives -----
-export function NarrativesPanel({ ccm, narratives, subjects, editor }) {
+export function NarrativesPanel({ ccm, narratives, subjects, editor, filtered }) {
   const [adding, setAdding] = useState(false);
   const owners = [
     ...subjects.map((s) => ({ key: s.subject_id, name: s.display_name })),
@@ -86,7 +86,7 @@ export function NarrativesPanel({ ccm, narratives, subjects, editor }) {
       )}
 
       {narratives.length === 0 && !adding && (
-        <div className="empty">No goals, reasons, or scope statements captured. Add any the documents state.</div>
+        <div className="empty">{filtered ? "None of the goals, reasons or scope statements come from that document." : "No goals, reasons, or scope statements captured. Add any the documents state."}</div>
       )}
 
       {narratives.map((n) => <NarrativeCard key={n.narrative_id} ccm={ccm} n={n} owners={owners} editor={editor} />)}
@@ -153,7 +153,7 @@ function NarrativeEditor({ owners, initial, onSave, onCancel }) {
 }
 
 // --------------------------------------------------------- Observations -----
-export function ObservationsPanel({ observations, editor }) {
+export function ObservationsPanel({ observations, editor, filtered }) {
   const [adding, setAdding] = useState(false);
   const [text, setText] = useState("");
   return (
@@ -173,7 +173,7 @@ export function ObservationsPanel({ observations, editor }) {
           </div>
         </div>
       )}
-      {observations.length === 0 && !adding && <div className="empty">No observations flagged.</div>}
+      {observations.length === 0 && !adding && <div className="empty">{filtered ? "No observation is about that document." : "No observations flagged."}</div>}
       {observations.map((o) => (
         <div key={o.observation_id} className="card obs">
           <span className="obs-icon">⚠</span>

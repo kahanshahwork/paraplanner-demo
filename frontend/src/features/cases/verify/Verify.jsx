@@ -297,8 +297,8 @@ function VerifyInner({ clientId, caseId, loaded, nav, switchTo }) {
             filter={narrowed ? "narrowed" : "all"} marks={marks} matches={shows}
             tablesByDoc={tableByDoc(withTables)} onOpenTable={openTable} />}
           {active === "subjects" && <SubjectsPanel subjects={ccm.subjects} editor={editor} />}
-          {active === "narratives" && <NarrativesPanel ccm={ccm} narratives={narratives} subjects={ccm.subjects} editor={editor} />}
-          {active === "observations" && <ObservationsPanel observations={observations} editor={editor} />}
+          {active === "narratives" && <NarrativesPanel ccm={ccm} narratives={narratives} subjects={ccm.subjects} editor={editor} filtered={!!doc} />}
+          {active === "observations" && <ObservationsPanel observations={observations} editor={editor} filtered={!!doc} />}
           {active === "documents" && <DocumentsPanel documents={ccm.documents} />}
           {active === "tables" && (
             <TablesPanel ccm={withTables} meta={tableMeta} onRemove={editor.removeTable} focusId={focusTable}

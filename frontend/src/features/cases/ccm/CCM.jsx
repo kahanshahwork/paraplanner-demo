@@ -210,6 +210,7 @@ export default function CCM() {
                 <Cites ccm={ccm} cites={sourcesOf(n)} />
               </div>
             ))}
+            {narratives.length === 0 && <div className="muted">{doc ? "None of the goals or notes come from that document." : "No goals or notes recorded."}</div>}
           </div>
         )}
 
@@ -221,7 +222,7 @@ export default function CCM() {
                 {o.kind && <span className="badge badge-gray">{o.kind}</span>}
               </div>
             ))}
-            {observations.length === 0 && <div className="muted">No observations recorded.</div>}
+            {observations.length === 0 && <div className="muted">{doc ? "No observation is about that document." : "No observations recorded."}</div>}
           </div>
         )}
 
