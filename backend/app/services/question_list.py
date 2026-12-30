@@ -108,8 +108,10 @@ def draft_items(draft: dict) -> list[dict]:
             continue                                        # wording is ready: nothing to ask
         asks = [] if i.get("asked_in") else (fix.get("asks") or i.get("asks") or [])
         if not asks and not i.get("asked_in") and not i.get("same_as"):
-            wanted = fix.get("question") or fix.get("what") or i.get("do") or i.get("title")
-            asks = [{"ask": wanted, "answer": "fill"}]
+            # The model put no question. The matter is listed as the model wrote it: its own
+            # heading and words, with room to answer. The app writes no question.
+            asks = [{"ask": fix.get("question") or i.get("title") or i.get("what"), "answer": "fill",
+                     "known": [i["what"]] if i.get("what") and i.get("title") else []}]
         out.append({"item": i["id"], "title": i.get("title") or "", "asks": asks, "same_as": i.get("same_as"),
                     "group": "needed" if i.get("level") == "must" else "quick",
                     "detail": [("Found", i.get("what")), ("Why it matters", i.get("why") or fix.get("why")),

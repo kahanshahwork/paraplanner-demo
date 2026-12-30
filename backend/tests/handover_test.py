@@ -148,5 +148,10 @@ check("every run is told", "Work: Salary" in ql.block(T, client, case))
 readiness.patch_finding(client, case, "f1", {"status": "open"}, team=T)
 check("the person can ask it after all", words("review"), ["What is the salary now?"])
 
+got = ql.draft_items({"issues": [{"id": "m1", "title": "Fee not stated", "what": "No yearly fee is stated.",
+                                             "do": "State the fee.", "level": "must"}]})[0]["asks"]
+check("a matter with no question is listed in the model's words, and none is written for it",
+      got == [{"ask": "Fee not stated", "answer": "fill", "known": ["No yearly fee is stated."]}])
+
 print(f"{n} passed")
 sys.exit(0 if ok else 1)
