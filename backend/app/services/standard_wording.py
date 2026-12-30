@@ -16,7 +16,8 @@ MARKER = re.compile(r"\{\{SW:([\w-]+):(what_it_is|benefits|risks|text)(?::-([\d,
 
 RUN = (
     "=== STANDARD WORDING: WRITE THE MARKER ===\n"
-    "Where an entry of the standard wording fits, do not copy its words. Write its marker where "
+    "Every strategy you recommend or retain carries the standard wording for it: each entry lists the strategies it serves, "
+    "and a strategy may take more than one. Where an entry fits, do not copy its words. Write its marker where "
     "they belong: {{SW:<id>:what_it_is}}, {{SW:<id>:benefits}}, {{SW:<id>:risks}} or "
     "{{SW:<id>:text}}. The app puts the words in, one point to a line. To leave out points that are "
     "not true for this client, name their numbers, counted from 1: {{SW:<id>:risks:-2,4}}. The "

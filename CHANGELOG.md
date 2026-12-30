@@ -6,6 +6,8 @@ One file, newest first. Each section is the former `docs/ParaIQ-Changelog-v<vers
 
 # Next: figures the app works out, and money that adds up
 
+A salary sacrifice and a fee comparison now come to the draft as a table, without and with, or now and proposed. Every strategy takes its standard wording.
+
 - A draft now starts with one short call that lists the sums it needs. The app does them from the dated rules in the kit and keeps the working under "Figures worked out".
 - Sums: income tax, salary sacrifice and deducted contributions, concessional cap room, after-tax limit with bring-forward, fee comparison. No long-term projections.
 - The app checks that no pot of money is used for more than it holds, and that table totals add up.
