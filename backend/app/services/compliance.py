@@ -307,7 +307,11 @@ def user_message(rec: dict, folder: Path, ccm: Optional[dict], acks: list[dict],
     if SEND_SOURCES:
         parts += _source_parts(rec, folder)
     if ccm:
-        parts.append({"type": "text", "text": render_ccm_for_prompt(extension.strip_internal(ccm))})
+        picture_sent = extension.strip_internal(ccm)
+        if not (SEND_SOURCES and len(rec["documents"]) > 1) and ccm.get("supplementary"):
+            # Without the client's documents, the supporting material is the only copy.
+            picture_sent["supplementary"] = ccm["supplementary"]
+        parts.append({"type": "text", "text": render_ccm_for_prompt(picture_sent)})
     if answers:
         # What the adviser answered at the initial review is part of the file, so the same
         # matter is not raised as if nobody had been asked. It is their statement, not a document.

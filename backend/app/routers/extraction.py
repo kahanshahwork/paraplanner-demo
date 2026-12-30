@@ -1068,8 +1068,9 @@ def extract_stream(client_id: str, case_id: str, request: Request, model_id: str
                     final = ev
                     # The whole workbooks are for the stored draft, not the wire:
                     # the browser re-reads the draft when it opens Verify.
-                    if ev.get("ccm") and "tables" in ev["ccm"]:
-                        ev = {**ev, "ccm": {k: v for k, v in ev["ccm"].items() if k != "tables"}}
+                    if ev.get("ccm") and ("tables" in ev["ccm"] or "supplementary" in ev["ccm"]):
+                        ev = {**ev, "ccm": {k: v for k, v in ev["ccm"].items()
+                                            if k not in ("tables", "supplementary")}}
                 yield _sse(ev)
 
             # persist the outcome (same shape as the non-streaming path)
@@ -1197,12 +1198,13 @@ def _current_picture(team_id: str, client_id: str, case_id: str):
 def tables_meta(team_id: str, client_id: str, case_id: str, ccm: Optional[dict]) -> dict:
     """What the screens need to say about the spreadsheets attached to a picture:
     for each, whether the workbook in the case is still the version attached."""
-    from app.services import ccm_tables
+    from app.services import ccm_tables, supplements
     from app.storage import disk as _d
-    if not isinstance(ccm, dict) or not ccm_tables.tables_of(ccm):
-        return {"state": {}, "links": {}}
+    if not isinstance(ccm, dict) or not (ccm_tables.tables_of(ccm) or supplements.entries_of(ccm)):
+        return {"state": {}, "links": {}, "supplements": {}}
     manifest = _d.read_json(_manifest_path(team_id, client_id, case_id))
     return {
+        "supplements": supplements.state_of(ccm, manifest),
         "state": ccm_tables.state_of(ccm, manifest),
         "links": {t["table_id"]: ccm_tables.linked_params(ccm, t) for t in ccm_tables.tables_of(ccm)},
     }
@@ -1212,13 +1214,19 @@ def canonical_tables_for_save(team_id: str, client_id: str, case_id: str, ccm: d
     """The picture to save, with its tables replaced by the app's stored versions
     (see ccm_tables.canonical_on_save). The stored versions are those of the saved
     CCM and of the latest finished extraction — the two pictures Verify can load."""
-    from app.services import ccm_tables, picture, run_history
+    from app.services import ccm_tables, picture, run_history, supplements
     ccm = picture.settle(ccm)
-    if not isinstance(ccm, dict) or not ccm_tables.tables_of(ccm) and "tables" not in ccm:
+    if not isinstance(ccm, dict):
+        return ccm
+    tables = bool(ccm_tables.tables_of(ccm)) or "tables" in ccm
+    if not tables and supplements.KEY not in ccm:
         return ccm
     saved = CCMRepo(team_id).get_current(client_id, case_id)
     good = run_history.latest_good_extraction(team_id, client_id, case_id)
-    return ccm_tables.canonical_on_save(ccm, [saved, (good or {}).get("draft_ccm")])
+    stored = [saved, (good or {}).get("draft_ccm")]
+    if tables:
+        ccm = ccm_tables.canonical_on_save(ccm, stored)
+    return supplements.canonical_on_save(ccm, stored)
 
 
 @extraction_router.get("/clients/{client_id}/cases/{case_id}/verify-source")

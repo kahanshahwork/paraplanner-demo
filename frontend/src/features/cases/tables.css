@@ -33,3 +33,17 @@
 
 .prow-tablelink { border: 0; background: none; color: var(--accent); cursor: pointer; font-size: 12px; padding: 2px 0; margin-right: 12px; }
 .prow-tablelink:hover { text-decoration: underline; }
+
+.supp-body { padding: 0 14px 12px; font-size: 13px; line-height: 1.55; }
+.supp-body p { margin: 0 0 6px; }
+.supp-body ul { margin: 2px 0 8px; padding-left: 18px; }
+.supp-add { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.supp-add .input { width: auto; }
+.supp-add .supp-words { flex: 1 1 260px; }
+.supp-left > summary { cursor: pointer; margin: 4px 0 10px; font-size: 13px; color: var(--text-dim); }
+.supp-topic { font-size: 14px; margin: 16px 0 8px; }
+.supp-group .tbl-card { margin-bottom: 8px; }
+.supp-more > summary, .supp-text > summary { cursor: pointer; color: var(--text-dim); margin-bottom: 6px; }
+.supp-text pre { white-space: pre-wrap; font: inherit; font-size: 12.5px; max-height: 320px; overflow: auto;
+  border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; margin: 0 0 8px; }
+.supp-body li .prow-tablelink { margin-left: 10px; }

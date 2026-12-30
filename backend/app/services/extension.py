@@ -74,6 +74,7 @@ def strip_internal(ccm: dict) -> dict:
     # The attached spreadsheets are the app's, not part of what the model extends:
     # they can be large, and the model must neither read nor rewrite them.
     out.pop("tables", None)
+    out.pop("supplementary", None)        # likewise, with the pages it keeps
     return out
 
 

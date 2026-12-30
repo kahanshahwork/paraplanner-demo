@@ -10,6 +10,8 @@ import TablesPanel from "../TablesPanel";
 import { tablesOf, tableByDoc, tableAttention } from "../tables";
 import { isBlank, isOpen, paramMatches } from "./filters";
 import { DocFilter } from "../SourceList";
+import SupportingPanel from "../SupportingPanel";
+import { supplementsOf, supplementAttention } from "../supplements";
 import { inDoc } from "../cites";
 import { stamp } from "../../../lib/datetime";
 import "./verify.css";
@@ -69,6 +71,7 @@ function VerifyInner({ clientId, caseId, loaded, nav, switchTo }) {
   const attention = tableAttention(withTables, tableMeta);
   const [focusTable, setFocusTable] = useState(null);
   const openTable = (id) => { setActive("tables"); setFocusTable(id); };
+  const supporting = supplementsOf(withTables);
 
   // What the just-added documents introduced (new) or changed (touched), by id.
   const marks = useMemo(() => {
@@ -110,6 +113,8 @@ function VerifyInner({ clientId, caseId, loaded, nav, switchTo }) {
     { key: "observations", label: "Observations", count: observations.length },
     { key: "documents", label: "Documents", count: ccm.documents.length },
     ...(tableList.length ? [{ key: "tables", label: "Tables", count: tableList.length, flag: attention.any }] : []),
+    ...(supporting.length ? [{ key: "supporting", label: "Supporting material",
+      count: supporting.filter((e) => e.included).length, flag: supplementAttention(withTables, tableMeta) }] : []),
   ];
 
   const [savedVersion, setSavedVersion] = useState(loaded?.version || 0);
@@ -300,6 +305,10 @@ function VerifyInner({ clientId, caseId, loaded, nav, switchTo }) {
           {active === "narratives" && <NarrativesPanel ccm={ccm} narratives={narratives} subjects={ccm.subjects} editor={editor} filtered={!!doc} />}
           {active === "observations" && <ObservationsPanel observations={observations} editor={editor} filtered={!!doc} />}
           {active === "documents" && <DocumentsPanel documents={ccm.documents} />}
+          {active === "supporting" && (
+            <SupportingPanel ccm={withTables} meta={tableMeta} doc={doc} clientId={clientId} caseId={caseId}
+              editor={editor} />
+          )}
           {active === "tables" && (
             <TablesPanel ccm={withTables} meta={tableMeta} onRemove={editor.removeTable} focusId={focusTable}
               onOpenParam={(p) => { setActive(p.area_id); }} />
