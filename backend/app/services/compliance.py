@@ -39,7 +39,7 @@ from pathlib import Path
 from typing import Optional
 
 from app.core.config import DEFAULT_FIRM
-from app.services import answers_state, asks, activity, practice, raised, cancel, compliance_confirm, doc_text, extension, office_bridge, partial_json, run_gateway, telemetry
+from app.services import answers_state, asks, activity, practice, raised, cancel, compliance_confirm, doc_text, extension, office_bridge, partial_json, rounds, run_gateway, telemetry
 from app.services.model_router import router
 from app.services.public_error import public_error
 from app.services.readiness import _est_tokens, _looks_truncated, _model_context, _strip_fences
@@ -120,7 +120,9 @@ def get(team: str, client_id: str, case_id: str, review_id: str) -> Optional[dic
     rec = _load(team, client_id, case_id, review_id)
     if not rec:
         return None
-    rec["acknowledgements"] = acknowledgements(team, client_id, case_id)
+    rec["earlier_round"] = rounds.is_earlier(team, client_id, case_id, rec.get("created_at"))
+    rec["acknowledgements"] = (acknowledgements(team, client_id, case_id) if rec["earlier_round"]
+                               else acknowledged_now(team, client_id, case_id))
     rec["picture_ready"] = bool(CCMRepo(team).get_current(client_id, case_id))
     return rec
 
@@ -534,7 +536,7 @@ def _ask(team, rec, model_id, effort, token, seen) -> dict:
     answers = drafting.review_answers(review)
     found = _already(team, client_id, case_id, review)
     held = practice.block(practice.read(team, client_id)).replace("===", "=====")
-    content = user_message(rec, folder, ccm, acknowledgements(team, client_id, case_id), rec["as_at"], answers,
+    content = user_message(rec, folder, ccm, acknowledged_now(team, client_id, case_id), rec["as_at"], answers,
                            "\n\n".join(x for x in (raised.block(found), held) if x))
 
     # Refused before it is sent if it cannot fit: a file trimmed at either end gives a
@@ -604,13 +606,15 @@ def _already(team: str, client_id: str, case_id: str, review) -> list[dict]:
     drafts = []
     for row in drafting.list_drafts(team, client_id, case_id):
         d = drafting.get(team, client_id, case_id, row["draft_id"])
-        if d:
+        if d and not rounds.is_earlier(team, client_id, case_id, d["created_at"]):
             drafts.append(d)
     drafts.sort(key=lambda d: d["created_at"], reverse=True)
     latest = {d["kind"]: d for d in reversed(drafts)}            # the newest of each kind of advice
     suggestions, answers = {}, []
     for row in reversed(list_for_case(team, client_id, case_id)):
         rec = _load(team, client_id, case_id, row["review_id"]) or {}
+        if rounds.is_earlier(team, client_id, case_id, rec.get("created_at")):
+            continue
         suggestions.update(rec.get("suggestions") or {})
         result = rec.get("result") or {}
         for k, a in (rec.get("answers") or {}).items():
@@ -690,6 +694,12 @@ def suggestion(team: str, client_id: str, case_id: str, review_id: str, title: s
 def acknowledgements(team: str, client_id: str, case_id: str) -> list[dict]:
     got = disk.read_json(_ack_file(team, client_id, case_id), default=None)
     return got if isinstance(got, list) else []
+
+
+def acknowledged_now(team: str, client_id: str, case_id: str) -> list[dict]:
+    """Those given in the current round."""
+    return [a for a in acknowledgements(team, client_id, case_id)
+            if not rounds.is_earlier(team, client_id, case_id, a.get("at"))]
 
 
 def acknowledge(team: str, client_id: str, case_id: str, review_id: str, entry_id: str, *,

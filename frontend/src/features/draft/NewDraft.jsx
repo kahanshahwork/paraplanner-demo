@@ -35,7 +35,7 @@ export default function NewDraft() {
     if (!caseId) return;
     api.draftSetup(caseId).then((d) => {
       setInfo(d); setRoaReady(d.roa_ready);
-      setPicked(new Set(d.chats.filter((c) => c.messages > 0).map((c) => c.chat_id)));
+      setPicked(new Set(d.chats.filter((c) => c.messages > 0 && !c.earlier_round).map((c) => c.chat_id)));
     }).catch((e) => setError(String(e.message || e)));
   }, [caseId]);
 
@@ -129,7 +129,7 @@ export default function NewDraft() {
               {info.chats.map((c) => (
                 <li key={c.chat_id}><label>
                   <input type="checkbox" checked={picked.has(c.chat_id)} onChange={() => toggle(c.chat_id)} />
-                  <span>{c.title}</span><small>{c.messages} from you{c.updated_at ? `, ${whenShort(c.updated_at)}` : ""}</small>
+                  <span>{c.title}</span><small>{c.messages} from you{c.updated_at ? `, ${whenShort(c.updated_at)}` : ""}{c.earlier_round ? ", before the latest fresh reading" : ""}</small>
                 </label></li>
               ))}
             </ul>

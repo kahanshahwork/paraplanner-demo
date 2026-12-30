@@ -280,7 +280,7 @@ export default function DraftPage() {
         <div className="dr-headacts">
           {done && <button type="button" className="btn" disabled={busy || moving} onClick={() => { setView("document"); setEditing(rec.document); }}><Pencil size={16} aria-hidden="true" />Edit text</button>}
           {done && <button type="button" className="btn" onClick={word} disabled={busy}><FileDown size={16} aria-hidden="true" />Word</button>}
-          {done && <QuestionFile clientId={cid} caseId={kid} onApplied={() => load()} />}
+          {done && !rec.earlier_round && <QuestionFile clientId={cid} caseId={kid} onApplied={() => load()} />}
           {done && rec.can_undo && <button type="button" className="btn" onClick={() => act(() => api.undoDraft(draftId))} disabled={busy || moving}><Undo2 size={16} aria-hidden="true" />Undo</button>}
           {done && rec.compliance_review_id && !rec.compliance_stale && <Link className="btn" to={`/compliance/${rec.compliance_review_id}`}><ShieldCheck size={16} aria-hidden="true" />Compliance findings</Link>}
           {done && (!rec.compliance_review_id || rec.compliance_stale) && <OrinButton secondary onClick={check} disabled={busy || moving}>{rec.compliance_review_id ? "Ask Orin to check compliance again" : "Ask Orin to check compliance"}</OrinButton>}
@@ -291,6 +291,7 @@ export default function DraftPage() {
         </div>
       </header>
       {error && <p className="dr-error" role="alert">{error}</p>}
+      {rec.earlier_round && <p className="dr-dim" role="note">From before the latest fresh reading. It is kept for reference, and nothing in it is used in new work.</p>}
 
       {rec.state === "running" && (
         <section className="dr-card dr-run">

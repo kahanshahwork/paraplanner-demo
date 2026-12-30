@@ -10,6 +10,7 @@ import re
 from datetime import datetime, timezone
 
 from app.core.config import DEFAULT_FIRM
+from app.services import rounds
 from app.storage import disk, paths
 
 _BLOCK_MARK = re.compile(r"={3,}")
@@ -24,6 +25,12 @@ def _file(team: str, client_id: str, case_id: str):
 
 
 def read(team: str, client_id: str, case_id: str) -> list[dict]:
+    """What is set aside in the current round."""
+    return [x for x in _all(team, client_id, case_id)
+            if not rounds.is_earlier(team, client_id, case_id, x.get("at"))]
+
+
+def _all(team: str, client_id: str, case_id: str) -> list[dict]:
     got = disk.read_json(_file(team, client_id, case_id), default=None)
     return [x for x in got if isinstance(x, dict) and x.get("key")] if isinstance(got, list) else []
 
@@ -33,19 +40,19 @@ def add(team: str, client_id: str, case_id: str, *, title: str, what: str = "", 
     k = key(title)
     if not k:
         return read(team, client_id, case_id)
-    rows = [x for x in read(team, client_id, case_id) if x["key"] != k]
+    rows = [x for x in _all(team, client_id, case_id) if x["key"] != k]
     rows.append({"key": k, "title": str(title)[:300], "what": str(what)[:1000], "reason": str(reason).strip()[:500],
                  "by": by, "source": source, "at": datetime.now(timezone.utc).isoformat()})
     disk.write_json(_file(team, client_id, case_id), rows)
-    return rows
+    return read(team, client_id, case_id)
 
 
 def remove(team: str, client_id: str, case_id: str, title: str) -> list[dict]:
-    was = read(team, client_id, case_id)
+    was = _all(team, client_id, case_id)
     rows = [x for x in was if x["key"] != key(title)]
     if rows != was:
         disk.write_json(_file(team, client_id, case_id), rows)
-    return rows
+    return read(team, client_id, case_id)
 
 
 RULE = ("Do not raise these as queries again unless the facts about them have changed. If they have, "
