@@ -36,7 +36,7 @@ def _team_of(user, requested: Optional[str] = None) -> str:
 
 from app.core.config import DEFAULT_EXTRACTION_MODEL
 from app.storage.repositories import CaseRepo
-from app.services import readiness, run_history, answers_import, run_instruction, date_checks, rounds, set_aside
+from app.services import readiness, run_history, answers_import, run_instruction, rounds, set_aside
 
 readiness_router = APIRouter(prefix="/api", tags=["readiness"])
 
@@ -55,8 +55,6 @@ def get_review(client_id: str, case_id: str, user=Depends(current_user), team: O
     if not CaseRepo(team_id).get(client_id, case_id):
         raise HTTPException(404, "case not found")
     review = readiness.get_review(client_id, case_id, team=team_id)
-    if review:
-        readiness.check_dates(client_id, case_id, review, team=team_id)
     return {"review": review, "set_aside": set_aside.read(team_id, client_id, case_id)}
 
 

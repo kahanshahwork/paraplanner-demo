@@ -23,7 +23,7 @@ import os
 import re
 import uuid
 
-from app.services import answers_state, asks, date_checks, practice, question_list, rounds, run_history, set_aside
+from app.services import answers_state, asks, practice, question_list, rounds, run_history, set_aside
 from app.core.config import DEFAULT_FIRM, MODEL_REGISTRY
 from app.storage import paths, disk
 from app.services import partial_json
@@ -58,6 +58,11 @@ def get_review(client_id: str, case_id: str, *, team: str, firm: str = DEFAULT_F
     review = disk.read_json(paths.review_file(firm, team, client_id, case_id), default=None)
     if not review or rounds.is_earlier(team, client_id, case_id, review.get("generated_at")):
         return None
+    held = review.get("findings") or []
+    ours = [x for x in held if not question_list.unasked(x)]
+    if len(ours) != len(held):                      # saved by an earlier build
+        review["findings"] = ours
+        _recount(review)
     return question_list.lay_review(team, client_id, case_id, review)
 
 
@@ -203,16 +208,6 @@ def _looks_truncated(body: str) -> bool:
         elif ch in "}]":
             depth -= 1
     return depth > 0 or in_str
-
-
-def check_dates(client_id: str, case_id: str, review: dict, *, team: str, firm: str = DEFAULT_FIRM) -> None:
-    """Add the arithmetic checks to a review already made, so an older case has them too."""
-    ccm = _resolve_ccm(client_id, case_id, team, firm)[0]
-    if ccm is not None and date_checks.merge(review, ccm):
-        set_aside.apply(set_aside.read(team, client_id, case_id), review["findings"],
-                        lambda f: f.get("title") or f.get("query"))
-        _recount(review)
-        save_review(client_id, case_id, review, team=team, firm=firm)
 
 
 def _recount(review: dict) -> None:
@@ -631,7 +626,6 @@ def _stream_review_inner(client_id: str, case_id: str, model_id: str,
         review["resource"] = RES_NAME_READINESS
         review["res_version"] = None
         review["res_error"] = str(_exc)[:200]
-    date_checks.merge(review, ccm)
     set_aside.apply(set_aside.read(team, client_id, case_id), review.get("findings"),
                     lambda f: f.get("title") or f.get("query"))
     _recount(review)

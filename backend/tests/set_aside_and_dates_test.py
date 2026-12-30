@@ -1,6 +1,5 @@
 """Set-aside queries stay set aside, date checks compare like with like, and every run is
 told how to word what it writes."""
-import datetime as dt
 import os
 import sys
 import tempfile
@@ -8,7 +7,7 @@ import tempfile
 os.environ["PP_DATA_ROOT"] = tempfile.mkdtemp()
 import _paths  # noqa: F401,E402
 
-from app.services import date_checks, set_aside, writing  # noqa: E402
+from app.services import question_list, readiness, set_aside, writing  # noqa: E402
 
 PASS = FAIL = 0
 
@@ -32,21 +31,13 @@ check("a changed one comes back open", items[1]["status"] == "open")
 check("raise again removes it", set_aside.remove("t", "c", "k", "Trust deed not signed") == [])
 
 
-def ccm(age, born, as_at):
-    prov = [{"doc_id": "d", "as_at": as_at}] if as_at else []
-    one = lambda i, label, value, unit: {"param_id": i, "owner": "s1", "label": label, "value": value,  # noqa: E731
-                                         "unit": unit, "status": "established", "provenance": prov}
-    return {"subjects": [{"subject_id": "s1", "display_name": "Pat Example"}],
-            "areas": [{"area_id": "a", "parameters": [one("p1", "Date of birth", born, "date"),
-                                                      one("p2", "Age", age, "years")]}]}
-
-
-today = dt.date(2026, 6, 1)
-ids = lambda c: [f["finding_id"] for f in date_checks.findings(c, today)]  # noqa: E731
-check("the age on the day of the fact find is right", ids(ccm(50, "1970-01-01", "2020-03-01")) == [] or
-      ids(ccm(50, "1970-01-01", "2020-03-01")) == ["chk_stale"])
-check("an age wrong for that day is raised", "chk_age_p2" in ids(ccm(44, "1970-01-01", "2020-03-01")))
-check("with no date, a possible past age is not raised", "chk_age_p2" not in ids(ccm(50, "1970-01-01", None)))
+# The app raises no query of its own, and one an earlier build saved is no longer asked.
+own = {"finding_id": "chk_age_p1", "checked_by": "app", "status": "open", "severity": "blocking", "title": "Age", "query": "Which?"}
+model = {"finding_id": "f1", "status": "open", "severity": "blocking", "title": "Fund", "query": "Which fund?"}
+check("an unanswered check of an earlier build is not asked",
+      [i["item"] for i in question_list.review_items({"findings": [own, model]})] == ["f1"])
+check("one that was answered is kept", not question_list.unasked({**own, "resolution": "46"}))
+check("the date checks are gone", not hasattr(readiness, "date_checks") and not hasattr(readiness, "check_dates"))
 
 msgs = [{"role": "system", "content": "KIT"}, {"role": "user", "content": "file"}]
 out = writing.with_standard(msgs)

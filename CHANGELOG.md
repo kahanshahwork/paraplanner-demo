@@ -8,6 +8,11 @@ One file, newest first. Each section is the former `docs/ParaIQ-Changelog-v<vers
 
 A new installer is needed. Not yet run on a model.
 
+## Queries come from the models and people only
+
+- The app's own age and date of birth check and its "Figures more than a year old" check are removed. Unanswered ones saved by an earlier build are no longer shown or counted.
+- The initial review kit is told to check this itself.
+
 ## One query list for each case
 
 - Each question has one number, with a, b and c where it has parts, the same on the initial review, draft, compliance review, strategy check, chat and Word files.

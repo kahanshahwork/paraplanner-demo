@@ -66,10 +66,18 @@ def _own(parts, whole) -> dict:
     return {"parts": dict(parts or {}), "whole": "" if parts else str(whole or "").strip()}
 
 
+def unasked(f: dict) -> bool:
+    """A query an earlier build made by itself, which nobody answered. Only a model or a
+    person raises a query, so it is no longer shown or counted."""
+    return f.get("checked_by") == "app" and not (f.get("resolution") or f.get("parts"))
+
+
 def review_items(review: Optional[dict]) -> list[dict]:
     out = []
     for coll in ("findings", "confirmations"):
         for f in (review or {}).get(coll, []) or []:
+            if unasked(f):
+                continue
             ident = f.get("finding_id") or f.get("confirmation_id")
             if coll == "confirmations":
                 asks = [] if f.get("asked_in") or not f.get("asked_as") else [{"ask": f["asked_as"], "answer": "confirm"}]
