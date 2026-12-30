@@ -135,7 +135,7 @@ export default function ReportOnDocument({ rec, onAck, onWithdraw, onChoose, onA
     const first = i.entry ? steps(i.entry)[0] : null;
     const asked = asks.length ? requestText({ asks, why: fix?.why || i.entry?.finding, from: fix?.from || first?.who })
       : fix?.state === "need" ? requestText(fix) : fix?.state === "decide" ? requestText(decisionRequest(fix)) : "";
-    return { ...i, done: i.done || applied || held?.choice === "rejected",
+    return { ...i, number: rec.numbers?.[i.id], done: i.done || applied || held?.choice === "rejected",
              tag: applied ? "Applied" : held ? { accepted: "Accepted", changed: "Changed", rejected: "Rejected" }[held.choice] : i.tag,
              answered: !!held || !!answers[key], who: WHO_DEFAULT, question: headline(asks),
              ask: asked || [i.title, i.line, i.how].filter(Boolean).join("\n"), noCopy: (!asks.length && !!asked) || fix?.state === "ready",

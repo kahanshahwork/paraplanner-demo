@@ -202,13 +202,15 @@ def patch_finding(client_id: str, case_id: str, finding_id: str, body: FindingPa
                                      {**patch, "by": user.display_name or user.username}, team=team_id)
     if review is None:
         raise HTTPException(404, "finding not found")
-    f = next((x for x in review.get("findings", []) if x.get("finding_id") == finding_id), None)
+    f = next((x for coll in ("findings", "confirmations") for x in review.get(coll, [])
+              if (x.get("finding_id") or x.get("confirmation_id")) == finding_id), None)
     if f and patch.get("status") == "dismissed":
-        set_aside.add(team_id, client_id, case_id, title=f.get("title") or f.get("query"), what=f.get("query", ""),
+        set_aside.add(team_id, client_id, case_id, title=f.get("title") or f.get("query") or f.get("asked_as"),
+                      what=f.get("query", ""),
                       reason=reason, by=user.display_name or user.username, source="review")
     elif f and (patch.get("status") or patch.get("resolution") or patch.get("parts")):
-        set_aside.remove(team_id, client_id, case_id, f.get("title") or f.get("query"))
-    return review
+        set_aside.remove(team_id, client_id, case_id, f.get("title") or f.get("query") or f.get("asked_as"))
+    return readiness.get_review(client_id, case_id, team=team_id)
 
 
 class FindingAdd(BaseModel):
@@ -349,11 +351,13 @@ def apply_answers(client_id: str, case_id: str, body: AnswersApply,
     current = readiness.get_review(client_id, case_id, team=team_id)
     if not current:
         raise HTTPException(404, "there is no review for this case yet")
-    if (body.file_review_id and body.file_review_id != current.get("review_id")
-            and not body.force):
-        raise HTTPException(409, "This file was made from an earlier review. "
-                                 "Confirm to apply its answers to the current one.")
-    review = readiness.apply_answers(client_id, case_id,
-                                     [i.model_dump() for i in body.items], team=team_id)
+    items = [i.model_dump() for i in body.items]
+    if body.file_review_id and body.file_review_id != current.get("review_id"):
+        if not body.force:
+            raise HTTPException(409, "This file was made from an earlier review. "
+                                     "Confirm to apply the answers whose question is still the same.")
+        old = run_history.get_run("review", team_id, client_id, case_id, body.file_review_id)
+        items = readiness.same_questions(old, current, items)
+    review = readiness.apply_answers(client_id, case_id, items, team=team_id)
     applied = review.pop("_applied", 0)
     return {"review": review, "applied": applied}

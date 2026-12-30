@@ -109,7 +109,7 @@ function Passage({ page, item, version }) {
 }
 
 export default function Annotated({ items, children, extra = null, actions = null, version = "", names = null,
-                                    onComment = null, noun = "queries", aside = null, onRaise = null }) {
+                                    onComment = null, noun = "matters", aside = null, onRaise = null }) {
   const named = useMemo(() => ({ ...NAME, ...names }), [names]);
   const [on, setOn] = useState(false);
   const [view, setView] = useState("doc");
@@ -134,6 +134,7 @@ export default function Annotated({ items, children, extra = null, actions = nul
   }, [aside, items]);
   // One meaning of "open" for every count on the screen: neither settled nor answered.
   const open = live.filter((i) => !i.done && !i.answered);
+  const counting = open.filter((i) => i.level !== "idea" && i.level !== "mine" && !i.linked);
   const dealt = live.length - open.length;
 
   const measure = useCallback(() => {
@@ -268,7 +269,7 @@ export default function Annotated({ items, children, extra = null, actions = nul
   const open_ = current && (
     <article className={`an-card an-${current.level}`} key={current.id} ref={card}>
       <p className="an-kick">{current.aside ? <span className="an-tag an-done">Set aside</span> : pill(current)}
-        {!current.aside && <span>{number(current)} of {live.length}</span>}<span>{whoOf(current)}</span>
+        {!current.aside && <span>{current.number ? `Q${current.number}, ` : ""}{number(current)} of {live.length}</span>}<span>{whoOf(current)}</span>
         {current.tag && !current.done && !current.aside && <span className="an-status">{current.tag}</span>}</p>
       <h3 className={current.question ? "an-label" : undefined}>{current.title}</h3>
       <div className="an-body">{current.body}</div>
@@ -286,9 +287,9 @@ export default function Annotated({ items, children, extra = null, actions = nul
         {!on ? (
           <>
             <span className="an-summary">{live.length || set.length
-              ? <><b>{open.length}</b> {noun} open{counted.map(([l, n]) => <span key={l}> · {n} {named[l].toLowerCase()}</span>)}{dealt > 0 && <span> · {dealt} done</span>}{set.length > 0 && <span> · {set.length} set aside</span>}</>
+              ? <><b>{counting.length}</b> {noun} open{counted.map(([l, n]) => <span key={l}> · {n} {named[l].toLowerCase()}</span>)}{dealt > 0 && <span> · {dealt} done</span>}{set.length > 0 && <span> · {set.length} set aside</span>}</>
               : `No ${noun} on this document.`}</span>
-            {live.length + set.length > 0 && <button type="button" className="btn btn-primary an-see" onClick={seeQueries}>See {noun} <b>{open.length}</b></button>}
+            {live.length + set.length > 0 && <button type="button" className="btn btn-primary an-see" onClick={seeQueries}>See {noun} <b>{counting.length}</b></button>}
           </>
         ) : (
           <>

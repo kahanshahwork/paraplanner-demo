@@ -22,6 +22,7 @@ import ReportOnDocument from "./ReportOnDocument";
 import { complianceItems } from "./onDocument";
 import { NOTE, OUTCOME, UNMATCHED, cite, headline, isOpen, putBefore, reportToMarkdown, settled, sortLedger, statusOf, steps, suppliedText, tests } from "./compliance";
 import QuestionFile from "../cases/review/QuestionFile";
+import { openWords } from "../fixes/openWords";
 import "./compliance.css";
 
 /* ------------------------------------------------------------- one finding --- */
@@ -114,7 +115,6 @@ function AckDialog({ entry, reviewId, onClose, onSaved }) {
           <textarea id="ack-why" className="input" rows={3} maxLength={2000} value={reason} onChange={(e) => setReason(e.target.value)} /></div>
         <p className="field-hint">The finding stays in the report with its severity. It is raised again if the facts or the law change.</p>
         {error && <p className="field-error" role="alert">{error}</p>}
-      {rec.earlier_round && <p className="muted" role="note">From before the latest fresh reading. It is kept for reference, and nothing in it is used in new work.</p>}
         <div className="modal-actions">
           <button type="button" className="btn" onClick={onClose}>Cancel</button>
           <button type="submit" className="btn btn-primary" disabled={busy || !who.trim() || !reason.trim()}>Acknowledge</button>
@@ -226,6 +226,9 @@ function Report({ rec, setAcks, setChosen, onAnswered }) {
         <details className="cp-about"><summary>What was checked</summary><p className="muted cp-small">{c.statement || `${count(c.obligations_considered, "requirement")} considered against ${suppliedText[c.file_supplied]}, ${c.not_applicable} of which did not apply.`}</p></details>
         {c.licensee_note && <Notice tone="warn">{c.licensee_note}</Notice>}
       </section>
+      {rec.document_changed && <p className="muted" role="note">The draft has changed since this check. Run the check again before relying on it.</p>}
+      {!rec.earlier_round && rec.list && <p className="muted">{openWords(rec.list)} from this review.</p>}
+      {rec.earlier_round && <p className="muted" role="note">From before the latest fresh reading. It is kept for reference, and nothing in it is used in new work.</p>}
       <div className="tabs cp-tabs" role="group" aria-label="How to read the report">
         <button type="button" aria-pressed={view === "document"} onClick={() => setView("document")}>On the document <span className="num">{views[0][2]}</span></button>
         <button type="button" aria-pressed={view !== "document"} onClick={() => setView("mandatory")}>As a list</button>
@@ -302,7 +305,7 @@ export default function ReviewPage() {
       <BackLink to="/compliance" label="Compliance" />
       <PageHead title={rec.documents[0].name.replace(/\.(md|docx|pdf|txt|xlsx|csv)$/i, "")}
                 sub={<><Link className="link" to={`/clients/${cid}/cases/${kid}`}>{names.kase || "The advice"}</Link>, {names.client}. {done ? "Reviewed" : "Added"} {whenShort(rec.finished_at || rec.created_at)} by {rec.by}.</>}>
-        {done && !rec.earlier_round && <QuestionFile clientId={rec.client_id} caseId={rec.case_id} onApplied={() => load()} />}
+        {done && !rec.earlier_round && <QuestionFile clientId={rec.client_id} caseId={rec.case_id} only={`compliance:${rec.review_id}`} onApplied={() => load()} />}
         {done && <button type="button" className="btn btn-primary" disabled={busy} onClick={word}><Download size={16} aria-hidden="true" />Report in Word</button>}
         {!running && <RowMenu label="More for this review" items={[{ label: "Delete review", icon: Trash2, danger: true, onSelect: remove }]} />}
       </PageHead>

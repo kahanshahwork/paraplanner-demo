@@ -5,6 +5,7 @@ import { useParams, Link, useNavigate } from "react-router-dom";
 import { api } from "../../../api/client";
 import "./review.css";
 import QuestionFile from "./QuestionFile";
+import { openWords } from "../../fixes/openWords";
 import RunHistory from "../RunHistory";
 import RunMessage from "../RunMessage";
 import AnswersImport from "./AnswersImport";
@@ -318,6 +319,7 @@ export default function Review() {
             <strong>Review of {whenShort(review.generated_at)}</strong>
             <span className="muted">
               {" · "}against {review.ccm_source === "draft" ? "the draft picture" : `CCM v${review.ccm_version}`}
+              {review.summary?.list ? ` · ${openWords(review.summary.list)}` : ""}
               {runs.length > 1 ? ` · run ${runs.length - runs.findIndex((r) => r.run_id === review.review_id)} of ${runs.length}` : ""}
             </span>
             <div className="spacer" />
@@ -331,11 +333,9 @@ export default function Review() {
           {/* summary strip */}
           {view === "list" && (
           <div className="rv-summary no-print">
-            <div className="card stat"><span className="stat-label">BLOCKING</span><span className="stat-value tone-red">{counts.blocking ?? 0}</span></div>
-            <div className="card stat"><span className="stat-label">CONFLICTS</span><span className="stat-value tone-amber">{counts.conflict ?? 0}</span></div>
-            <div className="card stat"><span className="stat-label">UNCLEAR</span><span className="stat-value tone-blue">{counts.unclear ?? 0}</span></div>
-            <div className="card stat"><span className="stat-label">CONFIRMATIONS</span><span className="stat-value">{counts.confirmation ?? 0}</span></div>
-            <div className="card stat"><span className="stat-label">CANDIDATES</span><span className="stat-value">{counts.candidate ?? 0}</span></div>
+            <div className="card stat"><span className="stat-label">MATTERS OPEN</span><span className="stat-value tone-blue">{review.summary?.list?.matters ?? 0}</span></div>
+            <div className="card stat"><span className="stat-label">QUESTIONS IN THEM</span><span className="stat-value">{review.summary?.list?.questions ?? 0}</span></div>
+            <div className="card stat"><span className="stat-label">NEEDED BEFORE ADVICE</span><span className="stat-value tone-red">{review.summary?.list?.needed ?? 0}</span></div>
           </div>
           )}
 
@@ -539,7 +539,7 @@ function FindingRow({ f, n, onPatch, open, onToggle, linked = "" }) {
           aria-expanded={open}
           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onToggle(); } }}>
           <span className="rv-caret no-print">{open ? "▾" : "▸"}</span>
-          <span className="rv-num">{n}</span>{!open && headline(asks) ? headline(asks) : f.title}
+          <span className="rv-num">{f.number ? `Q${f.number}` : n}</span>{!open && headline(asks) ? headline(asks) : f.title}
           {f.authored_by === "paraplanner" && <span className="rv-pptag">yours</span>}
           {answered && <span className="rv-anstag no-print">answered</span>}
         </div>
@@ -631,7 +631,7 @@ function ConfirmationRow({ c, n, onPatch, open, onToggle }) {
           aria-expanded={open}
           onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onToggle(); } }}>
           <span className="rv-caret no-print">{open ? "▾" : "▸"}</span>
-          <span className="rv-num">C{n}</span>{c.asked_as}
+          <span className="rv-num">{c.number ? `Q${c.number}` : `C${n}`}</span>{c.asked_as}
           {c.resolution && <span className="rv-anstag no-print">answered</span>}
         </div>
         <div className="rv-body">

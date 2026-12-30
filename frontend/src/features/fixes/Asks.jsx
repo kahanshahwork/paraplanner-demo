@@ -36,7 +36,7 @@ export default function Asks({ asks, saved = "", parts = null, linked = "", titl
         return (
           <fieldset key={i}>
             {/* Where the line above already asks it, it is not shown a second time. */}
-            <legend className={a.ask === titled ? "sr-only" : undefined}>{a.ask}</legend>
+            <legend className={a.ask === titled ? "sr-only" : undefined}>{a.label ? `${a.label}. ` : ""}{a.ask}</legend>
             {a.known.length > 0 && <ul className="fx-known" aria-label="Already held">{a.known.map((k, n) => <li key={n}>{k}</li>)}</ul>}
             {held[i] && <p className="fx-done fx-saved">Saved: {held[i]}</p>}
             {a.practice && <p className="fx-known">About the practice. Your answer is kept for other clients too.</p>}

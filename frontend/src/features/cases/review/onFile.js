@@ -24,12 +24,14 @@ export function reviewItems(review, { showDismissed = false } = {}) {
   const out = [];
   for (const f of review?.findings || []) {
     if (f.status === "dismissed" && !showDismissed) continue;
-    out.push({ id: f.finding_id, source: "finding", level: LEVEL[f.severity] || "good", title: f.title || f.query || "Matter",
+    out.push({ id: f.finding_id, number: f.number, source: "finding", level: LEVEL[f.severity] || "good", title: f.title || f.query || "Matter",
                line: f.query || f.detail || "", keys: keysOf(f), done: isAnswered(f) || f.status !== "open",
+               // Shown beside the matter whose question covers it, and not counted a second time.
+               linked: !f.number && !(f.asks || []).length && (f.asked_in || []).length > 0,
                tag: isAnswered(f) ? "Answered" : f.status === "dismissed" ? "Set aside" : f.partial ? "Partly answered" : "", raw: f });
   }
   for (const c of review?.confirmations || []) {
-    out.push({ id: c.confirmation_id, source: "confirmation", level: "good", title: c.asked_as || "To confirm",
+    out.push({ id: c.confirmation_id, number: c.number, source: "confirmation", level: "good", title: c.asked_as || "To confirm",
                line: c.means || "", keys: keysOf(c), done: isAnswered(c) || c.status !== "open",
                tag: isAnswered(c) ? "Answered" : "To confirm", raw: c });
   }

@@ -36,7 +36,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from app.core.config import DEFAULT_FIRM
-from app.services import activity, answers_state, asks, calculator, cancel, money_check, rounds, set_aside, standard_wording, telemetry
+from app.services import activity, answers_state, asks, calculator, cancel, money_check, question_list, rounds, set_aside, standard_wording, telemetry
 from app.services.artefact_split import SplitStream
 from app.services.model_router import router
 from app.services.public_error import public_error
@@ -116,6 +116,8 @@ def get(team: str, client_id: str, case_id: str, draft_id: str) -> Optional[dict
             rec.update(state="failed", error="The app was closed while this draft was being written. Write it again.")
         if rec.pop("preparing", None):
             rec["prepare_error"] = "The app was closed while the fixes were being prepared."
+    if rec.get("state") == "done":
+        question_list.lay_draft(team, client_id, case_id, rec)
     return rec
 
 
@@ -137,6 +139,7 @@ def list_drafts(team: str, client_id: Optional[str] = None, case_id: Optional[st
                 open_ = [i for i in rec.get("issues", []) if i.get("status", "open") in ("open", "answered")]
                 out.append({"draft_id": did, "kind": rec["kind"], "state": rec["state"], "at": rec["created_at"],
                             "updated_at": rec.get("updated_at") or rec["created_at"], "by": rec.get("by"),
+                            "list": rec.get("list"),
                             "client_id": c.client_id, "client_name": c.display_name,
                             "case_id": k.case_id, "case_name": k.name,
                             "before_issue": sum(1 for i in open_ if i["level"] == "must"),
@@ -429,7 +432,7 @@ def messages(system: str, case_block: str, instruction: str) -> list[dict]:
 
 
 # ------------------------------------------------------------ reading the notes ---
-_FIELD = re.compile(r"^\s*(?:[-•]\s*)?\**\s*(where|what|why|do|level|asked in|ask|answer|known|practice)\s*\**\s*:\s*\**\s*(.*)$", re.I)
+_FIELD = re.compile(r"^\s*(?:[-•]\s*)?\**\s*(where|what|why|do|level|same as|asked in|ask|answer|known|practice)\s*\**\s*:\s*\**\s*(.*)$", re.I)
 _LABEL_RE = re.compile(r"^\*\*(.+?)\*\*\s*:?\s*(.*)$")
 SKIP_GROUPS = ("about you",)
 
@@ -462,6 +465,9 @@ def parse_notes(notes: str) -> list[dict]:
             item["why"] = item["why"].strip()
             item["asks"] = asks.from_lines("\n".join(item.pop("asked")))
             said = item.pop("asked_in_said", "")
+            same = re.search(r"Q\s*(\d+)", item.pop("same_as_said", ""), re.I)
+            if same:
+                item["same_as"] = f"Q{same.group(1)}"
             seed = f"{item['group']}|{item['title']}|{item['what']}"
             item["id"] = "n" + hashlib.sha1(seed.encode("utf-8")).hexdigest()[:10]
             while any(x["id"] == item["id"] for x in out):
@@ -498,7 +504,7 @@ def parse_notes(notes: str) -> list[dict]:
             item["asked"].append(line.strip())
             last = "asked"
         elif f:
-            last = {"level": "said_level", "asked in": "asked_in_said"}.get(f.group(1).lower(), f.group(1).lower())
+            last = {"level": "said_level", "asked in": "asked_in_said", "same as": "same_as_said"}.get(f.group(1).lower(), f.group(1).lower())
             item[last] = (item.get(last, "") + " " + f.group(2)).strip()
         elif last == "asked":
             item["asked"][-1] += " " + line.strip()
@@ -777,6 +783,13 @@ def set_issue(team, client_id, case_id, draft_id, issue_id: str, *, status: Opti
                 held = rec.setdefault("input_parts", {}).setdefault(issue_id, {})
                 held.update(parts)
             _save(team, rec)
+            held = question_list.compliance_link(team, client_id, case_id, issue_id)
+            if held:
+                where = (team, client_id, case_id, "compliance", *held)
+                if parts:
+                    question_list.write(*where, parts=parts, by=by)
+                else:
+                    question_list.write(*where, whole=answer, by=by)
             return {"id": issue_id, "answer": rec["inputs"][issue_id]}
         raise Refused("That matter is not on this draft.")
     complete = True
@@ -805,6 +818,13 @@ def set_issue(team, client_id, case_id, draft_id, issue_id: str, *, status: Opti
         _settle_issues(rec)
     rec["updated_at"] = _now()
     _save(team, rec)
+    where = (team, client_id, case_id, "draft", draft_id, issue_id)
+    if parts:
+        question_list.write(*where, parts=parts, by=by)
+    elif answer is not None:
+        question_list.write(*where, whole=answer, by=by)
+    if status in ("open", "answered"):
+        question_list.unaside(*where)
     return item
 
 
@@ -1347,6 +1367,8 @@ def get_check(team, client_id, case_id) -> dict:
     kept = [s for s in rec.get("strategies", []) if _name(s["name"]) in wanted]
     rec["strategies"] = kept
     rec["unchecked"] = [n for n in added if _name(n) not in {_name(s["name"]) for s in kept}]
+    if kept and not progress:
+        question_list.lay_check(team, client_id, case_id, rec)
     return rec
 
 
@@ -1422,6 +1444,7 @@ def answer_check(team, client_id, case_id, question_id: str, answer: str) -> Non
             if q["id"] == question_id:
                 q["answer"] = answer[:4000].strip()
                 disk.write_json(path, rec)
+                question_list.write(team, client_id, case_id, "check", "check", question_id, whole=q["answer"])
                 return
     raise Refused("That question is not on this case.")
 

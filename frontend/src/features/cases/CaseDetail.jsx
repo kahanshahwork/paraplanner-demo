@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { api } from "../../api/client";
+import { openWords } from "../fixes/openWords";
 import { stamp, whenShort } from "../../lib/datetime";
 import RoaCase from "./RoaCase";
 import "./casedetail.css";
@@ -39,8 +40,7 @@ export default function CaseDetail() {
 
   const hasDraft = !!extraction || c.ccm_version > 0;
   const hasCCM = c.ccm_version > 0;
-  const counts = review?.summary?.counts || {};
-  const openBlocking = counts.blocking ?? 0;
+  const openNeeded = review?.summary?.list?.needed ?? 0;
   // A review of the draft carries version 0. Compare on SOURCE first, or every
   // case reads "the picture has moved on" the instant it is approved, even when
   // the approval changed nothing.
@@ -115,9 +115,9 @@ export default function CaseDetail() {
             ? "Not run yet"
             : staleReview
               ? `Run against ${review.ccm_source === "draft" ? "the draft" : `CCM v${review.ccm_version}`} — the picture has moved on`
-              : `${openBlocking} blocking · ${counts.conflict ?? 0} conflicts · ${counts.confirmation ?? 0} confirmations`,
+              : `${openWords(review.summary?.list)} · ${openNeeded} needed before advice`,
       tone: !review ? (reviewSkipped ? "amber" : null)
-        : openBlocking > 0 ? "red" : staleReview ? "amber" : "green",
+        : openNeeded > 0 ? "red" : staleReview ? "amber" : "green",
       when: runsLine(revRuns, "Last reviewed"),
     },
     {
@@ -148,8 +148,8 @@ export default function CaseDetail() {
       to: `/drafts/new?kind=soa&case=${caseId}`,
       state: !hasCCM ? "locked" : "next",
       status: !hasCCM ? "Needs an approved CCM first"
-        : openBlocking > 0 ? `${openBlocking} blocking queries still open` : "Ready to write",
-      tone: hasCCM && openBlocking > 0 ? "amber" : null,
+        : openNeeded > 0 ? `${openNeeded} matter${openNeeded === 1 ? "" : "s"} needed before advice still open` : "Ready to write",
+      tone: hasCCM && openNeeded > 0 ? "amber" : null,
     },
     {
       n: 6,

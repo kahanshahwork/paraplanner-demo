@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { GitBranch, PenLine, Plus } from "lucide-react";
 import { api } from "../../api/client";
+import { openWords } from "../fixes/openWords";
 import { whenShort } from "../../lib/datetime";
 import { KIND } from "./drafting";
 import "./draft.css";
@@ -43,9 +44,8 @@ export default function DraftList() {
               <td><Link to={`/drafts/${r.draft_id}`}><strong>{r.client_name}</strong></Link><span>{r.case_name}</span></td>
               <td>{KIND[r.kind]}</td>
               <td>{r.state !== "done" ? <em className="dr-pill">{r.state === "running" ? "Being written" : "Not finished"}</em>
-                : <>{r.before_issue > 0 && <em className="dr-pill red">{r.before_issue} before issue</em>}
-                    {r.other_matters > 0 && <em className="dr-pill amber">{r.other_matters} other</em>}
-                    {!r.before_issue && !r.other_matters && <em className="dr-pill green">Nothing open</em>}</>}</td>
+                : r.list?.matters > 0 ? <em className={`dr-pill ${r.list.needed ? "red" : "amber"}`}>{openWords(r.list)}</em>
+                  : <em className="dr-pill green">Nothing open</em>}</td>
               <td>{whenShort(r.updated_at)}<span>{r.by}</span></td>
             </tr>
           ))}</tbody>

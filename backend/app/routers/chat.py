@@ -32,6 +32,7 @@ from typing import Optional
 import json as _json
 import time as _time
 
+from app.services import question_list
 from app.services import telemetry
 from app.services import cancel
 from app.services import activity   # the desktop pets: what is running, how it ended
@@ -546,6 +547,12 @@ def _build_messages(chat: dict, new_message: str,
         # turn. No synthetic assistant acknowledgement — the runner has none,
         # and an invented turn is context the model has to reconcile.
         res, ccm_block = _case_context(chat["case_id"], team_id, _purpose_of(chat))
+        # What was asked and answered on the case, so a chat neither asks again nor guesses.
+        resolved = resolve_case(chat["case_id"], team_id)
+        if resolved:
+            told = question_list.block(team_id, resolved["client_id"], chat["case_id"])
+            if told:
+                ccm_block += "\n\n" + told
         messages = [{"role": "system", "content": res}]
         turns = history + [{"role": "user", "content": new_message}]
         first_user = next((i for i, m in enumerate(turns) if m["role"] == "user"), None)
