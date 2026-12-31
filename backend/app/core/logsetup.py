@@ -45,14 +45,23 @@ class _Handler(logging.handlers.RotatingFileHandler):
         self._text: str | None = None
         self._waiting: list[str] = []
 
+    def let_go(self):
+        """Close the readable log file, so it can be replaced by the locked one (Windows
+        refuses to replace a file that is open)."""
+        self.acquire()
+        try:
+            if self.stream is not None:
+                self.stream.close()
+                self.stream = None
+        finally:
+            self.release()
+
     def emit(self, record):
         from app.storage import vault
         if not vault.enabled():
             return super().emit(record)
         try:
-            if self.stream is not None:
-                self.stream.close()
-                self.stream = None
+            self.let_go()
             line = self.format(record) + "\n"
             if vault.locked():
                 self._text = None

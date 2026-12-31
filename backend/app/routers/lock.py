@@ -110,8 +110,9 @@ def setup(body: Passphrase, request: Request,
         raise
     except Exception as e:                         # noqa: BLE001
         log.exception("locking the data folder")
-        raise HTTPException(500, f"Locking didn't finish ({type(e).__name__}). Nothing is lost: a copy from "
-                                 f"before is in {vault.OLD_COPY}. Unlock with your passphrase to carry on.")
+        raise HTTPException(500, f"Locking didn't finish ({type(e).__name__}: {str(e)[-300:]}). Nothing is lost: a "
+                                 f"copy from before is in {vault.OLD_COPY}. Unlock with your passphrase to carry on, "
+                                 "then make a new recovery key in Settings.")
 
 
 @router.post("/unlock")

@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import atexit
 import builtins
+import gc
 import io
 import json
 import logging
@@ -385,6 +386,8 @@ def setup(passphrase: str, boot: dict) -> str:
 
 def _convert() -> None:
     """Lock the files that are already there. Safe to run again after an interruption."""
+    for handler in logging.getLogger().handlers:
+        getattr(handler, "let_go", lambda: None)()
     for fn in _converters:
         fn(_need_key())
     for f in sorted(DATA_ROOT.rglob("*")):
@@ -411,10 +414,17 @@ def converter(fn: Callable[[bytes], None]) -> None:
 
 
 def unlink_quietly(path: Path) -> None:
-    try:
-        os.remove(path)
-    except FileNotFoundError:
-        pass
+    for wait in (0.05, 0.2, 0.8, 1.6, None):
+        try:
+            os.remove(path)
+            return
+        except FileNotFoundError:
+            return
+        except PermissionError:                    # Windows: something still has it open
+            if wait is None:
+                raise
+            gc.collect()                           # a finished query can keep the database open
+            time.sleep(wait)
 
 
 def file_response(path, filename: str, media_type: str | None = None, headers: dict | None = None):
