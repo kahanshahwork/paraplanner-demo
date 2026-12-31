@@ -16,13 +16,13 @@ from typing import Optional
 from xml.sax.saxutils import escape
 
 from app.core.config import DEFAULT_FIRM
-from app.services import answers_import, answers_state, compliance, drafting, readiness, set_aside
+from app.services import answers_import, compliance, drafting, practice, question_list, readiness, rounds, run_history
 from app.storage import disk, paths
 from app.storage.repositories import CaseRepo, ClientRepo
 
 PLACE = "type here"
 _REF = re.compile(r"\b(qf_[0-9a-f]{10})\b")
-_NUMBER = re.compile(r"^\s*(S?\d+)\.\s+\S")
+_NUMBER = re.compile(r"^\s*(S?\d+[a-z]?)\.\s+\S")
 _TICKED = ("☒", "☑", "[x]", "[X]")
 _BOXES = ("☐", *_TICKED, "[ ]")
 DETAIL = "Full detail"
@@ -48,108 +48,39 @@ def _lines(ask: dict) -> list[dict]:
     return [{"text": "", "type": True}]
 
 
-def _question(group: str, target: dict, ask: dict, title: str, detail: list[tuple[str, str]]) -> dict:
+def _question(group: str, target: dict, ask: dict, title: str, detail) -> dict:
     return {"group": group, "target": target, "ask": ask["ask"], "kind": ask.get("answer") or "fill",
             "known": ask.get("known") or [], "lines": _lines(ask), "title": title,
             "detail": [(k, " ".join(str(v).split())) for k, v in detail if str(v or "").strip()]}
 
 
-def _of_matter(item: dict, asks: list[dict]) -> list[tuple[int, dict]]:
-    """The questions of a matter still waiting, each with its place."""
-    left = answers_state.remaining({**item, "asks": asks})
-    return [(i, a) for i, a in enumerate(asks) if a in left]
-
-
-def _from_review(review: Optional[dict]) -> list[dict]:
-    out = []
-    for f in (review or {}).get("findings", []) or []:
-        if not answers_state.still_open(f):
-            continue
-        title = f.get("title") or f.get("query") or "Question"
-        asks = f.get("asks") or ([] if f.get("asked_in") or not f.get("query")
-                                 else [{"ask": f["query"], "answer": "fill"}])
-        found = [*(f.get("holds") or []), *(f.get("missing_items") or []), f.get("detail") or ""]
-        detail = [("Found", "; ".join(str(x).strip().rstrip(".;") for x in found if str(x).strip())),
-                  ("Why it matters", f.get("why"))]
-        for i, a in _of_matter(f, asks):
-            group = "needed" if f.get("severity") == "blocking" else "quick"
-            out.append(_question(group, {"store": "review", "id": f["finding_id"], "part": i}, a, title, detail))
-    for c in (review or {}).get("confirmations", []) or []:
-        if c.get("status") == "open" and c.get("asked_as") and not c.get("resolution") and not c.get("asked_in"):
-            out.append(_question("quick", {"store": "review", "id": c["confirmation_id"], "part": 0},
-                                 {"ask": c["asked_as"], "answer": "confirm"}, c["asked_as"],
-                                 [("Why it matters", c.get("means"))]))
-    return out
-
-
-def _latest_drafts(team: str, client_id: str, case_id: str) -> list[dict]:
-    got = [drafting.get(team, client_id, case_id, r["draft_id"])
-           for r in drafting.list_drafts(team, client_id, case_id)]
-    got = sorted((d for d in got if d), key=lambda d: d["created_at"])
-    return list({d["kind"]: d for d in got}.values())       # the newest of each kind of advice
-
-
-def _from_drafts(drafts: list[dict]) -> list[dict]:
-    out = []
-    for d in drafts:
-        for i in d.get("issues", []):
-            if i.get("status", "open") != "open" or i.get("kind") == "suggestion" or i.get("asked_in"):
-                continue
-            fix = (d.get("fixes") or {}).get(i["id"]) or {}
-            if fix.get("state") in ("ready", "applied"):
-                continue                                    # wording is ready: nothing to ask
-            asks = fix.get("asks") or i.get("asks") or []
-            if not asks:
-                wanted = fix.get("question") or fix.get("what") or i.get("do") or i.get("title")
-                asks = [{"ask": wanted, "answer": "fill"}]
-            detail = [("Found", i.get("what")), ("Why it matters", i.get("why") or fix.get("why")),
-                      ("In the document", i.get("quote"))]
-            for n, a in _of_matter(i, asks):
-                out.append(_question("needed" if i.get("level") == "must" else "quick",
-                                     {"store": "draft", "draft": d["draft_id"], "id": i["id"], "part": n},
-                                     a, i.get("title") or "", detail))
-    return out
-
-
 def _latest_compliance(team: str, client_id: str, case_id: str) -> Optional[dict]:
     for row in compliance.list_for_case(team, client_id, case_id):
-        if row["state"] == "done":
-            return compliance.get(team, client_id, case_id, row["review_id"])
+        if row["state"] != "done":
+            continue
+        rec = compliance.get(team, client_id, case_id, row["review_id"])
+        if rec and not rec["earlier_round"]:
+            return rec
     return None
 
 
-def draft_key(review_id: str, row_key: str) -> str:
-    """The mark a draft keeps a compliance answer under (ReportOnDocument.keyOf)."""
-    return f"c{review_id[-6:]}-{row_key}"[:40]
+def _screen(team: str, client_id: str, case_id: str, only: str) -> tuple[str, str]:
+    """(stage, run) of the screen asked about: "review", "draft:<id>", "compliance:<id>" or
+    "" for everything open on the case."""
+    stage, _, run = only.partition(":")
+    if stage == "review" and not run:
+        review = readiness.get_review(client_id, case_id, team=team)
+        run = run_history.run_id_of(review, "review") if review else "none"
+    return stage, run
 
 
-def _from_compliance(rec: Optional[dict], draft: Optional[dict]) -> list[dict]:
+def _suggestions(rec: Optional[dict]) -> list[dict]:
+    out = []
     if not rec or not rec.get("result"):
-        return []
-    result, rid, out = rec["result"], rec["review_id"], []
-    acked = {a["entry_id"] for a in rec.get("acknowledgements") or [] if a["review_id"] == rid}
-    rows = [(e["entry_id"], e, e.get("title"), e.get("finding")) for e in result.get("ledger") or []
-            if e.get("applies") and e.get("status") not in compliance.MET and e["entry_id"] not in acked]
-    rows += [(t["trace_id"], t, t.get("item"), t.get("source_needed")) for t in result.get("source_trace") or []
-             if t.get("outcome") != "matched"]
-    off = [x for x in result.get("cross_checks") or [] if x.get("agrees") is False]
-    rows += [(f"sum-{n}", x, x.get("what"), x.get("working")) for n, x in enumerate(off)]
-    for key, row, title, found in rows:
-        if not row.get("asks") or row.get("already_raised") or row.get("asked_in"):
-            continue
-        if draft:
-            held = {"parts": (draft.get("input_parts") or {}).get(draft_key(rid, key)),
-                    "resolution": (draft.get("inputs") or {}).get(draft_key(rid, key))}
-        else:
-            got = (rec.get("answers") or {}).get(key) or {}
-            held = {"parts": got.get("parts"), "resolution": got.get("text")}
-        for i, a in _of_matter(held, row["asks"]):
-            out.append(_question("needed", {"store": "compliance", "review": rid, "id": key, "part": i,
-                                            "draft": draft["draft_id"] if draft else ""},
-                                 a, title or "", [("Found", found)]))
-    chosen = rec.get("suggestions") or {}
+        return out
+    rid, chosen = rec["review_id"], rec.get("suggestions") or {}
     for kind in ("good_to_have", "best_practice"):
-        for n, p in enumerate(result.get(kind) or []):
+        for n, p in enumerate(rec["result"].get(kind) or []):
             title = p.get("practice")
             if not title or title in chosen or p.get("already_raised"):
                 continue
@@ -157,36 +88,34 @@ def _from_compliance(rec: Optional[dict], draft: Optional[dict]) -> list[dict]:
             out.append({"group": "suggestion", "title": title, "ask": title, "kind": "suggestion",
                         "known": [p.get("what_it_would_add") or ""], "detail": [],
                         "target": {"store": "suggestion", "review": rid, "id": f"{prefix}-{n}", "title": title,
-                                   "draft": draft["draft_id"] if draft else ""},
+                                   "draft": rec.get("draft_id") or ""},
                         "lines": [{"box": "Accept", "value": "accepted"}, {"box": "Reject", "value": "rejected"},
                                   {"box": "Change to:", "value": "changed", "type": True}]})
     return out
 
 
-def collect(team: str, client_id: str, case_id: str) -> list[dict]:
-    """Every open question of the case, in the order it goes out."""
-    review = readiness.get_review(client_id, case_id, team=team)
-    drafts = _latest_drafts(team, client_id, case_id)
-    rec = _latest_compliance(team, client_id, case_id)
-    draft = drafting.get(team, client_id, case_id, rec["draft_id"]) if rec and rec.get("draft_id") else None
-    aside = {set_aside.key(x["title"]) for x in set_aside.read(team, client_id, case_id)}
-    found, seen = [], set()
-    for q in [*_from_review(review), *_from_drafts(drafts), *_from_compliance(rec, draft)]:
-        words = set_aside.key(q["ask"])
-        if set_aside.key(q["title"]) in aside or words in seen:      # the same question goes out once
-            continue
-        seen.add(words)
-        found.append(q)
+def collect(team: str, client_id: str, case_id: str, *, only: str = "") -> list[dict]:
+    """Every open question of one screen, or of the case, from the case's one list and
+    under its numbers."""
+    stage, run = _screen(team, client_id, case_id, only)
+    found = []
+    for m in question_list.open_matters(team, client_id, case_id, stage=stage, run=run):
+        for a in m["left"]:
+            q = _question(m["group"], {"store": "list", "matter": m["number"], "key": a["key"]}, a,
+                          m["title"], [*m["detail"], *([("Note", "Raised by a check of an earlier text of the draft.")]
+                                                        if m["earlier_text"] else [])])
+            q["number"] = question_list.letters(m, a)
+            found.append(q)
     order = [g for g, _ in GROUPS]
-    found.sort(key=lambda q: order.index(q["group"]))
-    n = s = 0
-    for q in found:
-        if q["group"] == "suggestion":
-            s += 1
-            q["number"] = f"S{s}"
-        else:
-            n += 1
-            q["number"] = str(n)
+    found.sort(key=lambda q: (order.index(q["group"]), q["target"]["matter"], q["number"]))
+    rec = None
+    if stage == "compliance":
+        rec = compliance.get(team, client_id, case_id, run)
+    elif not stage:
+        rec = _latest_compliance(team, client_id, case_id)
+    for n, q in enumerate(_suggestions(rec), 1):
+        q["number"] = f"S{n}"
+        found.append(q)
     return found
 
 
@@ -228,8 +157,9 @@ def build(questions: list[dict], *, heading: str, ref: str) -> bytes:
     body = [_para(_run("Questions for you", size=36, bold=True), after=40), _para(_run(heading), after=40)]
     count = {g: sum(1 for q in questions if q["group"] == g) for g, _ in GROUPS}
     s = lambda n: "" if n == 1 else "s"                                     # noqa: E731
-    bits = [count["needed"] and f"{count['needed']} needed before we can send the advice.",
-            count["quick"] and f"{count['quick']} quick check{s(count['quick'])}.",
+    asked = [q for q in questions if q["group"] != "suggestion"]
+    matters = len({q["target"].get("matter", q["number"]) for q in asked})
+    bits = [asked and f"{matters} matter{s(matters)}, {len(asked)} question{s(len(asked))}.",
             count["suggestion"] and f"{count['suggestion']} suggestion{s(count['suggestion'])}."]
     body.append(_para(_run(" ".join(b for b in bits if b)), after=40))
     body.append(_para(_run("Tick a box or type in the yellow space, then send this file back. Full detail for each "
@@ -272,16 +202,17 @@ def build(questions: list[dict], *, heading: str, ref: str) -> bytes:
     return out.getvalue()
 
 
-def create(team: str, client_id: str, case_id: str) -> Optional[bytes]:
-    """The file for what is open now, or None where nothing is."""
-    questions = collect(team, client_id, case_id)
+def create(team: str, client_id: str, case_id: str, *, only: str = "") -> Optional[bytes]:
+    """The file for what is open now on that screen, or None where nothing is."""
+    questions = collect(team, client_id, case_id, only=only)
     if not questions:
         return None
     ref = f"qf_{uuid.uuid4().hex[:10]}"
     client = ClientRepo(team).get(client_id)
     case = CaseRepo(team).get(client_id, case_id)
     disk.write_json(_dir(team, client_id, case_id) / f"{ref}.json",
-                    {"ref": ref, "at": datetime.now(timezone.utc).isoformat(), "questions": questions})
+                    {"ref": ref, "at": datetime.now(timezone.utc).isoformat(),
+                     "round": rounds.since(team, client_id, case_id), "questions": questions})
     heading = " · ".join(x for x in (getattr(client, "display_name", ""), getattr(case, "name", "")) if x)
     return build(questions, heading=heading, ref=ref)
 
@@ -354,15 +285,25 @@ def answer_of(q: dict, block: list[str]) -> tuple[str, str]:
     return (f"{value}. {words}" if words else value), ""
 
 
+_NOT_HERE = ("This file was not made from this case, or its record is no longer here. Download a new one.")
+
+
+def _held(team: str, client_id: str, case_id: str, ref: str) -> dict:
+    held = disk.read_json(_dir(team, client_id, case_id) / f"{ref}.json", default=None) if ref else None
+    if not held:
+        raise answers_import.AnswerFileError(_NOT_HERE)
+    if held.get("round") != rounds.since(team, client_id, case_id):
+        raise answers_import.AnswerFileError(
+            "This file was made before the latest fresh reading, or by an earlier version of the app, so its "
+            "answers are not recorded. Download a new one.")
+    return held
+
+
 def read(team: str, client_id: str, case_id: str, data: bytes) -> dict:
     """The answers in a returned file, each beside what it would answer. Nothing is written."""
     lines = paragraphs(data)
     ref = ref_of(lines)
-    held = disk.read_json(_dir(team, client_id, case_id) / f"{ref}.json", default=None) if ref else None
-    if not held:
-        raise answers_import.AnswerFileError(
-            "This file was not made from this case, or its record is no longer here. Download a new one.")
-    questions = held["questions"]
+    questions = _held(team, client_id, case_id, ref)["questions"]
     blocks: dict[str, list[str]] = {}
     order = [q["number"] for q in questions]
     headings = {q["number"]: _flat(f"{q['number']}. {q['ask']}")[:24] for q in questions}
@@ -400,68 +341,34 @@ def read(team: str, client_id: str, case_id: str, data: bytes) -> dict:
 
 def _target_key(q: dict) -> tuple:
     t = q["target"]
-    return (t["store"], t.get("id"), t.get("part"), q["ask"])
+    return (t["store"], t.get("matter"), t.get("key"), t.get("id"))
 
 
 def apply(team: str, client_id: str, case_id: str, ref: str, items: list[dict], *, by: str) -> int:
-    """Record the answers the person confirmed, each where its question lives."""
+    """Record the answers the person confirmed, each against the question it was made for."""
     if not _REF.fullmatch(ref or ""):
         raise answers_import.AnswerFileError("That file has no reference.")
-    held = disk.read_json(_dir(team, client_id, case_id) / f"{ref}.json", default=None) or {}
-    by_number = {q["number"]: q for q in held.get("questions", [])}
+    by_number = {q["number"]: q for q in _held(team, client_id, case_id, ref)["questions"]}
     done = 0
     for it in items:
         q, answer = by_number.get(str(it.get("id"))), str(it.get("answer") or "").strip()
         if not q or not answer:
             continue
         t = q["target"]
-        parts = {str(t.get("part", 0)): answer}
-        try:
-            if t["store"] == "review":
-                got = readiness.patch_finding(client_id, case_id, t["id"],
-                                              {"parts": parts, "answer_source": "word", "by": by}, team=team)
-                if got is None:
-                    continue
-            elif t["store"] == "draft":
-                _to_draft_issue(team, client_id, case_id, t, parts, answer, by)
-            elif t["store"] == "compliance":
-                if t.get("draft"):
-                    _to_draft_input(team, client_id, case_id, t, parts, by)
-                else:
-                    compliance.answer(team, client_id, case_id, t["review"], t["id"], parts, by_user=by)
-            else:
+        if t["store"] == "list":
+            a = question_list.write_question(team, client_id, case_id, t["matter"], t["key"], answer, by=by)
+            if a is None:
+                continue
+            practice.record(team, client_id, [a], {"0": answer}, by=by)
+        else:
+            try:
                 choice, _, text = answer.partition(": ")
                 compliance.suggestion(team, client_id, case_id, t["review"], t["title"], choice, text, by_user=by)
                 if t.get("draft") and choice != "rejected":
-                    drafting.set_issue(team, client_id, case_id, t["draft"], draft_key(t["review"], t["id"]),
+                    drafting.set_issue(team, client_id, case_id, t["draft"],
+                                       question_list.draft_key(t["review"], t["id"]),
                                        status=None, answer="Accepted" if choice == "accepted" else text)
-        except (drafting.Refused, compliance.Refused):
-            continue                                    # removed since the file was made
+            except (drafting.Refused, compliance.Refused):
+                continue                                    # removed since the file was made
         done += 1
     return done
-
-
-def _to_draft_issue(team, client_id, case_id, t, parts, answer, by):
-    rec = drafting.get(team, client_id, case_id, t["draft"]) or {}
-    item = next((i for i in rec.get("issues", []) if i["id"] == t["id"]), None)
-    if item is None:
-        raise drafting.Refused("That matter is not on this draft.")
-    fix = (rec.get("fixes") or {}).get(t["id"]) or {}
-    if fix.get("asks") or item.get("asks"):
-        drafting.set_issue(team, client_id, case_id, t["draft"], t["id"], status=None, answer=None, parts=parts, by=by)
-    else:
-        drafting.set_issue(team, client_id, case_id, t["draft"], t["id"], status=None, answer=answer)
-
-
-def _to_draft_input(team, client_id, case_id, t, parts, by):
-    rec = compliance.get(team, client_id, case_id, t["review"]) or {}
-    row = compliance.asked_of(rec.get("result") or {}, t["id"])
-    draft = drafting.get(team, client_id, case_id, t["draft"]) or {}
-    if not row or not draft:
-        raise drafting.Refused("That question is no longer there.")
-    key = draft_key(t["review"], t["id"])
-    held = {"asks": row["asks"], "parts": (draft.get("input_parts") or {}).get(key)}
-    words, _ = answers_state.set_parts(held, parts)
-    drafting.set_issue(team, client_id, case_id, t["draft"], key, status=None, answer=words, parts=held["parts"])
-    from app.services import practice
-    practice.record(team, client_id, row["asks"], held["parts"], by=by)

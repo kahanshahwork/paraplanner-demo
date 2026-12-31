@@ -36,7 +36,7 @@ def _team_of(user, requested: Optional[str] = None) -> str:
 
 from app.core.config import DEFAULT_EXTRACTION_MODEL
 from app.storage.repositories import CaseRepo
-from app.services import readiness, run_history, answers_import, run_instruction, date_checks, set_aside
+from app.services import readiness, run_history, answers_import, run_instruction, rounds, set_aside
 
 readiness_router = APIRouter(prefix="/api", tags=["readiness"])
 
@@ -55,8 +55,6 @@ def get_review(client_id: str, case_id: str, user=Depends(current_user), team: O
     if not CaseRepo(team_id).get(client_id, case_id):
         raise HTTPException(404, "case not found")
     review = readiness.get_review(client_id, case_id, team=team_id)
-    if review:
-        readiness.check_dates(client_id, case_id, review, team=team_id)
     return {"review": review, "set_aside": set_aside.read(team_id, client_id, case_id)}
 
 
@@ -202,13 +200,15 @@ def patch_finding(client_id: str, case_id: str, finding_id: str, body: FindingPa
                                      {**patch, "by": user.display_name or user.username}, team=team_id)
     if review is None:
         raise HTTPException(404, "finding not found")
-    f = next((x for x in review.get("findings", []) if x.get("finding_id") == finding_id), None)
+    f = next((x for coll in ("findings", "confirmations") for x in review.get(coll, [])
+              if (x.get("finding_id") or x.get("confirmation_id")) == finding_id), None)
     if f and patch.get("status") == "dismissed":
-        set_aside.add(team_id, client_id, case_id, title=f.get("title") or f.get("query"), what=f.get("query", ""),
+        set_aside.add(team_id, client_id, case_id, title=f.get("title") or f.get("query") or f.get("asked_as"),
+                      what=f.get("query", ""),
                       reason=reason, by=user.display_name or user.username, source="review")
     elif f and (patch.get("status") or patch.get("resolution") or patch.get("parts")):
-        set_aside.remove(team_id, client_id, case_id, f.get("title") or f.get("query"))
-    return review
+        set_aside.remove(team_id, client_id, case_id, f.get("title") or f.get("query") or f.get("asked_as"))
+    return readiness.get_review(client_id, case_id, team=team_id)
 
 
 class FindingAdd(BaseModel):
@@ -266,13 +266,24 @@ async def _read_answers_upload(file: UploadFile) -> dict:
         raise HTTPException(400, str(e))
 
 
+EARLIER_FILE = ("That file was made from a review done before the latest fresh reading, so its answers "
+                "are not recorded. Download a new file.")
+
+
+def _from_an_ended_round(team_id: str, client_id: str, case_id: str, review_id: Optional[str]) -> bool:
+    rec = run_history.get_run("review", team_id, client_id, case_id, review_id) if review_id else None
+    return bool(rec) and rounds.is_earlier(team_id, client_id, case_id, rec.get("generated_at"))
+
+
 @readiness_router.get("/clients/{client_id}/cases/{case_id}/questions.docx")
-def question_document(client_id: str, case_id: str, user=Depends(current_user), team: Optional[str] = None):
-    """Every open question of the case, from all three steps, as one Word file."""
+def question_document(client_id: str, case_id: str, only: str = "", user=Depends(current_user),
+                      team: Optional[str] = None):
+    """Every open question of the case, from all three steps, as one Word file.
+    `only=review` gives the initial review's own questions, which is what its page asks for."""
     team_id = _team_of(user, team)
     if not CaseRepo(team_id).get(client_id, case_id):
         raise HTTPException(404, "case not found")
-    data = question_file.create(team_id, client_id, case_id)
+    data = question_file.create(team_id, client_id, case_id, only=only)
     if data is None:
         raise HTTPException(404, "Nothing is open on this case, so there is nothing to ask.")
     return Response(data, media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -299,6 +310,8 @@ async def preview_answers(client_id: str, case_id: str, file: UploadFile = File(
     if not review:
         raise HTTPException(404, "there is no review for this case yet")
     parsed = await _read_answers_upload(file)
+    if _from_an_ended_round(team_id, client_id, case_id, parsed.get("review_id")):
+        raise HTTPException(400, EARLIER_FILE)
     out = readiness.preview_answers(review, parsed)
     fid = out.get("file_review_id")
     if fid and not out["same_review"]:
@@ -331,14 +344,18 @@ def apply_answers(client_id: str, case_id: str, body: AnswersApply,
         applied = question_file.apply(team_id, client_id, case_id, body.file_review_id,
                                       [i.model_dump() for i in body.items], by=user.display_name or user.username)
         return {"review": readiness.get_review(client_id, case_id, team=team_id), "applied": applied}
+    if _from_an_ended_round(team_id, client_id, case_id, body.file_review_id):
+        raise HTTPException(400, EARLIER_FILE)
     current = readiness.get_review(client_id, case_id, team=team_id)
     if not current:
         raise HTTPException(404, "there is no review for this case yet")
-    if (body.file_review_id and body.file_review_id != current.get("review_id")
-            and not body.force):
-        raise HTTPException(409, "This file was made from an earlier review. "
-                                 "Confirm to apply its answers to the current one.")
-    review = readiness.apply_answers(client_id, case_id,
-                                     [i.model_dump() for i in body.items], team=team_id)
+    items = [i.model_dump() for i in body.items]
+    if body.file_review_id and body.file_review_id != current.get("review_id"):
+        if not body.force:
+            raise HTTPException(409, "This file was made from an earlier review. "
+                                     "Confirm to apply the answers whose question is still the same.")
+        old = run_history.get_run("review", team_id, client_id, case_id, body.file_review_id)
+        items = readiness.same_questions(old, current, items)
+    review = readiness.apply_answers(client_id, case_id, items, team=team_id)
     applied = review.pop("_applied", 0)
     return {"review": review, "applied": applied}

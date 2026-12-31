@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 from app.core.config import DEFAULT_EXTRACTION_MODEL, DEFAULT_FIRM
 from app.routers.auth import current_user
 from app.routers.chat import _case_context, _resource_or_503
-from app.services import answers_state, practice, activity, compliance, drafting, readiness, roa_case, roa_inputs, set_aside, task_models
+from app.services import practice, activity, compliance, drafting, question_list, readiness, roa_case, roa_inputs, rounds, set_aside, task_models
 from app.services import auth as auth_svc
 from app.services.soa import render_ccm_for_prompt, resolve_case
 from app.storage.chat_store import ChatRepo
@@ -72,8 +72,10 @@ def _picture(case_id: str, team_id: str, client_id: str, kind: str) -> tuple[str
     return system, block, (CCMRepo(team_id).get_current(client_id, case_id) or {}).get("_version")
 
 
-def _public(rec: dict) -> dict:
+def _public(rec: dict, team_id: str = "") -> dict:
     """What the screen gets: the trace and the raw reply stay on the host."""
+    if team_id and rec.get("state") == "done":
+        question_list.lay_draft(team_id, rec["client_id"], rec["case_id"], rec)
     out = {k: v for k, v in rec.items() if k not in ("raw", "versions")}
     out["can_undo"] = bool(rec.get("versions"))
     out["fixes"] = drafting.fix_views(rec)
@@ -97,15 +99,15 @@ def setup(case_id: str, user=Depends(current_user)):
     team_id, client_id = _case(user, case_id)
     ccm = CCMRepo(team_id).get_current(client_id, case_id)
     review = readiness.get_review(client_id, case_id, team=team_id)
-    open_items = [f for part in ("findings", "confirmations") for f in (review or {}).get(part, []) or []
-                  if answers_state.still_open(f)]
+    open_items = ((review or {}).get("summary") or {}).get("list") or {"matters": 0, "needed": 0}
     roa = roa_inputs.load(team_id, client_id, case_id)
     return {"client_id": client_id, "case_id": case_id,
             "picture_version": ccm.get("_version") if ccm else None,
-            "review": {"done": bool(review), "open": len(open_items),
-                       "blocking": sum(1 for f in open_items if f.get("severity") == "blocking")},
+            "review": {"done": bool(review), "open": open_items["matters"], "blocking": open_items["needed"]},
             "chats": [{"chat_id": c["chat_id"], "title": c.get("title") or "Untitled", "mode": c.get("mode"),
                        "updated_at": c.get("updated_at"),
+                       # From before the latest fresh reading: offered, not ticked.
+                       "earlier_round": rounds.is_earlier(team_id, client_id, case_id, c.get("updated_at")),
                        "messages": sum(1 for m in c.get("messages", []) if m.get("role") == "user")}
                       for c in _chats(team_id, case_id)],
             "plan": drafting.get_plan(team_id, client_id, case_id),
@@ -154,11 +156,11 @@ def run_strategy(case_id: str, body: AssessBody, request: Request, user=Depends(
     # A record of advice is assessed with its own method and with the earlier advice in view.
     system, block, version = _picture(case_id, team_id, client_id, body.kind)
     model, effort, event = _model(body.kind, task_models.STRATEGY)
-    review = readiness.get_review(client_id, case_id, team=team_id)
+    answers, told = _on_the_case(team_id, client_id, case_id)
     instruction = drafting.strategy_instruction(drafting.get_plan(team_id, client_id, case_id),
-                                                drafting.review_answers(review),
+                                                answers,
                                                 drafting.chat_extract(_picked(team_id, case_id, body.chat_ids)),
-                                                (drafting.review_open(review) + "\n" + (set_aside.block(set_aside.read(team_id, client_id, case_id)) + "\n\n" + practice.block(practice.read(team_id, client_id))).strip()).strip())
+                                                (told + "\n" + (set_aside.block(set_aside.read(team_id, client_id, case_id)) + "\n\n" + practice.block(practice.read(team_id, client_id))).strip()).strip())
     drafting.start_strategy(team_id, client_id, case_id, msgs=drafting.messages(system, block, instruction),
                             model_id=model, effort=effort, user=user, local=activity.request_is_local(request),
                             event=event, picture_version=version)
@@ -187,9 +189,8 @@ def run_reasons(case_id: str, body: ReasonsBody, request: Request, user=Depends(
     kind = body.kind if body.kind in drafting.KINDS else "soa"
     system, block, _ = _picture(case_id, team_id, client_id, kind)
     model, effort, event = _model(kind, task_models.STRATEGY)
-    review = readiness.get_review(client_id, case_id, team=team_id)
     instruction = drafting.reasons_instruction(drafting.get_plan(team_id, client_id, case_id),
-                                               drafting.review_answers(review))
+                                               question_list.answers_text(team_id, client_id, case_id))
     drafting.start_reasons(team_id, client_id, case_id, msgs=drafting.messages(system, block, instruction),
                            model_id=model, effort=effort, user=user,
                            local=activity.request_is_local(request), event=event)
@@ -230,8 +231,8 @@ def run_check(case_id: str, body: CheckBody, request: Request, user=Depends(curr
     kind = body.kind if body.kind in drafting.KINDS else "soa"
     system, block, _ = _picture(case_id, team_id, client_id, kind)
     model, effort, event = _model(kind, task_models.STRATEGY)
-    review = readiness.get_review(client_id, case_id, team=team_id)
-    instruction = drafting.check_instruction(names, drafting.review_answers(review), (drafting.review_open(review) + "\n" + (set_aside.block(set_aside.read(team_id, client_id, case_id)) + "\n\n" + practice.block(practice.read(team_id, client_id))).strip()).strip())
+    answers, told = _on_the_case(team_id, client_id, case_id)
+    instruction = drafting.check_instruction(names, answers, (told + "\n" + (set_aside.block(set_aside.read(team_id, client_id, case_id)) + "\n\n" + practice.block(practice.read(team_id, client_id))).strip()).strip())
     drafting.start_check(team_id, client_id, case_id, msgs=drafting.messages(system, block, instruction),
                          model_id=model, effort=effort, user=user,
                          local=activity.request_is_local(request), event=event)
@@ -266,18 +267,20 @@ class NewDraft(BaseModel):
     use_plan: bool = True
 
 
+def _on_the_case(team_id: str, client_id: str, case_id: str) -> tuple[str, str]:
+    """(answered, the list) as every strategy, reasons and draft run is told them."""
+    return (question_list.answers_text(team_id, client_id, case_id),
+            question_list.block(team_id, client_id, case_id))
+
+
 def _write(team_id: str, rec: dict, user, request: Request) -> None:
     case_id, client_id, kind = rec["case_id"], rec["client_id"], rec["kind"]
     system, block = _case_context(case_id, team_id, kind)
     model, effort, event = _model(kind)
-    review = readiness.get_review(client_id, case_id, team=team_id)
-    answers = drafting.review_answers(review)
-    if rec.get("plan"):
-        more = drafting.check_answers(drafting.get_check(team_id, client_id, case_id))
-        answers = "\n".join(x for x in (answers, more) if x)
+    answers, told = _on_the_case(team_id, client_id, case_id)
     instruction = drafting.instruction_text(
         kind, rec["instructions"], rec.get("plan"), answers,
-        drafting.chat_extract(_picked(team_id, case_id, rec["chat_ids"])), drafting.review_open(review),
+        drafting.chat_extract(_picked(team_id, case_id, rec["chat_ids"])), told,
         drafting.used_suggestion(rec.get("plan"), drafting.get_strategy(team_id, client_id, case_id).get("result")),
         drafting.confirmed_reasons(team_id, client_id, case_id),
         (set_aside.block(set_aside.read(team_id, client_id, case_id)) + "\n\n" + practice.block(practice.read(team_id, client_id))).strip())
@@ -302,13 +305,10 @@ def create_draft(body: NewDraft, request: Request, user=Depends(current_user)):
 @drafting_router.get("/drafts/{draft_id}")
 def get_draft(draft_id: str, user=Depends(current_user)):
     team_id, client_id, case_id, rec = _draft(user, draft_id)
-    # What the initial review still has open, shown beside the draft rather than raised again.
-    review = readiness.get_review(client_id, case_id, team=team_id)
-    carried = [{"id": f.get("finding_id") or f.get("confirmation_id"),
-                "title": f.get("title") or f.get("asked_as") or "", "blocking": f.get("severity") == "blocking"}
-               for coll in ("findings", "confirmations") for f in (review or {}).get(coll, []) or []
-               if answers_state.still_open(f)]
-    return {**_public(rec), "carried": carried, "set_aside": set_aside.read(team_id, client_id, case_id)}
+    earlier = rounds.is_earlier(team_id, client_id, case_id, rec.get("created_at"))
+    case_list = None if earlier else question_list.count(question_list.open_matters(team_id, client_id, case_id))
+    return {**_public(rec), "case_list": case_list, "set_aside": set_aside.read(team_id, client_id, case_id),
+            "earlier_round": earlier}
 
 
 class Issued(BaseModel):
@@ -438,7 +438,7 @@ class Apply(BaseModel):
 def apply(draft_id: str, body: Apply, user=Depends(current_user)):
     team_id, client_id, case_id, _ = _draft(user, draft_id)
     try:
-        return _public(drafting.apply_fixes(team_id, client_id, case_id, draft_id, body.ids))
+        return _public(drafting.apply_fixes(team_id, client_id, case_id, draft_id, body.ids), team_id)
     except drafting.Refused as exc:
         raise _refuse(exc) from exc
 
@@ -451,7 +451,7 @@ class Text(BaseModel):
 def edit(draft_id: str, body: Text, user=Depends(current_user)):
     team_id, client_id, case_id, _ = _draft(user, draft_id)
     try:
-        return _public(drafting.edit_document(team_id, client_id, case_id, draft_id, body.text))
+        return _public(drafting.edit_document(team_id, client_id, case_id, draft_id, body.text), team_id)
     except drafting.Refused as exc:
         raise _refuse(exc) from exc
 
@@ -466,7 +466,7 @@ def _comment(user, draft_id: str, comment_id: Optional[str], body: Comment) -> d
     team_id, client_id, case_id, _ = _draft(user, draft_id)
     try:
         return _public(drafting.save_comment(team_id, client_id, case_id, draft_id, comment_id,
-                                             text=body.text, quote=body.quote, before=body.before))
+                                             text=body.text, quote=body.quote, before=body.before), team_id)
     except drafting.Refused as exc:
         raise _refuse(exc) from exc
 
@@ -486,7 +486,7 @@ def change_comment(draft_id: str, comment_id: str, body: Comment, user=Depends(c
 def undo(draft_id: str, user=Depends(current_user)):
     team_id, client_id, case_id, _ = _draft(user, draft_id)
     try:
-        return _public(drafting.undo(team_id, client_id, case_id, draft_id))
+        return _public(drafting.undo(team_id, client_id, case_id, draft_id), team_id)
     except drafting.Refused as exc:
         raise _refuse(exc) from exc
 

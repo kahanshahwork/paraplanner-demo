@@ -24,6 +24,7 @@ import Figures from "./Figures";
 import { useAuth } from "../auth/AuthContext";
 import { withAuthority } from "./authority";
 import QuestionFile from "../cases/review/QuestionFile";
+import { openWords } from "../fixes/openWords";
 import "./draft.css";
 
 const NAMES = { must: "Before issue", good: "Worth checking", idea: "Suggestion" };
@@ -215,7 +216,7 @@ export default function DraftPage() {
     body: <Comment c={c} fix={step.fixes[c.id]} step={step} onChange={changeComment} />,
   }));
   const items = (rec?.issues || []).map((i) => ({
-    id: i.id, level: i.kind === "suggestion" ? "idea" : i.level, title: i.title, line: i.what,
+    id: i.id, number: i.number, level: i.kind === "suggestion" ? "idea" : i.level, title: i.title, line: i.what,
     quote: i.quote, heading: i.heading, done: isDone(i), tag: i.status === "open" ? "" : STATUS[i.status],
     answered: i.status === "answered", ...sendTo(i, step.fixes[i.id]), body: <Matter i={i} step={step} under={(rec.issues || []).filter((x) => i.asked_in?.includes(x.id)).map((x) => x.title).join("; ")} />,
     aside: i.status === "dismissed", about: [i.do, i.why, step.fixes[i.id]?.what, step.fixes[i.id]?.question].filter(Boolean).join(" "),
@@ -228,8 +229,7 @@ export default function DraftPage() {
   const requests = openRequests(matters, step.fixes);
   // The same count the queries on the document show, so the two can never disagree.
   const openItems = items.filter((i) => !i.done && !i.answered);
-  const openHere = openItems.length, ideas = openItems.filter((i) => i.level === "idea").length;
-  const carried = rec.carried?.length || 0;
+  const ideas = openItems.filter((i) => i.level === "idea").length;
   const inputs = waitingInputs(matters, step.fixes, Object.fromEntries(
     [...rec.issues.map((i) => [i.id, i.answer]), ...comments.map((c) => [c.id, c.text])]));
   // Answers and comments go in one call, with the document as it stands now.
@@ -280,7 +280,7 @@ export default function DraftPage() {
         <div className="dr-headacts">
           {done && <button type="button" className="btn" disabled={busy || moving} onClick={() => { setView("document"); setEditing(rec.document); }}><Pencil size={16} aria-hidden="true" />Edit text</button>}
           {done && <button type="button" className="btn" onClick={word} disabled={busy}><FileDown size={16} aria-hidden="true" />Word</button>}
-          {done && <QuestionFile clientId={cid} caseId={kid} onApplied={() => load()} />}
+          {done && !rec.earlier_round && <QuestionFile clientId={cid} caseId={kid} only={`draft:${draftId}`} onApplied={() => load()} />}
           {done && rec.can_undo && <button type="button" className="btn" onClick={() => act(() => api.undoDraft(draftId))} disabled={busy || moving}><Undo2 size={16} aria-hidden="true" />Undo</button>}
           {done && rec.compliance_review_id && !rec.compliance_stale && <Link className="btn" to={`/compliance/${rec.compliance_review_id}`}><ShieldCheck size={16} aria-hidden="true" />Compliance findings</Link>}
           {done && (!rec.compliance_review_id || rec.compliance_stale) && <OrinButton secondary onClick={check} disabled={busy || moving}>{rec.compliance_review_id ? "Ask Orin to check compliance again" : "Ask Orin to check compliance"}</OrinButton>}
@@ -291,6 +291,7 @@ export default function DraftPage() {
         </div>
       </header>
       {error && <p className="dr-error" role="alert">{error}</p>}
+      {rec.earlier_round && <p className="dr-dim" role="note">From before the latest fresh reading. It is kept for reference, and nothing in it is used in new work.</p>}
 
       {rec.state === "running" && (
         <section className="dr-card dr-run">
@@ -316,13 +317,10 @@ export default function DraftPage() {
           {rec.cut_off && <p className="dr-error">This draft reached the length limit before it finished. Check the end of it, and make a new draft if something is missing.</p>}
           {rec.compliance_stale && <p className="dr-note">The document has changed since it was checked for compliance.</p>}
           {rec.prepare_error && <p className="dr-error" role="alert">{rec.prepare_error}</p>}
-          {(openHere > 0 || carried > 0) && (
+          {!rec.earlier_round && (rec.list?.questions > 0 || rec.case_list?.questions > 0) && (
             <div className="dr-total">
-              <p><b>{openHere + carried}</b> {openHere + carried === 1 ? "query" : "queries"} open</p>
-              <ul>
-                <li><b>{openHere}</b> on this draft{ideas > 0 && `, ${ideas} of them ${ideas === 1 ? "a suggestion" : "suggestions"}`}</li>
-                {carried > 0 && <li><Link to={`/clients/${cid}/cases/${kid}/review`}><b>{carried}</b> from the initial review, not answered yet</Link></li>}
-              </ul>
+              <p><b>{openWords(rec.list)}</b> on this draft{ideas > 0 && `, plus ${ideas} suggestion${ideas === 1 ? "" : "s"}`}</p>
+              {rec.case_list && <ul><li>On the whole case: <Link to={`/clients/${cid}/cases/${kid}/review`}>{openWords(rec.case_list)}</Link></li></ul>}
             </div>
           )}
           {rec.progress && (

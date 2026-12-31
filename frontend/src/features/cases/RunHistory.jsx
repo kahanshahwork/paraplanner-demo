@@ -58,7 +58,8 @@ function RunLine({ run, kind, onOpen }) {
   // It is still recorded with ok:false (the tokens were spent either way),
   // so this is the one place that has to tell the two apart before a badge.
   const stopped = !run.ok && run.error === "cancelled";
-  const status = stopped ? "Stopped" : !run.ok ? "Failed" : run.current ? "Current" : "Earlier";
+  const status = stopped ? "Stopped" : !run.ok ? "Failed" : run.current ? "Current"
+    : run.earlier_round ? "Before fresh reading" : "Earlier";
   const cls = stopped ? "badge-gray" : !run.ok ? "badge-amber" : run.current ? "badge-green" : "badge-gray";
   return (
     <li className={"rh-row" + (run.current ? " rh-current" : "")}>

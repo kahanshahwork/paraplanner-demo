@@ -23,7 +23,7 @@ import os
 import re
 import uuid
 
-from app.services import answers_state, asks, date_checks, practice, set_aside
+from app.services import answers_state, asks, practice, question_list, rounds, run_history, set_aside
 from app.core.config import DEFAULT_FIRM, MODEL_REGISTRY
 from app.storage import paths, disk
 from app.services import partial_json
@@ -53,7 +53,17 @@ def _now() -> str:
 
 # ----------------------------------------------------------------- storage ----
 def get_review(client_id: str, case_id: str, *, team: str, firm: str = DEFAULT_FIRM):
-    return disk.read_json(paths.review_file(firm, team, client_id, case_id), default=None)
+    """The case's review. One made before the latest fresh reading is history: nothing
+    reads it as the case's review (see services/rounds.py)."""
+    review = disk.read_json(paths.review_file(firm, team, client_id, case_id), default=None)
+    if not review or rounds.is_earlier(team, client_id, case_id, review.get("generated_at")):
+        return None
+    held = review.get("findings") or []
+    ours = [x for x in held if not question_list.unasked(x)]
+    if len(ours) != len(held):                      # saved by an earlier build
+        review["findings"] = ours
+        _recount(review)
+    return question_list.lay_review(team, client_id, case_id, review)
 
 
 def save_review(client_id: str, case_id: str, review: dict, *, team: str, firm: str = DEFAULT_FIRM) -> None:
@@ -95,11 +105,32 @@ def patch_finding(client_id: str, case_id: str, finding_id: str, patch: dict,
                 if patch.get("status") == "open" and "resolution" not in patch and not given:
                     item.pop("answered_with", None)
                 item["edited_at"] = _now()
+                _to_list(team, client_id, case_id, review, iid, patch, item)
                 answers_state.settle(review)
                 _recount(review)   # a dismissed or answered finding leaves the counts
                 save_review(client_id, case_id, review, team=team, firm=firm)
                 return review
     return None
+
+
+def _to_list(team, client_id, case_id, review, iid, patch: dict, item: dict) -> None:
+    """What was done on the review screen, kept against the question itself."""
+    where = (team, client_id, case_id, "review", run_history.run_id_of(review, "review"), iid)
+    by = str(patch.get("by") or "")
+    if "query" in patch:
+        question_list.reword(*where, str(patch["query"]))
+    if patch.get("parts"):
+        question_list.write(*where, parts=patch["parts"], by=by)
+    elif "resolution" in patch:
+        question_list.write(*where, whole=str(patch["resolution"] or ""), by=by)
+    elif patch.get("status") == "open":
+        if item.get("set_aside_reason") is not None:
+            question_list.unaside(*where)              # brought back: its answers stand
+        else:
+            question_list.write(*where, whole="", by=by)       # reopened: asked again
+            item.pop("resolution", None)
+            item.pop("parts", None)
+            item.pop("partial", None)
 
 
 def add_finding(client_id: str, case_id: str, data: dict, *, team: str, firm: str = DEFAULT_FIRM):
@@ -177,16 +208,6 @@ def _looks_truncated(body: str) -> bool:
         elif ch in "}]":
             depth -= 1
     return depth > 0 or in_str
-
-
-def check_dates(client_id: str, case_id: str, review: dict, *, team: str, firm: str = DEFAULT_FIRM) -> None:
-    """Add the arithmetic checks to a review already made, so an older case has them too."""
-    ccm = _resolve_ccm(client_id, case_id, team, firm)[0]
-    if ccm is not None and date_checks.merge(review, ccm):
-        set_aside.apply(set_aside.read(team, client_id, case_id), review["findings"],
-                        lambda f: f.get("title") or f.get("query"))
-        _recount(review)
-        save_review(client_id, case_id, review, team=team, firm=firm)
 
 
 def _recount(review: dict) -> None:
@@ -455,6 +476,7 @@ def _stream_review_inner(client_id: str, case_id: str, model_id: str,
     # a note can never be what tips a review over the model's limit unseen.
     ccm_text = (_render_ccm(ccm) + _record_of_advice_run(client_id, case_id, team, ccm)
                 + (run_instruction.for_review(instruction) or "")
+                + "\n\n" + question_list.block(team, client_id, case_id)
                 + "\n\n" + set_aside.block(set_aside.read(team, client_id, case_id))
                 + "\n\n" + practice.block(practice.read(team, client_id))).rstrip()
     ship = _fit_check(ccm_text, model_id)
@@ -588,7 +610,6 @@ def _stream_review_inner(client_id: str, case_id: str, model_id: str,
     # The review this one replaces is kept, whole — with whatever answers and
     # dismissals the adviser had recorded against it. Only a NEW run archives;
     # patch_finding saves the same review and must not.
-    from app.services import run_history
     run_history.archive_current("review", team, client_id, case_id, firm)
     # WHICH KIT PRODUCED THIS REVIEW. First question in any compliance review,
     # and unanswerable once kits can change without an app redeploy. Read from
@@ -605,7 +626,6 @@ def _stream_review_inner(client_id: str, case_id: str, model_id: str,
         review["resource"] = RES_NAME_READINESS
         review["res_version"] = None
         review["res_error"] = str(_exc)[:200]
-    date_checks.merge(review, ccm)
     set_aside.apply(set_aside.read(team, client_id, case_id), review.get("findings"),
                     lambda f: f.get("title") or f.get("query"))
     _recount(review)
@@ -673,6 +693,24 @@ def preview_answers(review: Optional[dict], parsed: dict, history_lookup=None) -
     }
 
 
+def same_questions(old: Optional[dict], current: dict, items: list[dict]) -> list[dict]:
+    """An older review file names a query by its place in that review. An answer moves to
+    the current review only where the query it was written under is asked there too."""
+    out = []
+    for it in items:
+        _coll, was = _find_item(old or {}, str(it.get("id", "")))
+        if not was:
+            continue
+        words = {set_aside.key(was.get(k)) for k in ("title", "query", "asked_as")} - {""}
+        for coll in ("findings", "confirmations"):
+            now = next((i for i in current.get(coll, []) or []
+                        if words & {set_aside.key(i.get(k)) for k in ("title", "query", "asked_as")}), None)
+            if now:
+                out.append({**it, "id": now.get("finding_id") or now.get("confirmation_id")})
+                break
+    return out
+
+
 def apply_answers(client_id: str, case_id: str, items: list[dict], *, team: str,
                   firm: str = DEFAULT_FIRM) -> Optional[dict]:
     """Record the chosen answers on their findings. Same effect as typing the
@@ -711,6 +749,11 @@ def apply_answers(client_id: str, case_id: str, items: list[dict], *, team: str,
         item["answered_at"] = _now()
         item["edited_at"] = _now()
         item["answer_source"] = "word"
+        where = (team, client_id, case_id, "review", run_history.run_id_of(review, "review"), str(it.get("id")))
+        if given:
+            question_list.write(*where, parts=given)
+        else:
+            question_list.write(*where, whole=ans)
         done += 1
     answers_state.settle(review)
     _recount(review)

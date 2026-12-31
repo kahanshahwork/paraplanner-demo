@@ -66,12 +66,18 @@ def mark(result: dict, found: list[dict]) -> None:
     put, is marked here. Only the question is held back; the row itself stays."""
     titles = {m["mark"]: m["title"] for m in found}
     put = {k: m["title"] for m in found for k in m.get("asks") or [] if k}
+    number = {k: m["mark"] for m in found for k in m.get("asks") or [] if k and m["mark"].startswith("Q")}
     for k in ("ledger", "source_trace", "cross_checks", "good_to_have", "best_practice"):
         for row in result.get(k) or []:
             if isinstance(row, dict) and "already_raised" in row:
-                title = titles.get(str(row.pop("already_raised")).strip("[] "))
+                named = str(row.pop("already_raised")).strip("[] ")
+                title = titles.get(named)
                 if title:
                     row["already_raised"] = title
+                    if named.startswith("Q"):
+                        row["same_as"] = named          # joins that matter on the list
             asked = [set_aside.key(q.get("ask")) for q in (row.get("asks") or [] if isinstance(row, dict) else [])]
             if asked and "already_raised" not in row and all(a in put for a in asked):
                 row["already_raised"] = put[asked[0]]
+                if asked[0] in number:
+                    row["same_as"] = number[asked[0]]

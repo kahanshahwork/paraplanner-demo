@@ -234,8 +234,8 @@ export const api = {
     return res.json();
   },
   // Every open question of the case as one Word file, saved by the browser.
-  downloadQuestions: async (clientId, caseId) => {
-    const res = await fetch(`${BASE}/api/clients/${clientId}/cases/${caseId}/questions.docx`, { credentials: "include" });
+  downloadQuestions: async (clientId, caseId, only) => {
+    const res = await fetch(`${BASE}/api/clients/${clientId}/cases/${caseId}/questions.docx${only ? `?only=${only}` : ""}`, { credentials: "include" });
     if (!res.ok) {
       const t = await res.text();
       let d = t; try { d = JSON.parse(t).detail ?? t; } catch { /* not JSON */ }

@@ -35,7 +35,7 @@ export default function NewDraft() {
     if (!caseId) return;
     api.draftSetup(caseId).then((d) => {
       setInfo(d); setRoaReady(d.roa_ready);
-      setPicked(new Set(d.chats.filter((c) => c.messages > 0).map((c) => c.chat_id)));
+      setPicked(new Set(d.chats.filter((c) => c.messages > 0 && !c.earlier_round).map((c) => c.chat_id)));
     }).catch((e) => setError(String(e.message || e)));
   }, [caseId]);
 
@@ -82,7 +82,7 @@ export default function NewDraft() {
             {info && (
               <p className="dr-status">
                 {!info.review.done ? <em className="dr-pill amber">Initial review not run</em>
-                  : info.review.open ? <em className={`dr-pill ${info.review.blocking ? "red" : "amber"}`}>{info.review.open} review questions open</em>
+                  : info.review.open ? <em className={`dr-pill ${info.review.blocking ? "red" : "amber"}`}>{info.review.open} review matter{info.review.open === 1 ? "" : "s"} open</em>
                   : <em className="dr-pill green">Initial review settled</em>}
                 <Link to={`/clients/${info.client_id}/cases/${caseId}/review`}>Open the review</Link>
               </p>
@@ -129,7 +129,7 @@ export default function NewDraft() {
               {info.chats.map((c) => (
                 <li key={c.chat_id}><label>
                   <input type="checkbox" checked={picked.has(c.chat_id)} onChange={() => toggle(c.chat_id)} />
-                  <span>{c.title}</span><small>{c.messages} from you{c.updated_at ? `, ${whenShort(c.updated_at)}` : ""}</small>
+                  <span>{c.title}</span><small>{c.messages} from you{c.updated_at ? `, ${whenShort(c.updated_at)}` : ""}{c.earlier_round ? ", before the latest fresh reading" : ""}</small>
                 </label></li>
               ))}
             </ul>

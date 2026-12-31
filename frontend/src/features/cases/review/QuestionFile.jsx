@@ -4,14 +4,15 @@ import { api } from "../../../api/client";
 import { tell } from "../../../lib/ask";
 import AnswersImport from "./AnswersImport";
 
-/** Every open question of the case as one Word file, and the answers read back from it. */
-export default function QuestionFile({ clientId, caseId, onApplied, importing: withImport = true }) {
+/** Every open question of the case as one Word file, and the answers read back from it.
+    `only="review"` keeps the file to the initial review's own questions. */
+export default function QuestionFile({ clientId, caseId, onApplied, importing: withImport = true, only = "" }) {
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState(null);
   const file = useRef();
   const fail = (e) => tell({ title: "That did not work", body: String(e.message || e) });
   const run = async (fn) => { setBusy(true); try { await fn(); } catch (e) { await fail(e); } setBusy(false); };
-  const download = () => run(() => api.downloadQuestions(clientId, caseId));
+  const download = () => run(() => api.downloadQuestions(clientId, caseId, only));
   const read = (e) => {
     const f = e.target.files?.[0];
     if (file.current) file.current.value = "";

@@ -59,7 +59,7 @@ export default function StrategyPage() {
       {info && info.caseId === caseId && (
         <section className="dr-card">
           <StrategyPlan key={caseId} caseId={caseId} kind={kind} initial={info.plan} open
-                        chatIds={info.chats.filter((c) => c.messages > 0).map((c) => c.chat_id)}
+                        chatIds={info.chats.filter((c) => c.messages > 0 && !c.earlier_round).map((c) => c.chat_id)}
                         onSaved={(plan) => setInfo((i) => (i && i.caseId === caseId ? { ...i, plan } : i))} />
           <Reasons key={`${caseId}-reasons`} caseId={caseId} kind={kind} />
           <div className="dr-actions">

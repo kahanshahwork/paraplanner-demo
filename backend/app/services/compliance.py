@@ -39,7 +39,7 @@ from pathlib import Path
 from typing import Optional
 
 from app.core.config import DEFAULT_FIRM
-from app.services import answers_state, asks, activity, practice, raised, cancel, compliance_confirm, doc_text, extension, office_bridge, partial_json, run_gateway, telemetry
+from app.services import answers_state, asks, activity, practice, raised, cancel, compliance_confirm, doc_text, extension, office_bridge, partial_json, question_list, rounds, run_gateway, telemetry
 from app.services.model_router import router
 from app.services.public_error import public_error
 from app.services.readiness import _est_tokens, _looks_truncated, _model_context, _strip_fences
@@ -120,8 +120,15 @@ def get(team: str, client_id: str, case_id: str, review_id: str) -> Optional[dic
     rec = _load(team, client_id, case_id, review_id)
     if not rec:
         return None
-    rec["acknowledgements"] = acknowledgements(team, client_id, case_id)
+    rec["earlier_round"] = rounds.is_earlier(team, client_id, case_id, rec.get("created_at"))
+    rec["acknowledgements"] = (acknowledgements(team, client_id, case_id) if rec["earlier_round"]
+                               else acknowledged_now(team, client_id, case_id))
     rec["picture_ready"] = bool(CCMRepo(team).get_current(client_id, case_id))
+    linked = disk.read_json(_dir(team, client_id, case_id).parent / "drafts" / str(rec.get("draft_id") or "-")
+                            / "draft.json", default=None) or {}
+    rec["document_changed"] = bool(linked.get("compliance_stale")) and linked.get("compliance_review_id") == review_id
+    if rec["state"] == "done" and not rec["earlier_round"]:
+        question_list.lay_compliance(team, client_id, case_id, rec)
     return rec
 
 
@@ -533,13 +540,12 @@ def _ask(team, rec, model_id, effort, token, seen) -> dict:
     rec["picture_version"] = ccm.get("_version") if ccm else None
     rec["as_at"] = date.today().isoformat()
     folder = _dir(team, client_id, case_id, rid) / "files"
-    from app.services import drafting, readiness       # here: drafting is not needed to load this module
-    review = readiness.get_review(client_id, case_id, team=team)
-    answers = drafting.review_answers(review)
-    found = _already(team, client_id, case_id, review)
+    found = _already(team, client_id, case_id)
     held = practice.block(practice.read(team, client_id)).replace("===", "=====")
-    content = user_message(rec, folder, ccm, acknowledgements(team, client_id, case_id), rec["as_at"], answers,
-                           "\n\n".join(x for x in (raised.block(found), held) if x))
+    told = question_list.block(team, client_id, case_id).replace("===", "=====")
+    content = user_message(rec, folder, ccm, acknowledged_now(team, client_id, case_id), rec["as_at"], "",
+                           "\n\n".join(x for x in (told, raised.block([m for m in found if m["mark"][0] == "S"]), held)
+                                        if x))
 
     # Refused before it is sent if it cannot fit: a file trimmed at either end gives a
     # review that looks normal and is quietly wrong.
@@ -603,33 +609,17 @@ def _ask(team, rec, model_id, effort, token, seen) -> dict:
 
 
 # ------------------------------------------------- what was already put ---
-def _already(team: str, client_id: str, case_id: str, review) -> list[dict]:
-    from app.services import drafting, set_aside
-    drafts = []
-    for row in drafting.list_drafts(team, client_id, case_id):
-        d = drafting.get(team, client_id, case_id, row["draft_id"])
-        if d:
-            drafts.append(d)
-    drafts.sort(key=lambda d: d["created_at"], reverse=True)
-    latest = {d["kind"]: d for d in reversed(drafts)}            # the newest of each kind of advice
-    suggestions, answers = {}, []
+def _already(team: str, client_id: str, case_id: str) -> list[dict]:
+    """What a report is told is already put: every matter on the case's list under its
+    number, and what was done with earlier suggestions."""
+    out = [{"mark": f"Q{m['number']}", "title": m["title"], "lines": [], "asks": [a["key"] for a in m["asks"]]}
+           for m in question_list.matters(team, client_id, case_id)]
+    chosen = {}
     for row in reversed(list_for_case(team, client_id, case_id)):
         rec = _load(team, client_id, case_id, row["review_id"]) or {}
-        suggestions.update(rec.get("suggestions") or {})
-        result = rec.get("result") or {}
-        for k, a in (rec.get("answers") or {}).items():
-            if a.get("text"):
-                answers.append({**a, "asks": (asked_of(result, k) or {}).get("asks")})
-        # Answered on the draft's page or from the Word file, where the draft keeps them.
-        prefix = f"c{row['review_id'][-6:]}-"
-        for d in drafts:
-            for k, text in (d.get("inputs") or {}).items():
-                asked = asked_of(result, k[len(prefix):]) if k.startswith(prefix) else None
-                if asked and text:
-                    answers.append({"title": asked.get("title") or asked.get("item") or asked.get("what"),
-                                    "text": text, "asks": asked.get("asks")})
-    return raised.matters(review, list(latest.values()), set_aside.read(team, client_id, case_id), suggestions,
-                          answers)
+        if not rounds.is_earlier(team, client_id, case_id, rec.get("created_at")):
+            chosen.update(rec.get("suggestions") or {})
+    return out + raised.matters(None, [], [], chosen, [])
 
 
 def asked_of(result: dict, key: str) -> Optional[dict]:
@@ -663,6 +653,7 @@ def answer(team: str, client_id: str, case_id: str, review_id: str, key: str, pa
     else:
         held.pop(key, None)
     _save(rec, team)
+    question_list.write(team, client_id, case_id, "compliance", review_id, key, parts=parts, by=by_user)
     practice.record(team, client_id, row["asks"], item["parts"], by=by_user)
     return held
 
@@ -694,6 +685,12 @@ def suggestion(team: str, client_id: str, case_id: str, review_id: str, title: s
 def acknowledgements(team: str, client_id: str, case_id: str) -> list[dict]:
     got = disk.read_json(_ack_file(team, client_id, case_id), default=None)
     return got if isinstance(got, list) else []
+
+
+def acknowledged_now(team: str, client_id: str, case_id: str) -> list[dict]:
+    """Those given in the current round."""
+    return [a for a in acknowledgements(team, client_id, case_id)
+            if not rounds.is_earlier(team, client_id, case_id, a.get("at"))]
 
 
 def acknowledge(team: str, client_id: str, case_id: str, review_id: str, entry_id: str, *,
