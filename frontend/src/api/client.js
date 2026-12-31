@@ -250,6 +250,16 @@ export const api = {
   applyAnswers: (clientId, caseId, body) =>
     req("POST", `/api/clients/${clientId}/cases/${caseId}/review/answers/apply`, body),
 
+  // the shared case space with an adviser (ParaIQ Advisor)
+  getShare: (clientId, caseId) => req("GET", `/api/clients/${clientId}/cases/${caseId}/share`),
+  saveShare: (clientId, caseId, body) => req("PUT", `/api/clients/${clientId}/cases/${caseId}/share`, body),
+  syncShare: (clientId, caseId) => req("POST", `/api/clients/${clientId}/cases/${caseId}/share/sync`),
+  addShared: (clientId, caseId, fileId) =>
+    req("POST", `/api/clients/${clientId}/cases/${caseId}/share/received/${fileId}/add`),
+  inviteAdviser: (body) => req("POST", "/api/adviser-share/invite", body),
+  confirmAdviser: (peer) => req("POST", "/api/adviser-share/confirm", { peer }),
+  removeAdviser: (peer) => req("POST", "/api/adviser-share/remove", { peer }),
+
   // what a record of advice stands on
   roaInputs: (caseId) => req("GET", `/api/roa/cases/${caseId}`),
   addRoaDocument: async (caseId, { document, kind, dated }) => {

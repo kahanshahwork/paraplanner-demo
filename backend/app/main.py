@@ -34,6 +34,7 @@ from app.routers.extraction import extraction_router
 from app.routers.compliance import compliance_router
 from app.routers.drafting import drafting_router
 from app.routers.readiness import readiness_router
+from app.routers.adviser_share import adviser_share_router
 from app.routers.roa import roa_router
 from app.routers.chat import chat_router
 from app.routers.models import models_router
@@ -132,6 +133,7 @@ app.include_router(auth_router)
 app.include_router(api)
 app.include_router(extraction_router)
 app.include_router(readiness_router)   # readiness review — comprehension pass B
+app.include_router(adviser_share_router)  # the shared case space with an adviser
 app.include_router(compliance_router)  # compliance reviews of a finished document
 app.include_router(roa_router)         # what a record of advice stands on
 app.include_router(drafting_router)    # the SoA and RoA section
@@ -159,6 +161,13 @@ def _init_control_db():
     # Expired rows are harmless but accumulate forever on a host that runs for
     # months; clearing them at boot keeps the sessions table honest.
     auth.purge_expired_sessions()
+
+
+@app.on_event("startup")
+def _start_adviser_share():
+    """Keep cases shared with an adviser in step."""
+    from app.services import adviser_share
+    adviser_share.start_background()
 
 
 @app.on_event("startup")

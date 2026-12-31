@@ -4,6 +4,7 @@ import { api } from "../../api/client";
 import { openWords } from "../fixes/openWords";
 import { stamp, whenShort } from "../../lib/datetime";
 import RoaCase from "./RoaCase";
+import ShareWithAdviser from "./ShareWithAdviser";
 import "./casedetail.css";
 
 /* The case pipeline. Each step reports its OWN state from the backend, so the
@@ -216,6 +217,8 @@ export default function CaseDetail() {
           );
         })}
       </div>
+
+      <ShareWithAdviser key={`share-${caseId}`} clientId={clientId} caseId={caseId} />
 
       <RoaCase key={caseId} clientId={clientId} caseId={caseId} info={c} />
     </>
