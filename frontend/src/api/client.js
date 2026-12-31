@@ -28,6 +28,10 @@ export function setUnauthorizedHandler(fn) { onUnauthorized = fn; }
 let onLocked = null;
 export function setLockedHandler(fn) { onLocked = fn; }
 
+// The passphrase lock (423): the data itself is closed, so the lock screen takes over.
+let onPassphrase = null;
+export function setPassphraseHandler(fn) { onPassphrase = fn; }
+
 /** The sentence a failed response carries: its JSON `detail`, else its text. */
 async function errorText(res) {
   const text = await res.text();
@@ -55,6 +59,7 @@ async function req(method, path, body) {
     if (onUnauthorized) onUnauthorized();
     throw new Error("Your session has ended. Please sign in again.");
   }
+  if (res.status === 423 && onPassphrase) onPassphrase();
   if (!res.ok) {
     const text = await res.text();
     let detail = text;
@@ -90,6 +95,15 @@ export const api = {
   signup: (d) => req("POST", "/api/auth/signup", d),
   login: (d) => req("POST", "/api/auth/login", d),
   logout: () => req("POST", "/api/auth/logout"),
+  lockStatus: () => req("GET", "/api/lock/status"),
+  lockSetup: (passphrase) => req("POST", "/api/lock/setup", { passphrase }),
+  lockUnlock: (passphrase) => req("POST", "/api/lock/unlock", { passphrase }),
+  lockRecover: (recovery, passphrase) => req("POST", "/api/lock/recover", { recovery, passphrase }),
+  lockNow: () => req("POST", "/api/lock/lock"),
+  lockChange: (passphrase, next) => req("POST", "/api/lock/change", { passphrase, new: next }),
+  lockNewRecovery: (passphrase) => req("POST", "/api/lock/new-recovery", { passphrase }),
+  lockOldCopy: () => req("GET", "/api/lock/old-copy"),
+  lockDeleteOldCopy: () => req("DELETE", "/api/lock/old-copy"),
   me: () => req("GET", "/api/auth/me"),
   setActiveTeam: (teamId) => req("POST", "/api/auth/active-team", { team_id: teamId }),
   listTeams: () => req("GET", "/api/auth/teams"),

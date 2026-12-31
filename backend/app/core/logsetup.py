@@ -33,6 +33,41 @@ def log_path() -> Path:
     return log_dir() / LOG_NAME
 
 
+class _Handler(logging.handlers.RotatingFileHandler):
+    """The same log, kept locked once a passphrase is set. A locked file can't be added to line
+    by line, so the recent lines are held in memory and the whole file is written again. Lines
+    logged while ParaIQ is locked wait in memory."""
+
+    KEEP = 300_000                                     # characters
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, delay=True, **kwargs)
+        self._text: str | None = None
+        self._waiting: list[str] = []
+
+    def emit(self, record):
+        from app.storage import vault
+        if not vault.enabled():
+            return super().emit(record)
+        try:
+            if self.stream is not None:
+                self.stream.close()
+                self.stream = None
+            line = self.format(record) + "\n"
+            if vault.locked():
+                self._text = None
+                self._waiting = (self._waiting + [line])[-200:]
+                return
+            path = Path(self.baseFilename)
+            if self._text is None:
+                self._text = vault.read_plain(path).decode("utf-8", "replace") if path.exists() else ""
+            self._text = (self._text + "".join(self._waiting) + line)[-self.KEEP:]
+            self._waiting = []
+            vault.write_sealed(path, self._text.encode("utf-8"))
+        except Exception:                              # noqa: BLE001
+            self.handleError(record)
+
+
 def install() -> bool:
     """Attach the rotating file handler once. Returns whether it is active."""
     global _installed
@@ -41,8 +76,7 @@ def install() -> bool:
     try:
         folder = log_dir()
         folder.mkdir(parents=True, exist_ok=True)
-        handler = logging.handlers.RotatingFileHandler(
-            log_path(), maxBytes=1_000_000, backupCount=4, encoding="utf-8")
+        handler = _Handler(log_path(), maxBytes=1_000_000, backupCount=4, encoding="utf-8")
         handler.setFormatter(logging.Formatter(
             "%(asctime)s %(levelname)s %(name)s: %(message)s"))
         handler.setLevel(logging.INFO)

@@ -37,6 +37,7 @@ from pathlib import Path
 from typing import Iterator, Optional
 
 from app.core.settings import DATA_ROOT
+from app.storage import vault
 
 DB_PATH = DATA_ROOT / "control.db"
 
@@ -206,9 +207,117 @@ CREATE TABLE IF NOT EXISTS password_resets (
 """
 
 
+# WHEN THE PASSPHRASE LOCK IS ON, SQLite cannot be given a file: it would write it readable.
+# The database is then held in memory, shared by every thread's connection, and saved locked
+# (control.db.locked) after every change.
+_MEMORY = "file:/paraiq-control?vfs=memdb"
+LOCKED_PATH = DATA_ROOT / "control.db.locked"
+_keeper: sqlite3.Connection | None = None
+_open_connections: list[sqlite3.Connection] = []
+_generation = 0
+_saving = threading.RLock()
+
+
+class _Saved(sqlite3.Connection):
+    """A connection to the in-memory database: a commit is saved to disk, locked."""
+
+    def commit(self) -> None:
+        changed = self.in_transaction
+        super().commit()
+        if changed:
+            _persist()
+
+
+def _image(c: sqlite3.Connection) -> bytes:
+    if hasattr(c, "serialize"):
+        return b"IMG1" + bytes(c.serialize())
+    return b"SQL1" + "\n".join(c.iterdump()).encode("utf-8")
+
+
+def _persist() -> None:
+    with _saving:
+        if _keeper is not None and vault.key() is not None:
+            vault.write_sealed(LOCKED_PATH, _image(_keeper))
+
+
+def _configure(c: sqlite3.Connection) -> sqlite3.Connection:
+    c.row_factory = sqlite3.Row
+    c.execute("PRAGMA foreign_keys = ON")
+    c.execute("PRAGMA busy_timeout = 10000")
+    return c
+
+
+def _fill(target: sqlite3.Connection, image: bytes) -> None:
+    if image.startswith(b"IMG1"):
+        source = sqlite3.connect(":memory:")
+        source.deserialize(image[4:])
+        source.backup(target)
+        source.close()
+    else:
+        target.executescript(image[4:].decode("utf-8"))
+
+
+def _memory() -> sqlite3.Connection:
+    global _keeper
+    with _saving:
+        if _keeper is None:
+            if vault.key() is None:
+                raise vault.Locked("ParaIQ is locked.")
+            keeper = sqlite3.connect(_MEMORY, uri=True, check_same_thread=False)
+            if LOCKED_PATH.exists():
+                _fill(keeper, vault.read_plain(LOCKED_PATH))
+            _keeper = keeper
+    c = _configure(sqlite3.connect(_MEMORY, uri=True, timeout=15, check_same_thread=False, factory=_Saved))
+    _open_connections.append(c)
+    return c
+
+
+def _forget() -> None:
+    """On locking and unlocking: drop every connection, so nothing stays open behind the lock."""
+    global _keeper, _generation
+    with _saving:
+        _generation += 1
+        for c in _open_connections + ([_keeper] if _keeper else []):
+            try:
+                c.close()
+            except sqlite3.Error:
+                pass
+        _open_connections.clear()
+        _keeper = None
+
+
+def _convert(_key: bytes) -> None:
+    """Move the readable database into the locked one."""
+    if LOCKED_PATH.exists() or not DB_PATH.exists():
+        pass
+    else:
+        source = sqlite3.connect(DB_PATH)
+        source.execute("PRAGMA journal_mode = DELETE")      # folds the -wal file back in
+        target = sqlite3.connect(":memory:")
+        source.backup(target)
+        vault.write_sealed(LOCKED_PATH, _image(target))
+        check = sqlite3.connect(":memory:")
+        _fill(check, vault.read_plain(LOCKED_PATH))
+        same = list(check.iterdump()) == list(source.iterdump())
+        for c in (source, target, check):
+            c.close()
+        if not same:
+            vault.unlink_quietly(LOCKED_PATH)
+            raise vault.LockError("The accounts database didn't lock correctly. The copy from before is untouched.")
+    for suffix in ("", "-wal", "-shm", "-journal"):
+        vault.unlink_quietly(DB_PATH.with_name(DB_PATH.name + suffix))
+
+
+vault.converter(_convert)
+vault.on_change(_forget)
+
+
 def _connect() -> sqlite3.Connection:
+    if vault.enabled():
+        return _memory()
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH, timeout=15, check_same_thread=False)
+    _open_connections.append(conn)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode = WAL")
     conn.execute("PRAGMA foreign_keys = ON")
@@ -224,9 +333,10 @@ def conn() -> sqlite3.Connection:
     """One connection per thread. SQLite connections are not thread-safe, and
     FastAPI serves sync endpoints from a pool of reused threads."""
     existing = getattr(_local, "conn", None)
-    if existing is None:
+    if existing is None or getattr(_local, "generation", None) != _generation:
         existing = _connect()
         _local.conn = existing
+        _local.generation = _generation
     return existing
 
 
@@ -247,6 +357,8 @@ def init_db() -> None:
     c = conn()
     c.executescript(SCHEMA)
     c.commit()
+    if vault.enabled():
+        _persist()
 
 
 def new_id(prefix: str) -> str:

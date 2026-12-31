@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { timeOf, longDateOf, hourOf } from "../../lib/datetime";
 import { api } from "../../api/client";
 import { useAuth } from "../../features/auth/AuthContext";
+import { LockButton } from "../../features/lock/Lock";
 import Sidebar from "./Sidebar";
 import { Menu } from "lucide-react";
 import Orin from "../Orin";
@@ -109,6 +110,7 @@ export default function AppLayout() {
             <p className="topbar-date" title="Indian Standard Time">{today} · {timeOf(now)}</p>
           </div>
           <div className="spacer" />
+          <LockButton />
           <TeamPicker />
           <div className="topbar-user">
             <div className="topbar-avatar">

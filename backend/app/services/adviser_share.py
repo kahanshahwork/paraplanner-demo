@@ -27,7 +27,7 @@ from pathlib import Path
 from app.core import security
 from app.core.config import DEFAULT_FIRM
 from app.services import question_list
-from app.storage import disk, paths
+from app.storage import disk, paths, vault
 from app.storage.repositories import CCMRepo, CaseRepo, ClientRepo
 
 log = logging.getLogger("adviser_share")
@@ -54,6 +54,12 @@ def _home(team: str) -> Path:
     return paths.team_dir(DEFAULT_FIRM, team) / "adviser_share"
 
 
+def _with_key(args: dict | None) -> dict:
+    """The sharing program locks what it keeps with the same key. Passed on stdin only."""
+    key = vault.key()
+    return {**(args or {}), **({"data_key": key.hex()} if key else {})}
+
+
 def run(team: str, cmd: str, args: dict | None = None) -> dict:
     exe = helper()
     if not exe:
@@ -61,7 +67,7 @@ def run(team: str, cmd: str, args: dict | None = None) -> dict:
     with _lock:
         try:
             done = subprocess.run([str(exe), str(_home(team) / "node"), cmd],
-                                  input=json.dumps(args or {}), capture_output=True, text=True,
+                                  input=json.dumps(_with_key(args)), capture_output=True, text=True,
                                   encoding="utf-8", timeout=300,
                                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             out = json.loads(done.stdout)
@@ -447,13 +453,27 @@ def invite(team, adviser: str, store: str) -> str:
 
 
 # ------------------------------------------------------------- in the background ---
-def start_background(every: int = 10) -> None:
+def _lock_nodes(_key: bytes) -> None:
+    """At the first passphrase: the sharing program rewrites each team's keys locked."""
+    if not helper():
+        return
+    for state in paths.firm_dir(DEFAULT_FIRM).glob("teams/*/adviser_share/node/state.bin"):
+        run(state.parents[2].name, "view")
+        if not vault.read_raw(state).startswith(vault.MAGIC):
+            raise vault.LockError("The sharing program is an older one that can't lock its keys. "
+                                  "Update paraiq-advisor, then try again.")
+
+
+vault.converter(_lock_nodes)
+
+
+def start_background(every: int = 60) -> None:
     """Collect replies, and do any switched-on sends, while ParaIQ is running."""
     def loop():
         stop = threading.Event()
         while not stop.wait(every):
             try:
-                if not helper():
+                if not helper() or vault.locked():
                     continue
                 teams = paths.firm_dir(DEFAULT_FIRM)
                 for home in teams.glob("**/adviser_share/cases.json"):

@@ -40,12 +40,15 @@ export default function ShareWithAdviser({ clientId, caseId }) {
   useEffect(() => {
     if (!live) return undefined;
     let running = false;
-    const t = setInterval(async () => {
+    // Once as it opens, then once a minute: each look at the cloud storage costs a little.
+    const look = async () => {
       if (running) return;
       running = true;
-      try { take(await api.syncShare(clientId, caseId)); } catch { /* tried again in a moment */ }
+      try { take(await api.syncShare(clientId, caseId)); } catch { /* tried again in a minute */ }
       running = false;
-    }, 5000);
+    };
+    look();
+    const t = setInterval(look, 60_000);
     return () => clearInterval(t);
   }, [live, clientId, caseId, take]);
 

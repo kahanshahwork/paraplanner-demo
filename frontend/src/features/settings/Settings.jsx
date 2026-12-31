@@ -4,6 +4,7 @@ import { api } from "../../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { myBuild } from "../../lib/uiBuild";
 import { TermsDialog } from "../auth/LegalNotice";
+import { PassphraseSettings } from "../lock/Lock";
 import "./settings.css";
 
 /**
@@ -470,6 +471,7 @@ export default function Settings() {
         </section>
       )}
       {config && <NetworkNames />}
+      <PassphraseSettings />
       <section className="card set-card">
         <div className="set-cardhead">
           <h2>Pets <span className="set-pill">New in 0.7.17</span></h2>

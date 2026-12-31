@@ -6,10 +6,10 @@ from pathlib import Path
 from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
 from app.core import security
+from app.storage import vault
 from app.core.config import DEFAULT_EXTRACTION_MODEL
 from app.routers.auth import current_user
 from app.routers.extraction import _manifest_path, _rendered_from_prepared
@@ -148,8 +148,8 @@ def get_file(review_id: str, doc_id: str, user=Depends(current_user)):
     doc = next((d for d in compliance.get(*where, review_id)["documents"] if d["doc_id"] == doc_id), None)
     if not doc:
         raise HTTPException(404, "document not found")
-    return FileResponse(compliance._dir(*where, review_id) / "files" / doc["stored"], filename=doc["name"],
-                        content_disposition_type="attachment", headers={"X-Content-Type-Options": "nosniff"})
+    return vault.file_response(compliance._dir(*where, review_id) / "files" / doc["stored"], doc["name"],
+                               headers={"X-Content-Type-Options": "nosniff"})
 
 
 @compliance_router.delete("/reviews/{review_id}")

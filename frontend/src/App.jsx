@@ -4,6 +4,7 @@ import { AuthProvider, useAuth } from "./features/auth/AuthContext";
 import Login from "./features/auth/Login";
 import Activate from "./features/auth/Activate";
 import Locked from "./features/auth/Locked";
+import PassphraseGate, { FirstPassphrase } from "./features/lock/Lock";
 import MustChange from "./features/auth/MustChange";
 import TermsGate from "./features/auth/TermsGate";
 import { LegalBar } from "./features/auth/LegalNotice";
@@ -45,7 +46,7 @@ import "./features/dashboard/dashboard.css";
  * flash of broken screens on every expired session. Above the router, a signed
  * out user simply never reaches a page that asks for data.
  */
-function Gate() {
+function Gate({ lock }) {
   const { loading, user, needsSetup, needsActivation, firm, locked, refresh,
           mustChange, terms } = useAuth();
   if (loading) return <div className="auth-booting" />;
@@ -67,6 +68,9 @@ function Gate() {
   // chosen their own. Then the terms, once per person per version.
   if (mustChange) return <><MustChange onDone={refresh} /><LegalBar /></>;
   if (terms && terms.accepted === false) return <TermsGate onAccepted={refresh} />;
+  // THE DATA IS LOCKED WITH A PASSPHRASE FROM HERE ON. The owner sets it once, on the
+  // computer that runs ParaIQ.
+  if (!lock.set && lock.here && user.role === "owner") return <FirstPassphrase done={lock.look} />;
   return (
     <BrowserRouter>
       <PetClicks />
@@ -137,10 +141,14 @@ function ChannelBadge() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <div className="ported"><AskHost /></div>
-      <ChannelBadge />
-      <Gate />
-    </AuthProvider>
+    <PassphraseGate>
+      {(lock) => (
+        <AuthProvider>
+          <div className="ported"><AskHost /></div>
+          <ChannelBadge />
+          <Gate lock={lock} />
+        </AuthProvider>
+      )}
+    </PassphraseGate>
   );
 }
