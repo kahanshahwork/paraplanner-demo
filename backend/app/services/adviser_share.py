@@ -26,7 +26,7 @@ from pathlib import Path
 
 from app.core import security
 from app.core.config import DEFAULT_FIRM
-from app.services import ccm_document, question_list
+from app.services import question_list
 from app.storage import disk, paths
 from app.storage.repositories import CCMRepo, CaseRepo, ClientRepo
 
@@ -115,7 +115,8 @@ def queries(team, client_id, case_id, only: str | None = None) -> list[dict]:
     out = []
     for m, asks in found:
         for a in asks:
-            out.append({"id": f"{m['number']}:{a['key']}", "number": question_list.letters(m, a),
+            out.append({"id": f"{m['number']}:{a['key']}", "number": question_list.letters(m, a), "matter": m["number"],
+                        "known": a.get("known") or [], "practice": bool(a.get("practice")),
                         "title": m["title"], "ask": a.get("ask", ""), "kind": a.get("answer", ""),
                         "options": a.get("options") or [], "answer": a.get("value") or ""})
     return out
@@ -148,14 +149,66 @@ def _progress(team, client_id, case) -> list[dict]:
     ]
 
 
-CCM_DOC, CCM_NAME = "d-ccm", "Client information (CCM).docx"
+CCM_DOC, CCM_NAME = "d-ccm", "Client information (CCM).json"
+CCM_FORMAT = 2                                  # 1 was a Word file; 2 is the record itself, shown as it is here
+
+
+def _sent_queries(team, client_id, case_id, rec: dict) -> list[dict]:
+    """The questions this adviser has, as they read now. One that has since left the current
+    runs is still theirs; one set aside is taken back."""
+    wanted = set(rec["queries"])
+    now = {}
+    for m in question_list.matters(team, client_id, case_id):
+        for a in m["asks"]:
+            qid = f"{m['number']}:{a['key']}"
+            if qid in wanted:
+                now[qid] = None if m["aside"] else {
+                    "id": qid, "number": question_list.letters(m, a), "matter": m["number"], "title": m["title"],
+                    "ask": a.get("ask", ""), "kind": a.get("answer", ""), "options": a.get("options") or [],
+                    "known": a.get("known") or [], "practice": bool(a.get("practice")), "answer": a.get("value") or ""}
+    before = {q["id"]: q for q in rec["last"].get("queries", [])}
+    return [q for qid in rec["queries"] if (q := now.get(qid, before.get(qid)))]
+
+
+def _sent_review(team, client_id, case_id, sent: set) -> dict | None:
+    """The initial review's matters that hold a sent question, as its own page shows them,
+    cut down to the questions sent. `qids` names each question in the order it is asked."""
+    from app.services import readiness, run_history
+    review = readiness.get_review(client_id, case_id, team=team)
+    if not review:
+        return None
+    run = run_history.run_id_of(review, "review")
+    ids = {}
+    for m in question_list.matters(team, client_id, case_id):
+        for link in m["links"]:
+            if link["stage"] == "review" and link["run"] == run:
+                ids[link["item"]] = [f"{m['number']}:{k}" for k in link["asks"]]
+
+    def mine(rows, key):
+        out = []
+        for row in rows or []:
+            qids = ids.get(row.get(key)) or []
+            keep = [i for i, q in enumerate(qids) if q in sent]
+            if not keep:
+                continue
+            row = {k: v for k, v in row.items() if k not in ("parts", "resolution", "partial", "answered_with")}
+            asks = row.get("asks") or []
+            if asks:
+                row["asks"] = [asks[i] for i in keep if i < len(asks)]
+            out.append({**row, "qids": [qids[i] for i in keep]})
+        return out
+
+    found = {"review_id": review.get("review_id") or run, "ccm_source": review.get("ccm_source"),
+             "findings": mine(review.get("findings"), "finding_id"),
+             "confirmations": mine(review.get("confirmations"), "confirmation_id")}
+    return found if found["findings"] or found["confirmations"] else None
+
 
 
 def snapshot(team, client_id, case_id, rec: dict) -> dict:
     """Exactly what the adviser holds after this send. Nothing unsent is in it."""
     case = CaseRepo(team).get(client_id, case_id)
     client = ClientRepo(team).get(client_id)
-    wanted = set(rec["queries"])
     have = {d["name"] for d in documents(team, client_id, case_id) if not d["too_large"]}
     listed = [{"doc": _doc_id(n), "name": n} for n in rec["documents"] if n in have]
     if rec["ccm_sent"]:
@@ -165,7 +218,8 @@ def snapshot(team, client_id, case_id, rec: dict) -> dict:
         "title": case.name,
         "client": client.display_name if client else "",
         "progress": _progress(team, client_id, case) if rec["progress"] else [],
-        "queries": [q for q in queries(team, client_id, case_id) if q["id"] in wanted],
+        "queries": (sent := _sent_queries(team, client_id, case_id, rec)),
+        "review": _sent_review(team, client_id, case_id, {q["id"] for q in sent}),
         "documents": listed,
     }
 
@@ -224,25 +278,28 @@ def send(team, client_id, case_id, *, peer: str = "", queries_: list[str] = (), 
 
 
 def _send_ccm(team, client_id, case_id, rec: dict) -> None:
-    """The approved CCM, as a Word file. The newer one replaces the older one in their app."""
+    """The approved CCM, exactly as saved, for their app to show as its page here does. The
+    newer one replaces the older one. Source documents it cites are not sent with it."""
+    from app.routers.extraction import tables_meta
     case = CaseRepo(team).get(client_id, case_id)
     version = case.ccm_version if case else 0
-    if not version or version <= rec["ccm_sent"]:
+    if not version or (version <= rec["ccm_sent"] and rec.get("ccm_format") == CCM_FORMAT):
         return
+    ccm = CCMRepo(team).get_current(client_id, case_id) or {}
+    client = ClientRepo(team).get(client_id).display_name
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / CCM_NAME
-        ccm_document.write(path, CCMRepo(team).get_current(client_id, case_id) or {},
-                           client=ClientRepo(team).get(client_id).display_name, case=case.name, version=version)
+        path.write_text(json.dumps({"version": version, "ccm": ccm,
+                                    "tables_meta": tables_meta(team, client_id, case_id, ccm)}), encoding="utf-8")
         # The case as last sent, with the CCM listed: nothing else changes on their side.
-        snap = rec["last"] or {"id": case_id, "title": case.name,
-                               "client": ClientRepo(team).get(client_id).display_name,
+        snap = rec["last"] or {"id": case_id, "title": case.name, "client": client,
                                "progress": [], "queries": [], "documents": []}
-        if not any(d["doc"] == CCM_DOC for d in snap["documents"]):
-            snap = {**snap, "documents": [*snap["documents"], {"doc": CCM_DOC, "name": CCM_NAME}]}
+        snap = {**snap, "documents": [*[d for d in snap["documents"] if d["doc"] != CCM_DOC],
+                                      {"doc": CCM_DOC, "name": CCM_NAME}]}
         run(team, "share_case", {"peer": rec["peer"], "case": snap})
         run(team, "send_file", {"peer": rec["peer"], "case": case_id, "doc": CCM_DOC,
                                 "path": str(path), "name": CCM_NAME})
-    rec.update(last=snap, ccm_sent=version)
+    rec.update(last=snap, ccm_sent=version, ccm_format=CCM_FORMAT)
     _note(rec, f"Sent CCM v{version}")
 
 

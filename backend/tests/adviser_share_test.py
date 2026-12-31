@@ -4,12 +4,9 @@ dropped files wait to be added. Needs the sharing program (backend/bin, or
 PARAIQ_SHARE_HELPER); skips without it.  python tests/adviser_share_test.py"""
 import json
 import os
-import re
 import subprocess
 import sys
 import tempfile
-import xml.etree.ElementTree as ET
-import zipfile
 from pathlib import Path
 
 import _paths  # noqa: F401
@@ -43,6 +40,7 @@ def adviser(cmd, **args):
     return out["result"]
 
 
+LONG = "Confirm the balance of the super account " * 12
 team = "t1"
 client = ClientRepo(team).create(ClientCreate(advisor_id="a1", display_name="Dummy Client"))
 case = CaseRepo(team).create(CaseCreate(client_id=client.client_id, year="2026", name="Dummy case"))
@@ -50,7 +48,7 @@ ids = (team, client.client_id, case.case_id)
 disk.write_json(paths.review_file(DEFAULT_FIRM, *ids), {
     "generated_at": "2026-01-01T00:00:00+00:00",
     "findings": [
-        {"finding_id": "f1", "title": "Balance", "status": "open", "severity": "blocking", "query": "Confirm the balance"},
+        {"finding_id": "f1", "title": "Balance", "status": "open", "severity": "blocking", "query": LONG},
         {"finding_id": "f2", "title": "Private", "status": "open", "query": "Not for the adviser"},
     ]})
 up = paths.case_uploads(DEFAULT_FIRM, *ids)
@@ -85,6 +83,9 @@ check("nothing goes by itself", got(), None)
 share.send(*ids, peer=peer, queries_=[balance["id"]], by="Tester")
 c = got()
 check("only the sent question goes", [q["id"] for q in c["case"]["queries"]], [balance["id"]])
+check("its id is longer than the old limit", len(balance["id"]) > 200)
+rv = c["case"]["review"]
+check("with the review's own card for it, and no other", [f["qids"] for f in rv["findings"]], [[balance["id"]]])
 check("no documents went with it", c["files"], [])
 share.send(*ids, documents_=["statement.txt"], by="Tester")
 c = got()
@@ -104,20 +105,18 @@ share.sync(team)
 check("an approval sends nothing while the switch is off", len(got()["files"]), 1)
 
 
-def ccm_text():
+def ccm_sent():
     f = next(f for f in got()["files"] if f["doc"] == "d-ccm")
-    xml = zipfile.ZipFile(f["path"]).read("word/document.xml").decode()
-    ET.fromstring(xml.encode())                             # opens as a document
-    return re.sub(r"<[^>]+>", "", xml)
+    return json.loads(Path(f["path"]).read_text(encoding="utf-8"))
 
 
 share.set_auto(*ids, peer=peer, ccm=True, by="Tester")
-text = ccm_text()
-check("turning it on sends the current CCM", "version 1" in text and "$250,000" in text and "Retire at 65" in text)
-check("working notes stay here", "INTERNAL NOTE" in text, False)
+sent = ccm_sent()
+check("turning it on sends the current CCM", sent["version"], 1)
+check("whole, as the page here shows it", [n["statement"] for n in sent["ccm"]["narratives"]], ["INTERNAL NOTE", "Retire at 65"])
 repo.save(client.client_id, case.case_id, ccm)
 share.sync(team)
-check("a new approval goes by itself and replaces it", "version 2" in ccm_text())
+check("a new approval goes by itself and replaces it", ccm_sent()["version"], 2)
 check("one CCM, not two", sorted(f["doc"] == "d-ccm" for f in got()["files"]), [False, True])
 
 adviser("answer", peer=peer, case=case.case_id, query=balance["id"], answer="About $250,000")
