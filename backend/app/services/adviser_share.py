@@ -1,11 +1,12 @@
-"""The shared case space with an adviser ("ParaIQ Advisor").
+"""Sending a case's questions and documents to an adviser ("ParaIQ Advisor").
 
-Sharing a case only opens the space. Nothing is in it until a person ticks it. What is
-ticked is turned into one picture of the case and sent, locked, by the sharing program
-(`paraiq-share`, built from the paraiq-advisor repository). Every change to it goes the
-same way, so the adviser's copy stays in step. What comes back is an answer to a shared
-question, which goes on the case's one question list, or a file the adviser dropped, which
-waits under the case until someone adds it to the documents.
+Nothing goes by itself unless its switch is on for the case. A person presses Send on the
+questions they want answered or the documents they want seen; the only automatic send is
+each newly approved CCM, and that switch starts off. What is sent is locked by the sharing
+program (`paraiq-share`, from the paraiq-advisor repository) and waits in storage only until
+the adviser app collects it. What comes back is an answer to a question that was sent, which
+goes on the case's one question list, or a file the adviser dropped, which waits under the
+case until someone adds it to the documents.
 
 The private keys never pass through this module: they stay in the sharing program's own
 folder, locked to the Windows account.
@@ -18,15 +19,16 @@ import logging
 import os
 import shutil
 import subprocess
+import tempfile
 import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
 from app.core import security
 from app.core.config import DEFAULT_FIRM
-from app.services import question_list
+from app.services import ccm_document, question_list
 from app.storage import disk, paths
-from app.storage.repositories import CaseRepo, ClientRepo
+from app.storage.repositories import CCMRepo, CaseRepo, ClientRepo
 
 log = logging.getLogger("adviser_share")
 MAX_BYTES = 100 * 1024 * 1024
@@ -82,7 +84,7 @@ def _case_file(team, client_id, case_id) -> Path:
 def record(team, client_id, case_id) -> dict:
     got = disk.read_json(_case_file(team, client_id, case_id), default=None) or {}
     base = {"enabled": False, "peer": "", "queries": [], "documents": [], "progress": False,
-            "sent": {}, "pushed": "", "activity": [], "received": []}
+            "auto_ccm": False, "ccm_sent": 0, "last": {}, "sent": {}, "activity": [], "received": []}
     return {**base, **got}
 
 
@@ -100,13 +102,19 @@ def _note(rec: dict, text: str) -> None:
 
 
 # ------------------------------------------------------------- what can be shared ---
-def queries(team, client_id, case_id) -> list[dict]:
-    """Every question on the case's one list that isn't set aside."""
+def queries(team, client_id, case_id, only: str | None = None) -> list[dict]:
+    """Every question on the case's one list that isn't set aside. With `only` (the same
+    screen names as the Word file: "", "review", "draft:<id>"), just what is still open there."""
+    if only is None:
+        found = [(m, m["asks"]) for m in question_list.matters(team, client_id, case_id)
+                 if not m["aside"] and m["current"]]
+    else:
+        from app.services import question_file
+        stage, run = question_file._screen(team, client_id, case_id, only)
+        found = [(m, m["left"]) for m in question_list.open_matters(team, client_id, case_id, stage=stage, run=run)]
     out = []
-    for m in question_list.matters(team, client_id, case_id):
-        if m["aside"] or not m["current"]:
-            continue
-        for a in m["asks"]:
+    for m, asks in found:
+        for a in asks:
             out.append({"id": f"{m['number']}:{a['key']}", "number": question_list.letters(m, a),
                         "title": m["title"], "ask": a.get("ask", ""), "kind": a.get("answer", ""),
                         "options": a.get("options") or [], "answer": a.get("value") or ""})
@@ -140,71 +148,125 @@ def _progress(team, client_id, case) -> list[dict]:
     ]
 
 
+CCM_DOC, CCM_NAME = "d-ccm", "Client information (CCM).docx"
+
+
 def snapshot(team, client_id, case_id, rec: dict) -> dict:
-    """Exactly what the adviser gets. Anything not ticked is not in it."""
+    """Exactly what the adviser holds after this send. Nothing unsent is in it."""
     case = CaseRepo(team).get(client_id, case_id)
     client = ClientRepo(team).get(client_id)
     wanted = set(rec["queries"])
     have = {d["name"] for d in documents(team, client_id, case_id) if not d["too_large"]}
+    listed = [{"doc": _doc_id(n), "name": n} for n in rec["documents"] if n in have]
+    if rec["ccm_sent"]:
+        listed.append({"doc": CCM_DOC, "name": CCM_NAME})
     return {
         "id": case_id,
         "title": case.name,
         "client": client.display_name if client else "",
         "progress": _progress(team, client_id, case) if rec["progress"] else [],
         "queries": [q for q in queries(team, client_id, case_id) if q["id"] in wanted],
-        "documents": [{"doc": _doc_id(n), "name": n} for n in rec["documents"] if n in have],
+        "documents": listed,
     }
 
 
-def push(team, client_id, case_id, rec: dict) -> None:
-    """Send the picture and any newly ticked (or changed) documents."""
-    if not rec["enabled"] or not rec["peer"]:
-        return
-    snap = snapshot(team, client_id, case_id, rec)
-    mark = hashlib.sha256(json.dumps(snap, sort_keys=True).encode()).hexdigest()
-    if mark != rec["pushed"]:
-        run(team, "share_case", {"peer": rec["peer"], "case": snap})
-        rec["pushed"] = mark
-    listed = {d["name"] for d in snap["documents"]}
-    rec["sent"] = {n: v for n, v in rec["sent"].items() if n in listed}
-    for name in listed:
-        path = _uploads(team, client_id, case_id) / name
-        stamp = f"{path.stat().st_size}:{path.stat().st_mtime_ns}"
-        if rec["sent"].get(name) != stamp:
-            run(team, "send_file", {"peer": rec["peer"], "case": case_id, "doc": _doc_id(name),
-                                    "path": str(path), "name": name})
-            rec["sent"][name] = stamp
-            _note(rec, f"Sent {name}")
+def _connect(team, client_id, case_id, rec: dict, peer: str, by: str) -> None:
+    """Point the case at an adviser. Changing adviser takes it back from the first."""
+    state = run(team, "view")["view"]
+    peer = peer or rec["peer"]
+    who = next((p for p in state["peers"] if p["id"] == peer and p["status"] == "paired"), None)
+    if not who:
+        raise ShareError("Choose an adviser whose code you have checked.")
+    if rec["enabled"] and rec["peer"] != peer:
+        _stop(team, case_id, rec, by)
+    if not rec["enabled"]:
+        rec.update(enabled=True, peer=peer)
+        _note(rec, f"{by} connected {who['name']} to this case")
+    index = _index(team)
+    index[case_id] = client_id
+    disk.write_json(_home(team) / "cases.json", index)
 
 
-def configure(team, client_id, case_id, *, enabled: bool, peer: str, queries_: list[str],
-              documents_: list[str], progress: bool, by: str) -> dict:
+def _stop(team, case_id, rec: dict, by: str) -> None:
+    try:
+        run(team, "unshare", {"peer": rec["peer"], "case": case_id})
+    except ShareError as e:
+        log.warning("could not tell the adviser app: %s", e)
+    rec.update(enabled=False, peer="", queries=[], documents=[], progress=False,
+               auto_ccm=False, ccm_sent=0, last={}, sent={})
+    _note(rec, f"{by} stopped sharing")
+
+
+def send(team, client_id, case_id, *, peer: str = "", queries_: list[str] = (), documents_: list[str] = (),
+         progress: bool | None = None, by: str) -> dict:
+    """A person pressed Send. Adds these to what this adviser already has for the case."""
     with _lock:
         rec = record(team, client_id, case_id)
-        if rec["enabled"] and rec["peer"] and (not enabled or peer != rec["peer"]):
-            try:
-                run(team, "unshare", {"peer": rec["peer"], "case": case_id})
-            except ShareError as e:
-                log.warning("could not tell the adviser app: %s", e)
-            rec.update(pushed="", sent={})
-            _note(rec, f"{by} stopped sharing")
-        if enabled:
-            state = run(team, "view")["view"]
-            who = next((p for p in state["peers"] if p["id"] == peer and p["status"] == "paired"), None)
-            if not who:
-                raise ShareError("Choose an adviser whose code you have checked.")
-            if peer != rec["peer"] or not rec["enabled"]:
-                _note(rec, f"{by} opened sharing with {who['name']}")
-                rec.update(pushed="", sent={})
-        rec.update(enabled=enabled, peer=peer if enabled else "", queries=list(queries_),
-                   documents=list(documents_), progress=progress)
-        _save(team, client_id, case_id, rec)
-        index = _index(team)
-        index[case_id] = client_id
-        disk.write_json(_home(team) / "cases.json", index)
-        push(team, client_id, case_id, rec)
+        _connect(team, client_id, case_id, rec, peer, by)
+        rec["queries"] = list(dict.fromkeys([*rec["queries"], *queries_]))
+        rec["documents"] = list(dict.fromkeys([*rec["documents"], *documents_]))
+        if progress is not None:
+            rec["progress"] = progress
+        snap = snapshot(team, client_id, case_id, rec)
+        run(team, "share_case", {"peer": rec["peer"], "case": snap})
+        rec["last"] = snap
+        if queries_:
+            _note(rec, f"{by} sent {len(queries_)} question{'s' if len(queries_) != 1 else ''}")
+        for name in documents_:
+            path = _uploads(team, client_id, case_id) / name
+            if not any(d["name"] == name for d in snap["documents"]) or not path.is_file():
+                continue
+            run(team, "send_file", {"peer": rec["peer"], "case": case_id, "doc": _doc_id(name),
+                                    "path": str(path), "name": name})
+            _note(rec, f"{by} sent {name}")
         _save(team, client_id, case_id, rec)
         return rec
+
+
+def _send_ccm(team, client_id, case_id, rec: dict) -> None:
+    """The approved CCM, as a Word file. The newer one replaces the older one in their app."""
+    case = CaseRepo(team).get(client_id, case_id)
+    version = case.ccm_version if case else 0
+    if not version or version <= rec["ccm_sent"]:
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / CCM_NAME
+        ccm_document.write(path, CCMRepo(team).get_current(client_id, case_id) or {},
+                           client=ClientRepo(team).get(client_id).display_name, case=case.name, version=version)
+        # The case as last sent, with the CCM listed: nothing else changes on their side.
+        snap = rec["last"] or {"id": case_id, "title": case.name,
+                               "client": ClientRepo(team).get(client_id).display_name,
+                               "progress": [], "queries": [], "documents": []}
+        if not any(d["doc"] == CCM_DOC for d in snap["documents"]):
+            snap = {**snap, "documents": [*snap["documents"], {"doc": CCM_DOC, "name": CCM_NAME}]}
+        run(team, "share_case", {"peer": rec["peer"], "case": snap})
+        run(team, "send_file", {"peer": rec["peer"], "case": case_id, "doc": CCM_DOC,
+                                "path": str(path), "name": CCM_NAME})
+    rec.update(last=snap, ccm_sent=version)
+    _note(rec, f"Sent CCM v{version}")
+
+
+def set_auto(team, client_id, case_id, *, peer: str, ccm: bool, by: str) -> dict:
+    """The switch for sending each approved CCM. Turning it on sends the current one."""
+    with _lock:
+        rec = record(team, client_id, case_id)
+        if ccm:
+            _connect(team, client_id, case_id, rec, peer, by)
+        if rec["auto_ccm"] != ccm:
+            rec["auto_ccm"] = ccm
+            _note(rec, f"{by} turned automatic CCM sending {'on' if ccm else 'off'}")
+        if ccm:
+            _send_ccm(team, client_id, case_id, rec)
+        _save(team, client_id, case_id, rec)
+        return rec
+
+
+def stop(team, client_id, case_id, *, by: str) -> None:
+    with _lock:
+        rec = record(team, client_id, case_id)
+        if rec["enabled"]:
+            _stop(team, case_id, rec, by)
+            _save(team, client_id, case_id, rec)
 
 
 # ------------------------------------------------------------- what comes back ---
@@ -249,7 +311,7 @@ def _take(team, event: dict) -> None:
 
 
 def sync(team) -> dict:
-    """Collect what arrived, then send whatever has changed on the shared cases."""
+    """Collect what arrived, then send a newly approved CCM where that switch is on."""
     with _lock:
         out = run(team, "sync")
         done = []
@@ -266,9 +328,9 @@ def sync(team) -> dict:
             if not CaseRepo(team).get(client_id, case_id):
                 continue
             rec = record(team, client_id, case_id)
-            if rec["enabled"]:
+            if rec["enabled"] and rec["auto_ccm"]:
                 try:
-                    push(team, client_id, case_id, rec)
+                    _send_ccm(team, client_id, case_id, rec)
                 except ShareError as e:
                     problems.append(str(e))
                 _save(team, client_id, case_id, rec)
@@ -296,12 +358,13 @@ def add_received(team, client_id, case_id, file_id: str, *, by: str) -> str:
         return dest.name
 
 
-def overview(team, client_id, case_id) -> dict:
+def overview(team, client_id, case_id, only: str | None = None) -> dict:
     rec = record(team, client_id, case_id)
     saved = disk.read_json(_home(team) / "settings.json", default={}) or {}
-    out = {"available": helper() is not None, "advisers": [], "waiting_to_send": 0, "unconfirmed": 0,
-           "store_set": bool(saved.get("store")), "share": {k: rec[k] for k in ("enabled", "peer", "queries", "documents", "progress")},
-           "queries": queries(team, client_id, case_id), "documents": documents(team, client_id, case_id),
+    case = CaseRepo(team).get(client_id, case_id)
+    out = {"ccm_version": case.ccm_version if case else 0, "available": helper() is not None, "advisers": [], "waiting_to_send": 0, "unconfirmed": 0,
+           "store_set": bool(saved.get("store")), "share": {k: rec[k] for k in ("enabled", "peer", "queries", "documents", "progress", "auto_ccm", "ccm_sent")},
+           "queries": queries(team, client_id, case_id, only), "documents": documents(team, client_id, case_id),
            "received": rec["received"][::-1], "activity": rec["activity"][::-1][:30]}
     if out["available"]:
         peers = run(team, "view")["view"]["peers"]
@@ -319,14 +382,16 @@ def invite(team, adviser: str, store: str) -> str:
     store = store.strip() or saved.get("store", "")
     if not store:
         raise ShareError("Say where the locked copies wait: a folder for testing, or the Azure container link.")
-    code = run(team, "invite", {"firm": DEFAULT_FIRM, "adviser": adviser, "store": store})["invite"]
+    from app.core import settings
+    firm_name = str(settings.get("PP_FIRM_NAME", "") or "").strip() or "Your paraplanner"
+    code = run(team, "invite", {"firm": firm_name, "adviser": adviser, "store": store})["invite"]
     disk.write_json(_home(team) / "settings.json", {"store": store})
     return code
 
 
 # ------------------------------------------------------------- in the background ---
 def start_background(every: int = 10) -> None:
-    """Keep shared cases in step while ParaIQ is running."""
+    """Collect replies, and do any switched-on sends, while ParaIQ is running."""
     def loop():
         stop = threading.Event()
         while not stop.wait(every):

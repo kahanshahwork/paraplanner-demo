@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""A case shared with an adviser: only what is ticked goes, answers land on the right question,
+"""A case shared with an adviser: only what is sent goes, the CCM goes by itself only when switched on, answers land on the right question,
 dropped files wait to be added. Needs the sharing program (backend/bin, or
 PARAIQ_SHARE_HELPER); skips without it.  python tests/adviser_share_test.py"""
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
+import zipfile
 from pathlib import Path
 
 import _paths  # noqa: F401
@@ -17,7 +20,7 @@ from app.core.config import DEFAULT_FIRM                                   # noq
 from app.models.domain import CaseCreate, ClientCreate                     # noqa: E402
 from app.services import adviser_share as share, question_list             # noqa: E402
 from app.storage import disk, paths                                        # noqa: E402
-from app.storage.repositories import CaseRepo, ClientRepo                  # noqa: E402
+from app.storage.repositories import CCMRepo, CaseRepo, ClientRepo         # noqa: E402
 
 if not share.helper():
     print("skipped: the sharing program isn't here")
@@ -68,33 +71,73 @@ adviser("confirm", peer=peer)
 listed = share.queries(*ids)
 balance = next(q for q in listed if q["title"] == "Balance")
 other = next(q for q in listed if q["title"] == "Private")
-share.configure(*ids, enabled=True, peer=peer, queries_=[], documents_=[], progress=False, by="Tester")
-a = adviser("sync")["view"]
-check("opening the space shares nothing", (a["cases"][0]["case"]["queries"], a["cases"][0]["files"]), ([], []))
 
-share.configure(*ids, enabled=True, peer=peer, queries_=[balance["id"]], documents_=["statement.txt"],
-                progress=True, by="Tester")
-a = adviser("sync")["view"]["cases"][0]
-check("only the ticked query goes", [q["title"] for q in a["case"]["queries"]], ["Balance"])
-check("only the ticked document goes", [f["name"] for f in a["files"]], ["statement.txt"])
-check("nothing about the other one is in the copy", "Not for the adviser" in json.dumps(a), False)
 
-adviser("answer", peer=peer, case=case.case_id, query=balance["id"], answer="It is $10")
-adviser("answer", peer=peer, case=case.case_id, query=other["id"], answer="should be ignored")
-(tmp / "drop.pdf").write_bytes(b"%PDF dummy")
-adviser("send_file", peer=peer, case=case.case_id, doc="u-1", path=str(tmp / "drop.pdf"), name="drop.pdf")
-check("no problems collecting", share.sync(team)["problems"], [])
+def got():
+    share.run(team, "sync")
+    cases = adviser("sync")["view"]["cases"]
+    return cases[0] if cases else None
+
+
+share.run(team, "sync")
+check("nothing goes by itself", got(), None)
+
+share.send(*ids, peer=peer, queries_=[balance["id"]], by="Tester")
+c = got()
+check("only the sent question goes", [q["id"] for q in c["case"]["queries"]], [balance["id"]])
+check("no documents went with it", c["files"], [])
+share.send(*ids, documents_=["statement.txt"], by="Tester")
+c = got()
+check("only the sent document goes", [f["name"] for f in c["files"]], ["statement.txt"])
+check("the question sent earlier is still there", len(c["case"]["queries"]), 1)
+check("nothing about the other one is in the copy", "Not for the adviser" in json.dumps(c), False)
+
+# the CCM: nothing until the switch is on, then the current one, then each new approval
+ccm = {"subjects": [{"subject_id": "s1", "display_name": "Dummy Client", "role": "client"}],
+       "areas": [{"area_id": "super", "label": "Super", "parameters": [
+           {"label": "Balance", "value": 250000, "unit": "AUD", "status": "established"}]}],
+       "narratives": [{"kind": "note", "statement": "INTERNAL NOTE"}, {"kind": "goal", "statement": "Retire at 65"}]}
+repo = CCMRepo(team)
+repo.save(client.client_id, case.case_id, ccm)
+share.run(team, "sync")
+share.sync(team)
+check("an approval sends nothing while the switch is off", len(got()["files"]), 1)
+
+
+def ccm_text():
+    f = next(f for f in got()["files"] if f["doc"] == "d-ccm")
+    xml = zipfile.ZipFile(f["path"]).read("word/document.xml").decode()
+    ET.fromstring(xml.encode())                             # opens as a document
+    return re.sub(r"<[^>]+>", "", xml)
+
+
+share.set_auto(*ids, peer=peer, ccm=True, by="Tester")
+text = ccm_text()
+check("turning it on sends the current CCM", "version 1" in text and "$250,000" in text and "Retire at 65" in text)
+check("working notes stay here", "INTERNAL NOTE" in text, False)
+repo.save(client.client_id, case.case_id, ccm)
+share.sync(team)
+check("a new approval goes by itself and replaces it", "version 2" in ccm_text())
+check("one CCM, not two", sorted(f["doc"] == "d-ccm" for f in got()["files"]), [False, True])
+
+adviser("answer", peer=peer, case=case.case_id, query=balance["id"], answer="About $250,000")
+adviser("answer", peer=peer, case=case.case_id, query=other["id"], answer="never sent to me")
+drop = tmp / "payslip.txt"
+drop.write_text("dummy payslip")
+adviser("send_file", peer=peer, case=case.case_id, doc="u-1", path=str(drop))
+share.sync(team)
 now = {q["title"]: q["answer"] for q in share.queries(*ids)}
-check("the answer is on the case's own query list", now, {"Balance": "It is $10", "Private": ""})
-view = share.overview(*ids)
-check("the dropped file waits", [f["name"] for f in view["received"]], ["drop.pdf"])
-check("and is not yet a case document", (up / "drop.pdf").exists(), False)
-share.add_received(*ids, view["received"][0]["id"], by="Tester")
-check("until someone adds it", (up / "drop.pdf").read_bytes(), b"%PDF dummy")
-a = adviser("sync")["view"]["cases"][0]
-check("the adviser sees the answer too", a["case"]["queries"][0]["answer"], "It is $10")
+check("the answer is on the case's own query list", now["Balance"], "About $250,000")
+check("an answer to an unsent question is ignored", now["Private"], "")
+received = share.record(*ids)["received"]
+check("the dropped file waits", [f["name"] for f in received], ["payslip.txt"])
+check("and is not yet a case document", (up / "payslip.txt").exists(), False)
+share.add_received(*ids, received[0]["id"], by="Tester")
+check("until someone adds it", (up / "payslip.txt").read_text(), "dummy payslip")
 
-share.configure(*ids, enabled=False, peer="", queries_=[], documents_=[], progress=False, by="Tester")
-check("stopping removes it from their app", adviser("sync")["view"]["cases"], [])
+share.stop(*ids, by="Tester")
+check("stopping removes it from their app", got(), None)
+check("and switches automatic sending off", share.record(*ids)["auto_ccm"], False)
+
 print("all passed" if ok else "FAILED")
 sys.exit(0 if ok else 1)

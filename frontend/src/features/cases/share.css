@@ -14,3 +14,7 @@
 .share-invite textarea { font-family: monospace; font-size: 12px; margin-bottom: 8px; }
 .share-err { color: var(--red); font-size: 13px; margin-top: 8px; }
 .share-toast { margin-top: 10px; padding: 9px 12px; border-radius: var(--radius-sm); background: var(--green-soft); color: var(--green); font-weight: 600; font-size: 14px; }
+.share-sent { margin-left: 8px; }
+.share-over { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, .35); display: flex; align-items: center; justify-content: center; padding: 20px; }
+.share-dialog { width: min(620px, 100%); max-height: 85vh; overflow: auto; padding: 20px 22px; text-align: left; }
+.share-dialog h3 { margin: 0 0 8px; font-size: 16px; }

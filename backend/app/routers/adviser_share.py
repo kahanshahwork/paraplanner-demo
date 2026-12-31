@@ -1,4 +1,4 @@
-"""The shared case space with an adviser. See services/adviser_share.py."""
+"""Sending to an adviser. See services/adviser_share.py."""
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -39,25 +39,44 @@ class Peer(BaseModel):
     peer: str = Field(max_length=80)
 
 
-class Share(BaseModel):
-    enabled: bool
+class Send(BaseModel):
     peer: str = Field("", max_length=80)
     queries: list[str] = []
     documents: list[str] = []
-    progress: bool = False
+    progress: Optional[bool] = None
+
+
+class Auto(BaseModel):
+    peer: str = Field("", max_length=80)
+    ccm: bool
 
 
 @adviser_share_router.get("/clients/{client_id}/cases/{case_id}/share")
-def get_share(client_id: str, case_id: str, user=Depends(current_user), team: Optional[str] = None):
+def get_share(client_id: str, case_id: str, only: Optional[str] = None, user=Depends(current_user),
+              team: Optional[str] = None):
     team_id = _case(user, team, client_id, case_id)
+    return _do(adviser_share.overview, team_id, client_id, case_id, only)
+
+
+@adviser_share_router.post("/clients/{client_id}/cases/{case_id}/share/send")
+def send(client_id: str, case_id: str, body: Send, user=Depends(current_user), team: Optional[str] = None):
+    team_id = _case(user, team, client_id, case_id)
+    _do(adviser_share.send, team_id, client_id, case_id, peer=body.peer, queries_=body.queries,
+        documents_=body.documents, progress=body.progress, by=user.display_name or user.username)
     return _do(adviser_share.overview, team_id, client_id, case_id)
 
 
-@adviser_share_router.put("/clients/{client_id}/cases/{case_id}/share")
-def set_share(client_id: str, case_id: str, body: Share, user=Depends(current_user), team: Optional[str] = None):
+@adviser_share_router.put("/clients/{client_id}/cases/{case_id}/share/auto")
+def auto(client_id: str, case_id: str, body: Auto, user=Depends(current_user), team: Optional[str] = None):
     team_id = _case(user, team, client_id, case_id)
-    _do(adviser_share.configure, team_id, client_id, case_id, enabled=body.enabled, peer=body.peer,
-        queries_=body.queries, documents_=body.documents, progress=body.progress, by=user.name)
+    _do(adviser_share.set_auto, team_id, client_id, case_id, peer=body.peer, ccm=body.ccm, by=user.display_name or user.username)
+    return _do(adviser_share.overview, team_id, client_id, case_id)
+
+
+@adviser_share_router.delete("/clients/{client_id}/cases/{case_id}/share")
+def stop(client_id: str, case_id: str, user=Depends(current_user), team: Optional[str] = None):
+    team_id = _case(user, team, client_id, case_id)
+    _do(adviser_share.stop, team_id, client_id, case_id, by=user.display_name or user.username)
     return _do(adviser_share.overview, team_id, client_id, case_id)
 
 
@@ -71,7 +90,7 @@ def sync_share(client_id: str, case_id: str, user=Depends(current_user), team: O
 @adviser_share_router.post("/clients/{client_id}/cases/{case_id}/share/received/{file_id}/add")
 def add_file(client_id: str, case_id: str, file_id: str, user=Depends(current_user), team: Optional[str] = None):
     team_id = _case(user, team, client_id, case_id)
-    name = _do(adviser_share.add_received, team_id, client_id, case_id, file_id, by=user.name)
+    name = _do(adviser_share.add_received, team_id, client_id, case_id, file_id, by=user.display_name or user.username)
     return {"name": name}
 
 

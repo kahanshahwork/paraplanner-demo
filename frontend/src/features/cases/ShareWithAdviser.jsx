@@ -3,17 +3,17 @@ import { api } from "../../api/client";
 import { stamp } from "../../lib/datetime";
 import "./share.css";
 
-/* THE SHARED CASE SPACE. Opening it shares nothing: the adviser sees only what is ticked
- * here. Answers come back onto the case's own query list; files they drop wait below until
- * someone adds them to the documents. */
+/* SENDING TO AN ADVISER. Nothing goes until Send is pressed (here, or "Send to adviser" on a
+ * queries page). The one automatic send is each approved CCM, and its switch starts off.
+ * Answers come back onto the case's own query list; files they drop wait below until someone
+ * adds them to the documents. */
 
-const EMPTY = { enabled: false, peer: "", queries: [], documents: [], progress: false };
+const EMPTY = { peer: "", queries: [], documents: [], progress: null };
 
 export default function ShareWithAdviser({ clientId, caseId }) {
   const [data, setData] = useState(null);
   const [open, setOpen] = useState(false);
   const [pick, setPick] = useState(EMPTY);
-  const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [toast, setToast] = useState("");
@@ -21,12 +21,9 @@ export default function ShareWithAdviser({ clientId, caseId }) {
   const [store, setStore] = useState("");
   const [code, setCode] = useState("");
   const seen = useRef(null);
-  const dirtyRef = useRef(false);
-  dirtyRef.current = dirty;
 
   const take = useCallback((d) => {
     setData(d);
-    if (!dirtyRef.current) setPick(d.share);
     // Say what has arrived since this page last looked.
     const latest = d.activity[0];
     if (seen.current !== null && latest && latest.at !== seen.current && / (answered|dropped) /.test(latest.text)) {
@@ -60,27 +57,36 @@ export default function ShareWithAdviser({ clientId, caseId }) {
   if (!data) return err ? <div className="card share-card"><div className="share-err">{err}</div></div> : null;
 
   const paired = data.advisers.filter((a) => a.status === "paired");
-  const who = data.advisers.find((a) => a.id === pick.peer);
-  const change = (patch) => { setPick((p) => ({ ...p, ...patch })); setDirty(true); };
+  const change = (patch) => setPick((p) => ({ ...p, ...patch }));
   const toggle = (key, id) => change({ [key]: pick[key].includes(id) ? pick[key].filter((x) => x !== id) : [...pick[key], id] });
-  const save = (enabled) => run(async () => {
+  const peer = data.share.peer || pick.peer || paired[0]?.id || "";
+  const picked = pick.queries.length + pick.documents.length;
+  const progressChanged = pick.progress !== null && pick.progress !== data.share.progress;
+  const progressOn = progressChanged ? pick.progress : data.share.progress;
+  const send = () => run(async () => {
     window.Notification?.requestPermission?.();
-    const d = await api.saveShare(clientId, caseId, { ...pick, enabled, peer: pick.peer || paired[0]?.id || "" });
-    dirtyRef.current = false; setDirty(false); take(d);
+    take(await api.sendShare(clientId, caseId, { peer, queries: pick.queries, documents: pick.documents, progress: progressOn }));
+    setPick((p) => ({ ...EMPTY, peer: p.peer }));
   });
+  const auto = (on) => {
+    if (on && data.ccm_version > 0 &&
+        !window.confirm(`The approved CCM (version ${data.ccm_version}) goes to them now, and each new approval after it. Turn this on?`)) return;
+    run(async () => take(await api.autoShare(clientId, caseId, { peer, ccm: on })));
+  };
   const refresh = async () => take(await api.getShare(clientId, caseId));
 
   return (
     <div className="card share-card">
       <div className="share-head">
         <div>
-          <h3>Share with adviser</h3>
+          <h3>Send to adviser</h3>
           <p className="muted">
             {data.share.enabled
-              ? `Shared with ${data.advisers.find((a) => a.id === data.share.peer)?.name || "an adviser"}. They see only what is ticked.`
-              : "Not shared. Opening it shares nothing until you tick it."}
+              ? `Connected to ${data.advisers.find((a) => a.id === data.share.peer)?.name || "an adviser"}. They get only what is sent.`
+              : "Nothing from this case has been sent."}
+            {data.share.auto_ccm && " · Each approved CCM goes by itself"}
             {data.waiting_to_send > 0 && " · Waiting to send"}
-            {data.share.enabled && data.waiting_to_send === 0 && (data.unconfirmed > 0 ? " · Sent, not yet seen" : " · Up to date")}
+            {data.share.enabled && data.waiting_to_send === 0 && (data.unconfirmed > 0 ? " · Sent, not yet collected" : " · Collected")}
           </p>
         </div>
         <div className="spacer" />
@@ -101,7 +107,7 @@ export default function ShareWithAdviser({ clientId, caseId }) {
             {data.advisers.map((a) => (
               <div className="share-row" key={a.id}>
                 <label>
-                  <input type="radio" name="adviser" disabled={a.status !== "paired"} checked={pick.peer === a.id}
+                  <input type="radio" name="adviser" disabled={a.status !== "paired"} checked={peer === a.id}
                          onChange={() => change({ peer: a.id })} />
                   <b>{a.name}</b>
                 </label>
@@ -143,46 +149,55 @@ export default function ShareWithAdviser({ clientId, caseId }) {
           {paired.length > 0 && (
             <>
               <section>
-                <h4>What they see</h4>
+                <h4>Sends by itself</h4>
                 <label className="share-pick">
-                  <input type="checkbox" checked={pick.progress} onChange={() => change({ progress: !pick.progress })} />
-                  <span>Case progress</span>
+                  <input type="checkbox" disabled={busy} checked={data.share.auto_ccm} onChange={() => auto(!data.share.auto_ccm)} />
+                  <span>Each approved CCM<br />
+                    <span className="muted">A newer one replaces the older one they see.
+                      {data.share.ccm_sent > 0 && ` Last sent: version ${data.share.ccm_sent}.`}</span></span>
                 </label>
               </section>
               <section>
-                <h4>Queries ({pick.queries.length} of {data.queries.length} ticked)</h4>
+                <h4>Queries</h4>
                 {!data.queries.length && <p className="muted">No queries on this case yet. Run the initial review first.</p>}
                 {data.queries.map((q) => (
                   <label className="share-pick" key={q.id}>
                     <input type="checkbox" checked={pick.queries.includes(q.id)} onChange={() => toggle("queries", q.id)} />
-                    <span><b>{q.number}. {q.title}</b><br />{q.ask}
+                    <span><b>{q.number}. {q.title}</b>
+                      {data.share.queries.includes(q.id) && <span className="badge badge-blue share-sent">Sent</span>}
+                      <br />{q.ask}
                       {q.answer && <><br /><em className="share-answer">Answer: {q.answer}</em></>}
                     </span>
                   </label>
                 ))}
               </section>
               <section>
-                <h4>Documents ({pick.documents.length} of {data.documents.length} ticked)</h4>
+                <h4>Documents</h4>
                 {!data.documents.length && <p className="muted">No documents uploaded to this case.</p>}
                 {data.documents.map((d) => (
                   <label className="share-pick" key={d.name}>
                     <input type="checkbox" disabled={d.too_large} checked={pick.documents.includes(d.name)}
                            onChange={() => toggle("documents", d.name)} />
-                    <span>{d.name}{d.too_large && " (over 100 MB)"}</span>
+                    <span>{d.name}{d.too_large && " (over 100 MB)"}
+                      {data.share.documents.includes(d.name) && <span className="badge badge-blue share-sent">Sent</span>}</span>
                   </label>
                 ))}
+                <label className="share-pick">
+                  <input type="checkbox" checked={progressOn} onChange={() => change({ progress: !progressOn })} />
+                  <span>Include case progress</span>
+                </label>
               </section>
               <div className="share-row">
-                <button className="btn btn-primary" disabled={busy || (data.share.enabled && !dirty)} onClick={() => save(true)}>
-                  {busy ? "Sending…" : data.share.enabled ? "Send changes" : "Share the case"}
+                <button className="btn btn-primary" disabled={busy || (!picked && !progressChanged)} onClick={send}>
+                  {busy ? "Sending…" : "Send ticked"}
                 </button>
                 {data.share.enabled && (
                   <button className="btn btn-danger" disabled={busy}
-                          onClick={() => window.confirm("Stop sharing? Their app removes the case, but what they already saw or saved can't be taken back.") && save(false)}>
+                          onClick={() => window.confirm("Stop sharing? Their app removes the case, but what they already saw or saved can't be taken back.") &&
+                            run(async () => take(await api.stopShare(clientId, caseId)))}>
                     Stop sharing
                   </button>
                 )}
-                {dirty && who && <span className="muted">Nothing changes for {who.name} until you press it.</span>}
               </div>
             </>
           )}

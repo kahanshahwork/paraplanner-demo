@@ -251,8 +251,11 @@ export const api = {
     req("POST", `/api/clients/${clientId}/cases/${caseId}/review/answers/apply`, body),
 
   // the shared case space with an adviser (ParaIQ Advisor)
-  getShare: (clientId, caseId) => req("GET", `/api/clients/${clientId}/cases/${caseId}/share`),
-  saveShare: (clientId, caseId, body) => req("PUT", `/api/clients/${clientId}/cases/${caseId}/share`, body),
+  getShare: (clientId, caseId, only) => req("GET", `/api/clients/${clientId}/cases/${caseId}/share` +
+    (only === undefined ? "" : `?only=${encodeURIComponent(only)}`)),
+  sendShare: (clientId, caseId, body) => req("POST", `/api/clients/${clientId}/cases/${caseId}/share/send`, body),
+  autoShare: (clientId, caseId, body) => req("PUT", `/api/clients/${clientId}/cases/${caseId}/share/auto`, body),
+  stopShare: (clientId, caseId) => req("DELETE", `/api/clients/${clientId}/cases/${caseId}/share`),
   syncShare: (clientId, caseId) => req("POST", `/api/clients/${clientId}/cases/${caseId}/share/sync`),
   addShared: (clientId, caseId, fileId) =>
     req("POST", `/api/clients/${clientId}/cases/${caseId}/share/received/${fileId}/add`),
