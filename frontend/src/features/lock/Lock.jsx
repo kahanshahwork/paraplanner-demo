@@ -144,9 +144,9 @@ export function PassphraseSettings() {
       {said && <p role="status">{said}</p>}
       {old && (
         <div className="lock-row">
-          <p>A copy of your data from before the passphrase is still here, readable by anyone: <code>{old}</code>. Check your cases and documents open, then delete it.</p>
-          <button type="button" className="btn btn-primary" onClick={() => window.confirm("Delete the readable copy? Do this only once your cases open.") &&
-            run(async () => { await api.lockDeleteOldCopy(); setOld(""); setSaid("The readable copy is deleted."); })}>Delete the readable copy</button>
+          <p>Your files as they were before are still here, with their names showing: <code>{old}</code>. Check your cases and documents open, then delete them.</p>
+          <button type="button" className="btn btn-primary" onClick={() => window.confirm("Delete the old files? Do this only once your cases open.") &&
+            run(async () => { await api.lockDeleteOldCopy(); setOld(""); setSaid("The old files are deleted."); })}>Delete the old files</button>
         </div>
       )}
       <div className="lock-row">
