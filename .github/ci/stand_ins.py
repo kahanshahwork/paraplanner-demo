@@ -109,8 +109,9 @@ def main(base: str):
     mine, other = ("paraplanner", "adviseriq") if PP else ("adviseriq", "paraplanner")
     app_folder(C / f"{mine}-demo", base)
     if PP:
-        # The sharing program lives in a private repository. The build only copies it.
-        put(C / "paraiq-advisor/bin/paraiq-share.exe", "stand-in\n")
+        # The sharing program lives in a private repository. The build only copies it, so a
+        # stand-in does, kept where the sharing tests will not find it and try to run it.
+        put(C / "_ci/paraiq-share.exe", "stand-in\n")
     stub_app(C / f"{other}-demo")
     for folder, fill in ((C / "paraplanner-knowledgebase", pp_knowledge if PP else None),
                          (C / "adviseriq-knowledgebase", compliance_kits if PP else aiq_knowledge)):

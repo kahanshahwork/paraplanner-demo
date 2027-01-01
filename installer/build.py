@@ -262,7 +262,8 @@ MANIFEST_INCLUDE = ["backend/app", "backend/bin", "backend/channel.json", "front
 
 # The sharing program Sharing runs. It is built in the paraiq-advisor repository,
 # whose folder sits beside this one; the app looks for it in backend\bin.
-SHARE_HELPER = REPO.parent / "paraiq-advisor" / "bin" / "paraiq-share.exe"
+SHARE_HELPER = Path(os.environ.get("PARAIQ_BUILD_SHARE_HELPER")
+                    or REPO.parent / "paraiq-advisor" / "bin" / "paraiq-share.exe")
 
 
 def write_manifest(stage: Path | None = None) -> dict:
@@ -641,7 +642,7 @@ def copy_app() -> None:
     total += n
 
     (STAGE / "backend" / "bin").mkdir(parents=True, exist_ok=True)
-    shutil.copy2(SHARE_HELPER, STAGE / "backend" / "bin" / SHARE_HELPER.name)
+    shutil.copy2(SHARE_HELPER, STAGE / "backend" / "bin" / "paraiq-share.exe")
     say("backend\\bin: the sharing program")
     total += 1
 
