@@ -10,6 +10,10 @@ import "./share.css";
 
 const EMPTY = { peer: "", queries: [], documents: [], progress: null };
 
+const NO_CLOUD = { endpoint: "", bucket: "", key_id: "", secret: "" };
+const CLOUD_BOXES = [["endpoint", "Endpoint (…r2.cloudflarestorage.com)"], ["bucket", "Bucket name"],
+  ["key_id", "Access Key ID"], ["secret", "Secret Access Key"]];
+
 export default function ShareWithAdviser({ clientId, caseId }) {
   const [data, setData] = useState(null);
   const [open, setOpen] = useState(false);
@@ -19,6 +23,8 @@ export default function ShareWithAdviser({ clientId, caseId }) {
   const [toast, setToast] = useState("");
   const [name, setName] = useState("");
   const [store, setStore] = useState("");
+  const [where, setWhere] = useState("r2");
+  const [cloud, setCloud] = useState(NO_CLOUD);
   const [code, setCode] = useState("");
   const seen = useRef(null);
 
@@ -132,17 +138,29 @@ export default function ShareWithAdviser({ clientId, caseId }) {
             ))}
             <div className="share-row">
               <input className="input" placeholder="Adviser's name" value={name} onChange={(e) => setName(e.target.value)} />
-              <input className="input" placeholder={data.store_set ? "Storage: same as last time" : "Storage: a folder, or the Azure link"}
-                     value={store} onChange={(e) => setStore(e.target.value)} />
-              <button className="btn" disabled={busy || !name.trim()}
+              <select className="input" value={where} onChange={(e) => setWhere(e.target.value)}>
+                <option value="r2">Through Cloudflare R2</option>
+                <option value="folder">Through a folder on this PC (testing)</option>
+              </select>
+              {where === "folder" && (
+                <input className="input" placeholder={data.store_set ? "Folder: same as last time" : "Folder"}
+                       value={store} onChange={(e) => setStore(e.target.value)} />
+              )}
+              {where === "r2" && CLOUD_BOXES.map(([key, label]) => (
+                <input key={key} className="input" placeholder={label} aria-label={label} autoComplete="new-password"
+                       type={key === "secret" ? "password" : "text"} value={cloud[key]}
+                       onChange={(e) => setCloud({ ...cloud, [key]: e.target.value })} />
+              ))}
+              <button className="btn" disabled={busy || !name.trim() || (where === "r2" && Object.values(cloud).some((v) => !v.trim()))}
                       onClick={() => run(async () => {
-                        setCode((await api.inviteAdviser({ adviser: name.trim(), store: store.trim() })).invite);
-                        setName(""); await refresh();
+                        const place = where === "r2" ? cloud : { store: store.trim() };
+                        setCode((await api.inviteAdviser({ adviser: name.trim(), ...place })).invite);
+                        setName(""); setCloud(NO_CLOUD); await refresh();
                       })}>Make invite</button>
             </div>
             {code && (
               <div className="share-invite">
-                <p>Send this invite to the adviser. With Azure storage it contains the storage link, so send it only to them.</p>
+                <p>Send this invite to the adviser. With Cloudflare it contains the access key, so send it only to them. Give each adviser their own bucket and key, and delete the key in Cloudflare if you remove them.</p>
                 <textarea className="input" readOnly rows={3} value={code} onFocus={(e) => e.target.select()} />
                 <button className="btn btn-sm" onClick={() => navigator.clipboard.writeText(code)}>Copy invite</button>
               </div>

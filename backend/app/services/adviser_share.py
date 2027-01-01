@@ -433,7 +433,7 @@ def overview(team, client_id, case_id, only: str | None = None) -> dict:
     saved = disk.read_json(_home(team) / "settings.json", default={}) or {}
     case = CaseRepo(team).get(client_id, case_id)
     out = {"ccm_version": case.ccm_version if case else 0, "available": helper() is not None, "advisers": [], "waiting_to_send": 0, "unconfirmed": 0,
-           "store_set": bool(saved.get("store")), "share": {k: rec[k] for k in ("enabled", "peer", "queries", "documents", "progress", "auto_ccm", "ccm_sent")},
+           "store_set": "://" not in saved.get("store", "://"), "share": {k: rec[k] for k in ("enabled", "peer", "queries", "documents", "progress", "auto_ccm", "ccm_sent")},
            "queries": queries(team, client_id, case_id, only), "documents": documents(team, client_id, case_id),
            "received": rec["received"][::-1], "activity": rec["activity"][::-1][:30]}
     if out["available"]:
@@ -446,16 +446,34 @@ def overview(team, client_id, case_id, only: str | None = None) -> dict:
     return out
 
 
-def invite(team, adviser: str, store: str) -> str:
-    """`store` empty means the one used last time."""
+def _bucket_link(cloud: dict) -> str:
+    """The four Cloudflare values as the one line the sharing program reads. "" if none given."""
+    v = {k: str(cloud.get(k, "")).strip() for k in ("endpoint", "bucket", "key_id", "secret")}
+    if not any(v.values()):
+        return ""
+    if not all(v.values()):
+        raise ShareError("Fill in all four Cloudflare boxes: endpoint, bucket, access key ID and secret.")
+    # Cloudflare shows the endpoint as a web address, sometimes with the bucket on the end.
+    host = v["endpoint"].split("://", 1)[-1].split("/", 1)[0]
+    return f"r2://{v['key_id']}:{v['secret']}@{host}/{v['bucket']}"
+
+
+def invite(team, adviser: str, store: str, cloud: dict | None = None) -> str:
+    """A Cloudflare bucket is typed each time: every adviser gets their own. Only a
+    test folder is remembered, and `store` empty means that one again."""
     saved = disk.read_json(_home(team) / "settings.json", default={}) or {}
-    store = store.strip() or saved.get("store", "")
+    link = _bucket_link(cloud or {})
+    folder = "" if link else (store.strip() or saved.get("store", ""))
+    if "://" in folder:
+        folder = ""
+    store = link or folder
     if not store:
-        raise ShareError("Say where the locked copies wait: a folder for testing, or the Azure container link.")
+        raise ShareError("Say where the locked copies wait: your Cloudflare details, or a folder for testing.")
     from app.core import settings
     firm_name = str(settings.get("PP_FIRM_NAME", "") or "").strip() or "Your paraplanner"
     code = run(team, "invite", {"firm": firm_name, "adviser": adviser, "store": store})["invite"]
-    disk.write_json(_home(team) / "settings.json", {"store": store})
+    if folder:
+        disk.write_json(_home(team) / "settings.json", {"store": folder})
     return code
 
 

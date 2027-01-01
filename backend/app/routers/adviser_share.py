@@ -32,7 +32,11 @@ def _do(fn, *a, **k):
 
 class Invite(BaseModel):
     adviser: str = Field(min_length=1, max_length=100)
-    store: str = Field("", max_length=2000)
+    store: str = Field("", max_length=2000)          # a folder, for testing on one PC
+    endpoint: str = Field("", max_length=300)        # or Cloudflare R2: these four
+    bucket: str = Field("", max_length=100)
+    key_id: str = Field("", max_length=200)
+    secret: str = Field("", max_length=200)
 
 
 class Peer(BaseModel):
@@ -96,7 +100,8 @@ def add_file(client_id: str, case_id: str, file_id: str, user=Depends(current_us
 
 @adviser_share_router.post("/adviser-share/invite")
 def invite(body: Invite, user=Depends(current_user), team: Optional[str] = None):
-    return {"invite": _do(adviser_share.invite, _team(user, team), body.adviser, body.store)}
+    return {"invite": _do(adviser_share.invite, _team(user, team), body.adviser, body.store,
+                          {k: getattr(body, k) for k in ("endpoint", "bucket", "key_id", "secret")})}
 
 
 @adviser_share_router.post("/adviser-share/confirm")

@@ -138,5 +138,25 @@ share.stop(*ids, by="Tester")
 check("stopping removes it from their app", got(), None)
 check("and switches automatic sending off", share.record(*ids)["auto_ccm"], False)
 
+# Cloudflare: the four boxes become the bucket the invite points at (a stand-in here).
+sys.path.insert(0, str(Path(share.helper()).resolve().parents[2] / "tests"))
+try:
+    import fake_r2
+except ImportError:
+    fake_r2 = None                                  # an older sharing program folder
+if fake_r2:
+    bucket, _ = fake_r2.start()
+    cloud = {"endpoint": f"http://127.0.0.1:{bucket.server_port}/{fake_r2.BUCKET}", "bucket": fake_r2.BUCKET,
+             "key_id": fake_r2.KEY_ID, "secret": fake_r2.SECRET}
+    try:
+        share.invite(team, "Sam", "", {**cloud, "secret": ""})
+        check("a missing Cloudflare box is refused", False)
+    except share.ShareError:
+        check("a missing Cloudflare box is refused", True)
+    share.invite(team, "Sam", "", cloud)
+    check("the invite reached the bucket signed correctly", bucket.refused, 0)
+    kept = disk.read_json(share._home(team) / "settings.json", default={})
+    check("only the test folder is remembered, never the key", kept, {"store": store})
+
 print("all passed" if ok else "FAILED")
 sys.exit(0 if ok else 1)
