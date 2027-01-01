@@ -47,6 +47,8 @@ class Send(BaseModel):
     peer: str = Field("", max_length=80)
     queries: list[str] = []
     documents: list[str] = []
+    drafts: list[str] = []
+    ccm: bool = False
     progress: Optional[bool] = None
 
 
@@ -66,7 +68,7 @@ def get_share(client_id: str, case_id: str, only: Optional[str] = None, user=Dep
 def send(client_id: str, case_id: str, body: Send, user=Depends(current_user), team: Optional[str] = None):
     team_id = _case(user, team, client_id, case_id)
     _do(adviser_share.send, team_id, client_id, case_id, peer=body.peer, queries_=body.queries,
-        documents_=body.documents, progress=body.progress, by=user.display_name or user.username)
+        documents_=body.documents, drafts_=body.drafts, ccm=body.ccm, progress=body.progress, by=user.display_name or user.username)
     return _do(adviser_share.overview, team_id, client_id, case_id)
 
 
