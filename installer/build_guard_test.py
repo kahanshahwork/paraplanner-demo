@@ -200,7 +200,7 @@ check("main() writes the notice before the tests and before anything is cleared"
 print("\n-- no update service in the build --------------------------------")
 body2 = pathlib.Path(build.__file__).read_text(encoding="utf-8")
 check("the manifest vouches for the app, the screens and the launcher",
-      set(build.MANIFEST_INCLUDE) == {"backend/app", "backend/channel.json", "frontend/dist", "launcher.pyw"},
+      set(build.MANIFEST_INCLUDE) == {"backend/app", "backend/bin", "backend/channel.json", "frontend/dist", "launcher.pyw"},
       str(build.MANIFEST_INCLUDE))
 check("nothing about an update service or a signing key is left in the build script",
       not any(w in body2 for w in ("UPDATER", "updater", "SIGNING_KEY", "make_signed_release", "releasetool")))

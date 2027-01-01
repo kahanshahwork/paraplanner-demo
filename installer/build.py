@@ -258,7 +258,11 @@ def load_install_check():
     return mod
 
 
-MANIFEST_INCLUDE = ["backend/app", "backend/channel.json", "frontend/dist", "launcher.pyw"]
+MANIFEST_INCLUDE = ["backend/app", "backend/bin", "backend/channel.json", "frontend/dist", "launcher.pyw"]
+
+# The sharing program Sharing runs. It is built in the paraiq-advisor repository,
+# whose folder sits beside this one; the app looks for it in backend\bin.
+SHARE_HELPER = REPO.parent / "paraiq-advisor" / "bin" / "paraiq-share.exe"
 
 
 def write_manifest(stage: Path | None = None) -> dict:
@@ -313,6 +317,12 @@ def check_preconditions() -> str:
         fail("assets\\paraplanner.ico is missing. The shortcut and the "
              "uninstall entry both need it.")
     say("icon present")
+
+    if not SHARE_HELPER.is_file():
+        fail(f"the sharing program is missing: {SHARE_HELPER}\n  Put the paraiq-advisor "
+             "folder beside this one and bring it up to date. Without it, Sharing "
+             "would not work in the installed app.")
+    say("sharing program present")
     return arch
 
 
@@ -630,6 +640,11 @@ def copy_app() -> None:
     say(f"frontend\\dist: {n} files")
     total += n
 
+    (STAGE / "backend" / "bin").mkdir(parents=True, exist_ok=True)
+    shutil.copy2(SHARE_HELPER, STAGE / "backend" / "bin" / SHARE_HELPER.name)
+    say("backend\\bin: the sharing program")
+    total += 1
+
     (STAGE / "assets").mkdir(parents=True, exist_ok=True)
     shutil.copy2(REPO / "assets" / "paraplanner.ico", STAGE / "assets" / "paraplanner.ico")
     shutil.copy2(HERE / "launcher.pyw", STAGE / "launcher.pyw")
@@ -702,6 +717,7 @@ def verify() -> None:
     say(f"install manifest verifies ({result['checked']} files)")
 
     for must in ["install_manifest.json", "backend/app/main.pyc", "backend/app/services/install_check.pyc", "frontend/dist/index.html",
+                 "backend/bin/paraiq-share.exe",
                  "python/python.exe", "python/pythonw.exe",
                  "assets/paraplanner.ico", "launcher.pyw"]:
         if not (STAGE / must).exists():

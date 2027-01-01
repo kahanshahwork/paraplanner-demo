@@ -142,6 +142,7 @@ Source: "build\Paraplanner\*"; DestDir: "{app}"; Flags: ignoreversion recursesub
 ; verification step after copying reports it.
 Type: filesandordirs; Name: "{app}\frontend\dist"
 Type: filesandordirs; Name: "{app}\backend\app"
+Type: filesandordirs; Name: "{app}\backend\bin"
 Type: files; Name: "{app}\install_manifest.json"
 Type: filesandordirs; Name: "{app}\updater"
 Type: filesandordirs; Name: "{#OldTaskDir}"
