@@ -26,9 +26,8 @@ export default function Advisers({ advisers, storeSet, busy, run, refresh }) {
   };
 
   return (
-    <section className="card share-card">
+    <div className="share-advisers">
       <div className="share-head">
-        <h3>Advisers</h3>
         <div className="spacer" />
         <button type="button" className="btn" onClick={() => { setAdding((a) => !a); setCode(""); }}>
           {adding ? "Cancel" : "Add an adviser"}
@@ -89,6 +88,6 @@ export default function Advisers({ advisers, storeSet, busy, run, refresh }) {
           <button type="button" className="btn btn-sm" onClick={() => navigator.clipboard.writeText(code)}>Copy invite</button>
         </div>
       )}
-    </section>
+    </div>
   );
 }

@@ -96,7 +96,8 @@ def _case_file(team, client_id, case_id) -> Path:
 def record(team, client_id, case_id) -> dict:
     got = disk.read_json(_case_file(team, client_id, case_id), default=None) or {}
     base = {"enabled": False, "peer": "", "queries": [], "documents": [], "progress": False,
-            "auto_ccm": False, "ccm_sent": 0, "last": {}, "sent": {}, "activity": [], "received": []}
+            "auto_ccm": False, "ccm_sent": 0, "last": {}, "sent": {}, "drafts": [], "draft_hash": {},
+            "activity": [], "received": []}
     return {**base, **got}
 
 
@@ -114,6 +115,23 @@ def _note(rec: dict, text: str) -> None:
 
 
 # ------------------------------------------------------------- what can be shared ---
+def _current_runs(team, client_id, case_id) -> dict:
+    """(stage, run) to the picker's group: the current initial review, and each written draft."""
+    from app.services import readiness, run_history
+    out = {("draft", d["draft_id"]): d["draft_id"] for d in drafts(team, client_id, case_id)}
+    review = readiness.get_review(client_id, case_id, team=team)
+    if review:
+        out[("review", run_history.run_id_of(review, "review"))] = "review"
+    return out
+
+
+def drafts(team, client_id, case_id) -> list[dict]:
+    """The written SoAs and RoAs of the case, newest first."""
+    from app.services import drafting
+    return [{"draft_id": d["draft_id"], "kind": d["kind"], "at": d["at"]}
+            for d in drafting.list_drafts(team, client_id, case_id) if d["state"] == "done"]
+
+
 def queries(team, client_id, case_id, only: str | None = None) -> list[dict]:
     """Every question on the case's one list that isn't set aside. With `only` (the same
     screen names as the Word file: "", "review", "draft:<id>"), just what is still open there."""
@@ -124,10 +142,13 @@ def queries(team, client_id, case_id, only: str | None = None) -> list[dict]:
         from app.services import question_file
         stage, run = question_file._screen(team, client_id, case_id, only)
         found = [(m, m["left"]) for m in question_list.open_matters(team, client_id, case_id, stage=stage, run=run)]
+    now = _current_runs(team, client_id, case_id)
     out = []
     for m, asks in found:
         for a in asks:
-            out.append({"id": f"{m['number']}:{a['key']}", "number": question_list.letters(m, a), "matter": m["number"],
+            out.append({"from": sorted({now[(x["stage"], x["run"])] for x in m.get("links", [])
+                                        if a["key"] in x.get("asks", []) and (x["stage"], x["run"]) in now}),
+                        "id": f"{m['number']}:{a['key']}", "number": question_list.letters(m, a), "matter": m["number"],
                         "known": a.get("known") or [], "practice": bool(a.get("practice")),
                         "title": m["title"], "ask": a.get("ask", ""), "kind": a.get("answer", ""),
                         "options": a.get("options") or [], "answer": a.get("value") or ""})
@@ -217,6 +238,48 @@ def _sent_review(team, client_id, case_id, sent: set) -> dict | None:
 
 
 
+DRAFT_NAMES = {"soa": "Statement of Advice", "roa": "Record of Advice"}
+
+
+def _draft_doc(draft_id: str) -> str:
+    return "d-adv-" + hashlib.sha256(draft_id.encode("utf-8")).hexdigest()[:24]
+
+
+def _draft_file(draft: dict, name: str) -> str:
+    return f"{DRAFT_NAMES.get(draft['kind'], 'Advice')} {draft['created_at'][:10]}.json"
+
+
+def _sent_draft(team, client_id, case_id, draft_id: str, sent: set) -> dict | None:
+    from app.services import drafting
+    draft = drafting.get(team, client_id, case_id, draft_id)
+    if not draft or draft.get("state") != "done" or not draft.get("document"):
+        return None
+    asked = {}
+    for m in question_list.matters(team, client_id, case_id):
+        for link in m["links"]:
+            if link["stage"] == "draft" and link["run"] == draft_id:
+                asked[link["item"]] = [f"{m['number']}:{k}" for k in link["asks"]]
+    matters = []
+    for i in draft.get("issues", []):
+        qids = [q for q in asked.get(i["id"], []) if q in sent]
+        if qids:
+            matters.append({**{k: i.get(k) for k in ("id", "number", "kind", "level", "title", "what", "why", "quote", "heading")},
+                            "qids": qids})
+    return {"draft_id": draft_id, "kind": draft["kind"], "created_at": draft["created_at"],
+            "document": draft["document"], "issues": matters}
+
+
+def _draft_docs(team, client_id, case_id, rec: dict, sent: set) -> list[dict]:
+    """Each sent draft as it reads now: {doc, name, body}."""
+    out = []
+    for did in rec["drafts"]:
+        found = _sent_draft(team, client_id, case_id, did, sent)
+        if found:
+            out.append({"doc": _draft_doc(did), "name": _draft_file(found, DRAFT_NAMES.get(found["kind"], "")),
+                        "body": json.dumps(found, sort_keys=True)})
+    return out
+
+
 def snapshot(team, client_id, case_id, rec: dict) -> dict:
     """Exactly what the adviser holds after this send. Nothing unsent is in it."""
     case = CaseRepo(team).get(client_id, case_id)
@@ -225,12 +288,15 @@ def snapshot(team, client_id, case_id, rec: dict) -> dict:
     listed = [{"doc": _doc_id(n), "name": n} for n in rec["documents"] if n in have]
     if rec["ccm_sent"]:
         listed.append({"doc": CCM_DOC, "name": CCM_NAME})
+    sent = _sent_queries(team, client_id, case_id, rec)
+    listed += [{"doc": d["doc"], "name": d["name"]}
+               for d in _draft_docs(team, client_id, case_id, rec, {q["id"] for q in sent})]
     return {
         "id": case_id,
         "title": case.name,
         "client": client.display_name if client else "",
         "progress": _progress(team, client_id, case) if rec["progress"] else [],
-        "queries": (sent := _sent_queries(team, client_id, case_id, rec)),
+        "queries": sent,
         "review": _sent_review(team, client_id, case_id, {q["id"] for q in sent}),
         "documents": listed,
     }
@@ -257,7 +323,7 @@ def _connect(team, client_id, case_id, rec: dict, peer: str, by: str) -> None:
 def _forget(rec: dict) -> None:
     """The case is no longer connected to anyone. What came from them stays."""
     rec.update(enabled=False, peer="", queries=[], documents=[], progress=False,
-               auto_ccm=False, ccm_sent=0, last={}, sent={})
+               auto_ccm=False, ccm_sent=0, last={}, sent={}, drafts=[], draft_hash={})
 
 
 def _drop_gone(rec: dict, peers: list) -> bool:
@@ -279,13 +345,15 @@ def _stop(team, case_id, rec: dict, by: str) -> None:
 
 
 def send(team, client_id, case_id, *, peer: str = "", queries_: list[str] = (), documents_: list[str] = (),
-         progress: bool | None = None, by: str) -> dict:
+         drafts_: list[str] = (), ccm: bool = False, progress: bool | None = None, by: str) -> dict:
     """A person pressed Send. Adds these to what this adviser already has for the case."""
     with _lock:
         rec = record(team, client_id, case_id)
         _connect(team, client_id, case_id, rec, peer, by)
         rec["queries"] = list(dict.fromkeys([*rec["queries"], *queries_]))
         rec["documents"] = list(dict.fromkeys([*rec["documents"], *documents_]))
+        known = {d["draft_id"]: d for d in drafts(team, client_id, case_id)}
+        rec["drafts"] = list(dict.fromkeys([*rec["drafts"], *(d for d in drafts_ if d in known)]))
         if progress is not None:
             rec["progress"] = progress
         snap = snapshot(team, client_id, case_id, rec)
@@ -301,17 +369,32 @@ def send(team, client_id, case_id, *, peer: str = "", queries_: list[str] = (), 
                 run(team, "send_file", {"peer": rec["peer"], "case": case_id, "doc": _doc_id(name),
                                         "path": str(real), "name": name})
             _note(rec, f"{by} sent {name}")
+        # A draft travels again only when its text or its questions have changed, or it was ticked.
+        with tempfile.TemporaryDirectory() as tmp:
+            for d in _draft_docs(team, client_id, case_id, rec, {q["id"] for q in snap["queries"]}):
+                digest = hashlib.sha256(d["body"].encode("utf-8")).hexdigest()
+                ticked = any(_draft_doc(i) == d["doc"] for i in drafts_)
+                if rec["draft_hash"].get(d["doc"]) == digest and not ticked:
+                    continue
+                path = Path(tmp) / "draft.json"
+                path.write_text(d["body"], encoding="utf-8")
+                run(team, "send_file", {"peer": rec["peer"], "case": case_id, "doc": d["doc"],
+                                        "path": str(path), "name": d["name"]})
+                rec["draft_hash"][d["doc"]] = digest
+                _note(rec, f"{by} sent the {d['name'].removesuffix('.json')}")
+        if ccm:
+            _send_ccm(team, client_id, case_id, rec, again=True)
         _save(team, client_id, case_id, rec)
         return rec
 
 
-def _send_ccm(team, client_id, case_id, rec: dict) -> None:
+def _send_ccm(team, client_id, case_id, rec: dict, again: bool = False) -> None:
     """The approved CCM, exactly as saved, for their app to show as its page here does. The
     newer one replaces the older one. Source documents it cites are not sent with it."""
     from app.routers.extraction import tables_meta
     case = CaseRepo(team).get(client_id, case_id)
     version = case.ccm_version if case else 0
-    if not version or (version <= rec["ccm_sent"] and rec.get("ccm_format") == CCM_FORMAT):
+    if not version or (not again and version <= rec["ccm_sent"] and rec.get("ccm_format") == CCM_FORMAT):
         return
     ccm = CCMRepo(team).get_current(client_id, case_id) or {}
     client = ClientRepo(team).get(client_id).display_name
@@ -454,7 +537,8 @@ def overview(team, client_id, case_id, only: str | None = None) -> dict:
     saved = disk.read_json(_home(team) / "settings.json", default={}) or {}
     case = CaseRepo(team).get(client_id, case_id)
     out = {"ccm_version": case.ccm_version if case else 0, "available": helper() is not None, "advisers": [], "waiting_to_send": 0, "unconfirmed": 0,
-           "store_set": "://" not in saved.get("store", "://"), "share": {k: rec[k] for k in ("enabled", "peer", "queries", "documents", "progress", "auto_ccm", "ccm_sent")},
+           "store_set": "://" not in saved.get("store", "://"), "share": {k: rec[k] for k in ("enabled", "peer", "queries", "documents", "drafts", "progress", "auto_ccm", "ccm_sent")},
+           "drafts": drafts(team, client_id, case_id),
            "queries": queries(team, client_id, case_id, only), "documents": documents(team, client_id, case_id),
            "received": rec["received"][::-1], "activity": rec["activity"][::-1][:30]}
     if out["available"]:

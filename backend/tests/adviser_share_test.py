@@ -138,6 +138,20 @@ share.stop(*ids, by="Tester")
 check("stopping removes it from their app", got(), None)
 check("and switches automatic sending off", share.record(*ids)["auto_ccm"], False)
 
+# The CCM on demand, and a written SoA with only the questions that were sent.
+from app.services import drafting                                          # noqa: E402
+made = drafting.create(team, client.client_id, case.case_id, kind="soa", instructions="", chat_ids=[],
+                       use_plan=False, by="Tester", user_id="u1")
+made.update(state="done", document="# Advice\n\nRoll over the fund.", issues=[])
+drafting._save(team, made)
+CCMRepo(team).save(client.client_id, case.case_id, {"areas": []}) if hasattr(CCMRepo, "save") else None
+share.send(*ids, peer=peer, drafts_=[made["draft_id"]], by="Tester")
+got()
+held = next(c for c in adviser("view")["view"]["cases"] if c["case"]["id"] == case.case_id)
+soa = next(f for f in held["files"] if f["doc"].startswith("d-adv-"))
+check("the SoA arrives", (soa["name"].startswith("Statement of Advice "), "Roll over" in Path(soa["path"]).read_text()), (True, True))
+check("the Sharing screen offers it", [d["kind"] for d in share.overview(*ids)["drafts"]], ["soa"])
+
 # Removing an adviser lets go of their cases, and a case left pointing at one recovers.
 share.send(*ids, peer=peer, queries_=[balance["id"]], by="Tester")
 share.remove_adviser(team, peer, by="Tester")
