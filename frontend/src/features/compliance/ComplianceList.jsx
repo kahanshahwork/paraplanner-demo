@@ -29,18 +29,18 @@ export default function ComplianceList() {
           </Empty>
         </div>
       ) : (
-        <div className="rows">
+        <div className="tiles">
           {rows.map((r) => (
-            <div className="row cp-row" key={r.review_id}>
-              <Link className="row-main" to={`/compliance/${r.review_id}`}>
-                <span className="case-ico"><ShieldCheck size={18} aria-hidden="true" /></span>
-                <span className="row-text"><strong>{r.document}</strong><span>{r.client_name}, {r.case_name}</span></span>
-                <span className="row-end">{whenShort(r.at)}</span>
-              </Link>
-              {r.state === "done"
-                ? <span className={`badge ${r.by_severity?.critical ? "badge-red" : r.to_fix ? "badge-amber" : "badge-gray"}`}>{r.incomplete ? "Incomplete" : r.to_fix ? `${count(r.to_fix, "thing")} to fix` : "Nothing to fix"}</span>
-                : <span className={`badge badge-${STATE[r.state][1]}`}>{STATE[r.state][0]}</span>}
-            </div>
+            <Link className="list-row" key={r.review_id} to={`/compliance/${r.review_id}`}>
+              <span className="avatar-chip"><ShieldCheck size={18} aria-hidden="true" /></span>
+              <div><div style={{ fontWeight: 600 }}>{r.document}</div><div className="muted" style={{ fontSize: 13 }}>{r.client_name}, {r.case_name}</div></div>
+              <div className="tile-pills">
+                {r.state === "done"
+                  ? <span className={`badge ${r.by_severity?.critical ? "badge-red" : r.to_fix ? "badge-amber" : "badge-gray"}`}>{r.incomplete ? "Incomplete" : r.to_fix ? `${count(r.to_fix, "thing")} to fix` : "Nothing to fix"}</span>
+                  : <span className={`badge badge-${STATE[r.state][1]}`}>{STATE[r.state][0]}</span>}
+                <span className="badge badge-gray">{whenShort(r.at)}</span>
+              </div>
+            </Link>
           ))}
         </div>
       )}

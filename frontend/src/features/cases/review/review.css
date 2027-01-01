@@ -116,7 +116,7 @@
 /* ---------------- print = the adviser query pack ---------------- */
 .print-only { display: none; }
 @media print {
-  .no-print, .rail, .topbar { display: none !important; }
+  .no-print, .dock, .dock-copy, .pinbar, .pin-panel, .topbar { display: none !important; }
   .print-only { display: block; }
   body { background: #fff; }
   .rv-pack { gap: 10px; }

@@ -1,11 +1,12 @@
 import { Outlet } from "react-router-dom";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { timeOf, longDateOf, hourOf } from "../../lib/datetime";
 import { api } from "../../api/client";
 import { useAuth } from "../../features/auth/AuthContext";
 import { LockButton } from "../../features/lock/Lock";
-import Sidebar from "./Sidebar";
-import { Menu } from "lucide-react";
+import Dock from "./Dock";
+import PinBar from "./PinBar";
+import { Search } from "lucide-react";
 import Orin from "../Orin";
 import "./layout.css";
 
@@ -85,21 +86,13 @@ export default function AppLayout() {
   const name = user?.display_name || user?.username || "";
   const now = useNow();
   const today = longDateOf(now);
-  // Remembered on this computer, so it stays as the person left it.
-  const [menu, setMenu] = useState(() => { try { return localStorage.getItem("pp.menu") !== "0"; } catch { return true; } });
-  const toggleMenu = () => setMenu((m) => {
-    try { localStorage.setItem("pp.menu", m ? "0" : "1"); } catch { /* a private window: not remembered */ }
-    return !m;
-  });
+  const [asked, setAsked] = useState("");
+  const answered = useCallback(() => setAsked(""), []);
   return (
     <div className="app">
-      {menu && <Sidebar />}
+      <PinBar asked={asked} answered={answered} />
       <div className="main">
         <header className="topbar">
-          <button type="button" className="menu-toggle" onClick={toggleMenu} aria-expanded={menu}
-                  aria-label={menu ? "Hide the menu" : "Show the menu"} title={menu ? "Hide the menu" : "Show the menu"}>
-            <Menu size={20} aria-hidden="true" />
-          </button>
           {/* Orin sits with the greeting rather than the greeting sitting
               alone. The mood follows the hour: awake through the working day,
               sleepy late on. It costs nothing and it makes the top of every
@@ -110,23 +103,17 @@ export default function AppLayout() {
             <p className="topbar-date" title="Indian Standard Time">{today} · {timeOf(now)}</p>
           </div>
           <div className="spacer" />
+          <button type="button" className="btn btn-sm topbar-search" onPointerDown={(e) => e.stopPropagation()} onClick={() => setAsked("clients")}>
+            <Search size={15} aria-hidden="true" />Find a client
+          </button>
           <LockButton />
           <TeamPicker />
-          <div className="topbar-user">
-            <div className="topbar-avatar">
-              {(name || "?").charAt(0).toUpperCase()}
-            </div>
-            <div className="topbar-usertext">
-              <strong>{name}</strong>
-              <span>{{ owner: "Firm owner", team_admin: "Team admin",
-                       member: "Paraplanner" }[user?.role] || "Paraplanner"}</span>
-            </div>
-          </div>
         </header>
         <div className="content">
           <Outlet />
         </div>
       </div>
+      <Dock />
     </div>
   );
 }

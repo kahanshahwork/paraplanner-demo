@@ -5,6 +5,9 @@ import Modal from "../../components/Modal";
 import DeleteDialog from "../../components/DeleteDialog";
 import { useAuth } from "../auth/AuthContext";
 import { created } from "../../lib/datetime";
+import { openWords } from "../fixes/openWords";
+
+const KIND_SHORT = { soa: "SoA", roa: "RoA" };
 
 const statusBadge = (s) =>
   s === "active" ? "badge-green" : "badge-gray";
@@ -18,6 +21,8 @@ export default function Clients() {
   const [params, setParams] = useSearchParams();
   const advisorFilter = params.get("advisor") || "";
   const [query, setQuery] = useState("");
+  const [state, setState] = useState("");
+  const [drafts, setDrafts] = useState([]);
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState({ display_name: "", advisor_id: "", mobile: "", email: "", status: "active" });
   const nav = useNavigate();
@@ -30,6 +35,18 @@ export default function Clients() {
     setClients(await api.listClients(advisorFilter || undefined, isOwner));
   };
   useEffect(() => { load(); }, [advisorFilter, isOwner]);
+  // Where each client's advice documents have got to. Extra: the list stands without it.
+  useEffect(() => { api.listDrafts().then((r) => setDrafts(r.drafts || [])).catch(() => {}); }, []);
+  const draftPill = (id) => {
+    const d = drafts.find((x) => x.client_id === id);       // newest first
+    if (!d) return null;
+    const kind = KIND_SHORT[d.kind] || "Draft";
+    if (d.state === "running") return <span className="badge badge-blue">{kind} being written</span>;
+    if (d.state !== "done") return <span className="badge badge-gray">{kind} not finished</span>;
+    return d.list?.matters > 0
+      ? <span className="badge badge-amber">{kind}: {openWords(d.list)}</span>
+      : <span className="badge badge-green">{kind} ready</span>;
+  };
 
   const advisorName = (id) => advisors.find((a) => a.advisor_id === id)?.name || "Unassigned";
   // The client row carries its own team when the list spans several. Falling
@@ -39,8 +56,9 @@ export default function Clients() {
     c.team_name || advisors.find((a) => a.advisor_id === c.advisor_id)?.team_name || "";
 
   const filtered = clients.filter((c) =>
-    c.display_name.toLowerCase().includes(query.toLowerCase()) ||
-    (c.mobile || "").includes(query)
+    (!state || c.status === state) &&
+    (c.display_name.toLowerCase().includes(query.toLowerCase()) ||
+     (c.mobile || "").includes(query))
   );
 
   const clientRow = (c) => (
@@ -53,12 +71,15 @@ export default function Clients() {
           {[advisorName(c.advisor_id), c.mobile, created(c.created_at)].filter(Boolean).join(" · ")}
         </div>
       </div>
-      <div className="spacer" />
-      <span className={`badge ${statusBadge(c.status)}`}>{c.status}</span>
-      {isOwner && (
-        <button className="btn btn-danger btn-sm"
-                onClick={(e) => remove(c, e)}>Delete</button>
-      )}
+      <div className="tile-pills">
+        <span className={`badge ${statusBadge(c.status)}`}>{c.status}</span>
+        {draftPill(c.client_id)}
+        <span className="spacer" />
+        {isOwner && (
+          <button className="btn btn-danger btn-sm"
+                  onClick={(e) => remove(c, e)}>Delete</button>
+        )}
+      </div>
     </div>
   );
 
@@ -102,19 +123,23 @@ export default function Clients() {
         <button className="btn btn-primary" onClick={() => setAdding(true)}>+ Add client</button>
       </div>
 
-      <div className="card" style={{ padding: 16, marginBottom: 20 }}>
-        <div className="hstack">
-          <input className="input" placeholder="Search by name or mobile…" value={query}
-            onChange={(e) => setQuery(e.target.value)} />
-          <select className="input" style={{ maxWidth: 220 }} value={advisorFilter}
-            onChange={(e) => {
-              const v = e.target.value;
-              setParams(v ? { advisor: v } : {});
-            }}>
-            <option value="">All advisors</option>
-            {advisors.map((a) => <option key={a.advisor_id} value={a.advisor_id}>{a.name}</option>)}
-          </select>
-        </div>
+      <div className="filters">
+        {[["", "All"], ["active", "Active"], ["inactive", "Inactive"]].map(([id, label]) => (
+          <button key={id} type="button" aria-pressed={state === id} onClick={() => setState(id)}>
+            {label} {clients.filter((c) => !id || c.status === id).length}
+          </button>
+        ))}
+        <span className="spacer" />
+        <input className="input" placeholder="Search by name or mobile…" value={query}
+          onChange={(e) => setQuery(e.target.value)} />
+        <select className="input" value={advisorFilter}
+          onChange={(e) => {
+            const v = e.target.value;
+            setParams(v ? { advisor: v } : {});
+          }}>
+          <option value="">All advisors</option>
+          {advisors.map((a) => <option key={a.advisor_id} value={a.advisor_id}>{a.name}</option>)}
+        </select>
       </div>
 
       {filtered.length === 0 ? (
@@ -130,9 +155,9 @@ export default function Clients() {
                 {g.rows.length} {g.rows.length === 1 ? "client" : "clients"}
               </span>
             </header>
-            <div className="card">{g.rows.map(clientRow)}</div>
+            <div className="tiles">{g.rows.map(clientRow)}</div>
           </section>
-        )) : <div className="card">{filtered.map(clientRow)}</div>
+        )) : <div className="tiles">{filtered.map(clientRow)}</div>
       )}
 
       {adding && (

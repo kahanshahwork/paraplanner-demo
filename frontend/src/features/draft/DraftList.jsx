@@ -37,19 +37,21 @@ export default function DraftList() {
           <p><strong>No drafts yet.</strong> Start one: choose the client and case, and Orin writes from the approved client information.</p></div>
       )}
       {shown.length > 0 && (
-        <table className="dr-table">
-          <thead><tr><th>Client and case</th><th>Document</th><th>Still to settle</th><th>Updated</th></tr></thead>
-          <tbody>{shown.map((r) => (
-            <tr key={r.draft_id}>
-              <td><Link to={`/drafts/${r.draft_id}`}><strong>{r.client_name}</strong></Link><span>{r.case_name}</span></td>
-              <td>{KIND[r.kind]}</td>
-              <td>{r.state !== "done" ? <em className="dr-pill">{r.state === "running" ? "Being written" : "Not finished"}</em>
-                : r.list?.matters > 0 ? <em className={`dr-pill ${r.list.needed ? "red" : "amber"}`}>{openWords(r.list)}</em>
-                  : <em className="dr-pill green">Nothing open</em>}</td>
-              <td>{whenShort(r.updated_at)}<span>{r.by}</span></td>
-            </tr>
-          ))}</tbody>
-        </table>
+        <div className="tiles">
+          {shown.map((r) => (
+            <Link className="list-row" key={r.draft_id} to={`/drafts/${r.draft_id}`}>
+              <span className="avatar-chip"><PenLine size={17} aria-hidden="true" /></span>
+              <div><div style={{ fontWeight: 600 }}>{r.client_name}</div><div className="muted" style={{ fontSize: 13 }}>{r.case_name}</div></div>
+              <div className="tile-pills">
+                <span className="badge badge-gray">{KIND[r.kind]}</span>
+                {r.state !== "done" ? <span className="badge badge-blue">{r.state === "running" ? "Being written" : "Not finished"}</span>
+                  : r.list?.matters > 0 ? <span className={`badge badge-${r.list.needed ? "red" : "amber"}`}>{openWords(r.list)}</span>
+                    : <span className="badge badge-green">Nothing open</span>}
+              </div>
+              <div className="muted" style={{ fontSize: 12.5 }}>Updated {whenShort(r.updated_at)}{r.by ? ` by ${r.by}` : ""}</div>
+            </Link>
+          ))}
+        </div>
       )}
     </div>
   );
