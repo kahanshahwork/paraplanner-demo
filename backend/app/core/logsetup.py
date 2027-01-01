@@ -30,7 +30,8 @@ def log_dir() -> Path:
 
 
 def log_path() -> Path:
-    return log_dir() / LOG_NAME
+    from app.storage import vault
+    return vault.LOG_FILE if vault.enabled() else log_dir() / LOG_NAME
 
 
 class _Handler(logging.handlers.RotatingFileHandler):
@@ -44,6 +45,10 @@ class _Handler(logging.handlers.RotatingFileHandler):
         super().__init__(*args, delay=True, **kwargs)
         self._text: str | None = None
         self._waiting: list[str] = []
+
+    def _locked_log(self):
+        from app.storage import vault
+        return vault.LOG_FILE
 
     def let_go(self):
         """Close the readable log file, so it can be replaced by the locked one (Windows
@@ -67,7 +72,7 @@ class _Handler(logging.handlers.RotatingFileHandler):
                 self._text = None
                 self._waiting = (self._waiting + [line])[-200:]
                 return
-            path = Path(self.baseFilename)
+            path = self._locked_log()
             if self._text is None:
                 self._text = vault.read_plain(path).decode("utf-8", "replace") if path.exists() else ""
             self._text = (self._text + "".join(self._waiting) + line)[-self.KEEP:]
@@ -83,9 +88,11 @@ def install() -> bool:
     if _installed:
         return True
     try:
+        from app.storage import vault
         folder = log_dir()
-        folder.mkdir(parents=True, exist_ok=True)
-        handler = _Handler(log_path(), maxBytes=1_000_000, backupCount=4, encoding="utf-8")
+        if not vault.enabled():
+            folder.mkdir(parents=True, exist_ok=True)
+        handler = _Handler(folder / LOG_NAME, maxBytes=1_000_000, backupCount=4, encoding="utf-8")
         handler.setFormatter(logging.Formatter(
             "%(asctime)s %(levelname)s %(name)s: %(message)s"))
         handler.setLevel(logging.INFO)

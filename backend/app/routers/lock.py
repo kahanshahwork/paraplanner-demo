@@ -93,7 +93,7 @@ def status(request: Request):
 def old_copy(request: Request, user=Depends(require_owner)):
     """Where the readable copy made before the first passphrase is, while it still exists."""
     _here(request)
-    return {"path": str(vault.OLD_COPY) if vault.enabled() and vault.OLD_COPY.is_dir() else ""}
+    return {"path": "  and  ".join(str(p) for p in vault.old_copies()) if vault.enabled() else ""}
 
 
 @router.post("/setup")

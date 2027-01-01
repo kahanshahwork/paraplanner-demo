@@ -54,6 +54,12 @@ def _home(team: str) -> Path:
     return paths.team_dir(DEFAULT_FIRM, team) / "adviser_share"
 
 
+def _node(team: str) -> Path:
+    """The sharing program's own folder. It works with real files, so once file names are
+    hidden it sits apart, holding only random names."""
+    return vault.sharing_dir(team) or _home(team) / "node"
+
+
 def _with_key(args: dict | None) -> dict:
     """The sharing program locks what it keeps with the same key. Passed on stdin only."""
     key = vault.key()
@@ -66,7 +72,7 @@ def run(team: str, cmd: str, args: dict | None = None) -> dict:
         raise ShareError("The sharing program isn't installed yet (backend\\bin\\paraiq-share.exe).")
     with _lock:
         try:
-            done = subprocess.run([str(exe), str(_home(team) / "node"), cmd],
+            done = subprocess.run([str(exe), str(_node(team)), cmd],
                                   input=json.dumps(_with_key(args)), capture_output=True, text=True,
                                   encoding="utf-8", timeout=300,
                                   creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -276,8 +282,9 @@ def send(team, client_id, case_id, *, peer: str = "", queries_: list[str] = (), 
             path = _uploads(team, client_id, case_id) / name
             if not any(d["name"] == name for d in snap["documents"]) or not path.is_file():
                 continue
-            run(team, "send_file", {"peer": rec["peer"], "case": case_id, "doc": _doc_id(name),
-                                    "path": str(path), "name": name})
+            with vault.real_file(path) as real:    # the sharing program needs a file it can see
+                run(team, "send_file", {"peer": rec["peer"], "case": case_id, "doc": _doc_id(name),
+                                        "path": str(real), "name": name})
             _note(rec, f"{by} sent {name}")
         _save(team, client_id, case_id, rec)
         return rec
@@ -457,6 +464,7 @@ def _lock_nodes(_key: bytes) -> None:
     """At the first passphrase: the sharing program rewrites each team's keys locked."""
     if not helper():
         return
+    # The database and this run before the names are hidden, so the folders are still real.
     for state in paths.firm_dir(DEFAULT_FIRM).glob("teams/*/adviser_share/node/state.bin"):
         run(state.parents[2].name, "view")
         if not vault.read_raw(state).startswith(vault.MAGIC):

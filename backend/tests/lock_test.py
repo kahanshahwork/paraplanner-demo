@@ -7,6 +7,7 @@ import io
 import json
 import logging
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -70,18 +71,38 @@ def check(name, good, detail=""):
     print(("ok   " if good else "FAIL ") + name + ("" if good else f"   {str(detail)[:500]}"))
 
 
+def on_disk():
+    """What is really in the data folder, read past the layer that turns names back."""
+    out = []
+    stack = [str(DATA)]
+    while stack:
+        folder = stack.pop()
+        with vault._os["scandir"](folder) as entries:
+            for e in entries:
+                rel = os.path.relpath(e.path, DATA).replace("\\", "/")
+                if e.is_dir():
+                    stack.append(e.path)
+                    out.append((rel + "/", b""))
+                else:
+                    out.append((rel, vault.read_raw(e.path)))
+    return out
+
+
+# Everything that may be in a locked data folder: nothing here says whose a file is or what it is.
+ALLOWED = re.compile(r"(lock\.json|index\.enc|index\.bak|log\.enc|objects/|objects/[A-Za-z0-9]+\.enc|_tmp/|sharing/"
+                     r"|sharing/team_[0-9a-f]+/(node/(state\.bin|outbox/|outbox/[0-9a-f-]+\.e8p|objects/|objects/[0-9a-f]+\.enc)?)?)")
+
+
 def readable():
-    """Every file in the data folder that is not locked, or that shows client words."""
+    """Every file that is not locked or shows client words, and every name that tells anything."""
     bad = []
-    for f in DATA.rglob("*"):
-        if not f.is_file():
-            continue
-        raw = vault.read_raw(f)
-        rel = str(f.relative_to(DATA))
+    for rel, raw in on_disk():
+        if not ALLOWED.fullmatch(rel):
+            bad.append("name: " + rel)
         if MARK.encode() in raw:
-            bad.append(rel)
-        elif rel != "lock.json" and not (raw.startswith(vault.MAGIC) or f.suffix == ".e8p"):
-            bad.append(rel)
+            bad.append("words: " + rel)
+        elif not rel.endswith("/") and rel != "lock.json" and not (raw.startswith(vault.MAGIC) or rel.endswith(".e8p")):
+            bad.append("unlocked: " + rel)
     return bad
 
 
@@ -162,6 +183,7 @@ recovery = r.json().get("recovery", "")
 check("a recovery key is shown", len(recovery) >= 32)
 check("after locking, nothing in the data folder is readable", not readable(), readable())
 check("the safety copy is beside the data folder", (vault.OLD_COPY / "control.db").is_file())
+check("the files with their old names are kept beside it until deleted", (vault.KEPT / "firm").is_dir())
 check("the accounts survive", A.get("/api/auth/me").json().get("team_id") == team)
 ccm = A.get(f"{base}/ccm")
 check("the case still opens", ccm.status_code == 200 and MARK in ccm.text, ccm.text)
@@ -186,7 +208,10 @@ if helper:
 files = A.get(f"{base}/files").json()
 check("after more use, nothing is readable", not readable(), readable())
 check("no unlocked copy is left in the temporary folder", not any(vault.TMP_DIR.rglob("*")), list(vault.TMP_DIR.rglob("*")))
-check("the log is kept and readable through the app", MARK in vault.read_plain(DATA / "_logs" / "paraiq.log").decode())
+check("the log is kept and readable through the app", MARK in vault.read_plain(vault.LOG_FILE).decode())
+check("inside the app the names and folders are as before",
+      [p.name for p in DATA.glob("*/teams/*/clients/*/cases/*/uploads/*.xlsx")].count("factfind.xlsx") == 1,
+      [str(p) for p in DATA.rglob("*.xlsx")])
 
 r = A.post(f"/api/backups/{backup2}/restore")
 check("a backup restores", r.status_code < 500, r.text)
@@ -213,8 +238,60 @@ check("the recovery key sets a new passphrase", r.status_code == 200, r.text)
 A.post("/api/lock/lock")
 check("the old passphrase no longer works", A.post("/api/lock/unlock", json={"passphrase": PASS}).status_code == 400)
 check("the new one does", A.post("/api/lock/unlock", json={"passphrase": "another long passphrase"}).status_code == 200)
-check("delete the safety copy", A.delete("/api/lock/old-copy").status_code == 200 and not vault.OLD_COPY.exists())
 check("at the end, nothing is readable", not readable(), readable())
+# The list of names is damaged: the one from just before is used.
+vault.lock()
+listing = DATA / "index.enc"
+listing.write_bytes(b"damaged")
+r = A.post("/api/lock/unlock", json={"passphrase": "another long passphrase"})
+check("with a damaged list of files the backup restores it", r.status_code == 200 and MARK in A.get(f"{base}/ccm").text, r.text)
+check("and the list is whole again", listing.read_bytes().startswith(vault.MAGIC) if vault.covered(listing) else vault.read_raw(listing).startswith(vault.MAGIC))
+
+# Data locked by the version before this one (each file locked where it was, names showing).
+vault.lock()
+from app.storage import lockfile                           # noqa: E402
+real_layout = vault.LAYOUT
+
+
+def restart_as_old():
+    """Put the data folder back the way the earlier version left it."""
+    new_key = lockfile.Lock(vault.LOCK_FILE).open("another long passphrase")
+    index = vault.vindex.Index(DATA, new_key, vault._open, vault._os["replace"])
+    index.load()
+
+    def walk(node, parts):
+        for child in node["d"].values():
+            here = [*parts, child["n"]]
+            target = os.path.join(DATA, *here)
+            if "d" in child:
+                vault._os["mkdir"](target) if not vault._path["isdir"](target) else None
+                walk(child, here)
+            else:
+                with vault._open(target, "wb") as f:
+                    f.write(lockfile.seal(new_key, index.read(here)))
+    walk(index.tree, [])
+    for n in ("index.enc", "index.bak"):
+        vault._os["remove"](DATA / n)
+    vault._sh["rmtree"](DATA / "objects")
+    old_node = DATA / "firm" / "teams" / team / "adviser_share"
+    if helper:
+        vault._sh["move"](str(vault.SHARING_DIR / team / "node"), str(old_node / "node"))
+    vault._sh["rmtree"](vault.SHARING_DIR, ignore_errors=True)
+    meta = lockfile.Lock(vault.LOCK_FILE).read()
+    meta.pop("layout")
+    lockfile.Lock(vault.LOCK_FILE).write(meta)
+
+
+vault._layout = 0
+restart_as_old()
+check("the old layout shows names again", any(b.startswith("name:") for b in readable()))
+r = A.post("/api/lock/unlock", json={"passphrase": "another long passphrase"})
+check("opening it hides the names", r.status_code == 200 and not readable(), (r.text, readable()[:5]))
+check("and everything still opens", MARK in A.get(f"{base}/ccm").text)
+if helper:
+    check("the adviser connection came across", adviser_share.run(team, "view")["view"]["peers"][0]["status"] == "paired")
+check("delete the old copies", A.delete("/api/lock/old-copy").status_code == 200 and not vault.old_copies())
+
 # Closing the app locks it: a fresh start answers nothing until the passphrase is typed.
 RESTART = """
 import json, sys
