@@ -151,3 +151,6 @@ button.pin-row { cursor: pointer; }
 .find input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: 14px; color: var(--text); }
 .find button { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: var(--accent-soft); cursor: pointer; }
 .an-list > .find { margin-bottom: 10px; }
+
+/* Tiles inside a dashboard panel. */
+.panel > .tiles { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); padding: 4px 12px 12px; }

@@ -60,7 +60,7 @@ export default function Dashboard() {
         ) : recent.length === 0 ? (
           <div className="panel-empty">Nothing worked on yet. Open a client and start a case.</div>
         ) : (
-          recent.map((r) => (
+          <div className="tiles">{recent.map((r) => (
             <div key={r.case_id} className="list-row" style={{ cursor: "pointer" }}
               onClick={() => nav(`/clients/${r.client_id}/cases/${r.case_id}`)}>
               <div className="avatar-chip">{(r.client_name || "?").slice(0, 2).toUpperCase()}</div>
@@ -73,12 +73,11 @@ export default function Dashboard() {
                   {[r.what, teamRows.length > 1 && r.team_name, created(r.created_at)].filter(Boolean).join(" · ")}
                 </div>
               </div>
-              <div className="spacer" />
-              <span className="muted" style={{ fontSize: 13, whiteSpace: "nowrap" }} title={stamp(r.at)}>
-                {whenShort(r.at)}
-              </span>
+              <div className="tile-pills">
+                <span className="badge badge-gray" title={stamp(r.at)}>{whenShort(r.at)}</span>
+              </div>
             </div>
-          ))
+          ))}</div>
         )}
       </div>
 
@@ -116,17 +115,16 @@ export default function Dashboard() {
           {advisors.length === 0 ? (
             <div className="panel-empty">No advisors yet. Add one to begin.</div>
           ) : (
-            advisors.slice(0, 5).map((a) => (
+            <div className="tiles">{advisors.slice(0, 5).map((a) => (
               <div key={a.advisor_id} className="list-row" onClick={() => nav(`/clients?advisor=${a.advisor_id}`)} style={{ cursor: "pointer" }}>
                 <div className="avatar-chip">{a.name.slice(0, 2).toUpperCase()}</div>
                 <div>
                   <div style={{ fontWeight: 600 }}>{a.name}</div>
                   <div className="muted" style={{ fontSize: 13 }}>{a.email || "—"}</div>
                 </div>
-                <div className="spacer" />
-                <span className="badge badge-green">{a.status}</span>
+                <div className="tile-pills"><span className="badge badge-green">{a.status}</span></div>
               </div>
-            ))
+            ))}</div>
           )}
         </div>
 
@@ -138,17 +136,16 @@ export default function Dashboard() {
           {clients.length === 0 ? (
             <div className="panel-empty">No clients yet.</div>
           ) : (
-            clients.slice(-5).reverse().map((c) => (
+            <div className="tiles">{clients.slice(-5).reverse().map((c) => (
               <div key={c.client_id} className="list-row" onClick={() => nav(`/clients/${c.client_id}`)} style={{ cursor: "pointer" }}>
                 <div className="avatar-chip">{c.display_name.slice(0, 2).toUpperCase()}</div>
                 <div>
                   <div style={{ fontWeight: 600 }}>{c.display_name}</div>
                   <div className="muted" style={{ fontSize: 13 }}>{created(c.created_at)}</div>
                 </div>
-                <div className="spacer" />
-                <span className={`badge badge-${c.status === "active" ? "green" : "gray"}`}>{c.status}</span>
+                <div className="tile-pills"><span className={`badge badge-${c.status === "active" ? "green" : "gray"}`}>{c.status}</span></div>
               </div>
-            ))
+            ))}</div>
           )}
         </div>
       </div>
