@@ -47,7 +47,7 @@ export default function SendToAdviser({ clientId, caseId, only = "" }) {
             {sent ? <p>{sent}</p> : data && !data.available ? (
               <p>The sharing program isn't installed. Put the paraiq-advisor folder next to this one.</p>
             ) : data && !paired.length ? (
-              <p>No adviser is connected yet. <Link to={`/clients/${clientId}/cases/${caseId}`} onClick={close}>Connect one on the case page</Link>.</p>
+              <p>No adviser is connected yet. <Link to="/sharing" onClick={close}>Add one on the Sharing page</Link>.</p>
             ) : data && !data.queries.length ? (
               <p>Nothing is open here, so there is nothing to ask.</p>
             ) : data && (

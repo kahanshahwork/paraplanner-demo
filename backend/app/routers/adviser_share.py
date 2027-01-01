@@ -98,6 +98,18 @@ def add_file(client_id: str, case_id: str, file_id: str, user=Depends(current_us
     return {"name": name}
 
 
+@adviser_share_router.get("/adviser-share")
+def hub(user=Depends(current_user), team: Optional[str] = None):
+    return _do(adviser_share.hub, _team(user, team))
+
+
+@adviser_share_router.post("/adviser-share/sync")
+def hub_sync(user=Depends(current_user), team: Optional[str] = None):
+    team_id = _team(user, team)
+    problems = _do(adviser_share.sync, team_id)["problems"] if adviser_share.helper() else []
+    return {**_do(adviser_share.hub, team_id), "problems": problems}
+
+
 @adviser_share_router.post("/adviser-share/invite")
 def invite(body: Invite, user=Depends(current_user), team: Optional[str] = None):
     return {"invite": _do(adviser_share.invite, _team(user, team), body.adviser, body.store,
@@ -112,5 +124,5 @@ def confirm(body: Peer, user=Depends(current_user), team: Optional[str] = None):
 
 @adviser_share_router.post("/adviser-share/remove")
 def remove(body: Peer, user=Depends(current_user), team: Optional[str] = None):
-    _do(adviser_share.run, _team(user, team), "remove", {"peer": body.peer})
+    _do(adviser_share.remove_adviser, _team(user, team), body.peer, by=user.display_name or user.username)
     return {"ok": True}

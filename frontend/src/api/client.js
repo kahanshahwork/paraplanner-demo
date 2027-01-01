@@ -274,6 +274,8 @@ export const api = {
   addShared: (clientId, caseId, fileId) =>
     req("POST", `/api/clients/${clientId}/cases/${caseId}/share/received/${fileId}/add`),
   inviteAdviser: (body) => req("POST", "/api/adviser-share/invite", body),
+  getSharing: () => req("GET", "/api/adviser-share"),
+  syncSharing: () => req("POST", "/api/adviser-share/sync"),
   confirmAdviser: (peer) => req("POST", "/api/adviser-share/confirm", { peer }),
   removeAdviser: (peer) => req("POST", "/api/adviser-share/remove", { peer }),
 

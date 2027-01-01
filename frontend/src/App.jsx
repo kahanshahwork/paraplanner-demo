@@ -23,6 +23,8 @@ import Admin from "./features/admin/Admin";
 import Settings from "./features/settings/Settings";
 import Backups from "./features/backups/Backups";
 import Usage from "./features/usage/Usage";
+import Sharing from "./features/sharing/Sharing";
+import CaseSharing from "./features/sharing/CaseSharing";
 import PetPreview from "./features/pets/PetPreview";
 import PetClicks from "./features/pets/PetClicks";
 import DraftList from "./features/draft/DraftList";
@@ -97,6 +99,8 @@ function Gate({ lock }) {
           <Route path="/backups" element={<Backups />} />
           {/* Everyone can see usage; the page scopes itself. */}
           <Route path="/usage" element={<Usage />} />
+          <Route path="/sharing" element={<Sharing />} />
+          <Route path="/sharing/:clientId/:caseId" element={<CaseSharing />} />
           {/* A preview with sample cases; not connected to any real run. */}
           <Route path="/pets" element={<PetPreview />} />
           <Route path="/clients/:clientId" element={<ClientDetail />} />

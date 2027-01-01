@@ -138,6 +138,29 @@ share.stop(*ids, by="Tester")
 check("stopping removes it from their app", got(), None)
 check("and switches automatic sending off", share.record(*ids)["auto_ccm"], False)
 
+# Removing an adviser lets go of their cases, and a case left pointing at one recovers.
+share.send(*ids, peer=peer, queries_=[balance["id"]], by="Tester")
+share.remove_adviser(team, peer, by="Tester")
+check("removing an adviser stops sharing their cases", (share.record(*ids)["enabled"], share.record(*ids)["peer"]), (False, ""))
+rec = share.record(*ids)
+rec.update(enabled=True, peer=peer, auto_ccm=True)          # as an earlier version left it
+share._save(*ids, rec)
+check("a case stuck on a removed adviser lets go when opened", share.overview(*ids)["share"]["enabled"], False)
+check("and it says why", "removed" in share.record(*ids)["activity"][-1]["text"])
+again = share.invite(team, "Noor", store)
+peer = adviser("join", invite=again, name="Noor")["peer"]
+share.run(team, "sync")
+adviser("sync")
+share.run(team, "confirm", {"peer": peer})
+adviser("confirm", peer=peer)
+rec = share.record(*ids)
+rec.update(enabled=True, peer="0" * 32)
+share._save(*ids, rec)
+share.send(*ids, peer=peer, queries_=[balance["id"]], by="Tester")
+check("and can be sent to the new adviser", share.record(*ids)["peer"], peer)
+row = next(c for c in share.hub(team)["cases"] if c["case_id"] == case.case_id)
+check("the Sharing page lists the case and who has it", (row["client"], row["adviser"]), ("Dummy Client", "Noor"))
+
 # Cloudflare: the four boxes become the bucket the invite points at (a stand-in here).
 sys.path.insert(0, str(Path(share.helper()).resolve().parents[2] / "tests"))
 try:

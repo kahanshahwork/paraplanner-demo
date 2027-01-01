@@ -4,16 +4,6 @@ import { api } from "../../api/client";
 import { useAuth } from "../auth/AuthContext";
 import { whenShort, stamp } from "../../lib/datetime";
 
-function StatCard({ label, value, tone, hint }) {
-  return (
-    <div className="card stat">
-      <span className="stat-label">{label}</span>
-      <span className={`stat-value tone-${tone}`}>{value}</span>
-      <span className="stat-hint">{hint}</span>
-    </div>
-  );
-}
-
 export default function Dashboard() {
   const [advisors, setAdvisors] = useState([]);
   const [clients, setClients] = useState([]);
@@ -32,9 +22,7 @@ export default function Dashboard() {
     api.recentCases(5, isOwner).then((r) => setRecent(r.cases || [])).catch(() => setRecent([]));
   }, [isOwner]);
 
-  const active = clients.filter((c) => c.status === "active").length;
-
-  // Per team, so the firm's shape is on the page rather than inferred from four
+  // Per team, so the firm's shape is on the page rather than inferred from separate
   // totals. Built from the advisors list because every advisor belongs to
   // exactly one team, which is what gives each client beneath them a team.
   const teamRows = (() => {
@@ -63,17 +51,6 @@ export default function Dashboard() {
 
   return (
     <>
-      <div className="grid-cards" style={{ marginBottom: 24 }}>
-        <StatCard label="ACTIVE ADVISORS" value={advisors.length} tone="blue" hint="Managing client books" />
-        <StatCard label="TOTAL CLIENTS" value={clients.length} tone="green" hint="Across all advisors" />
-        {/* THE LEADS CARD IS GONE WITH THE STATUS IT COUNTED. It described a
-            sales pipeline this app does not have — nothing converted a lead,
-            nothing changed when one became a client, and "lead" was the DEFAULT,
-            so the card mostly counted clients nobody had thought to relabel. */}
-        <StatCard label="ACTIVE CLIENTS" value={active} tone="green" hint="Engaged" />
-        <StatCard label="INACTIVE" value={clients.length - active} tone="gray" hint="Not currently engaged" />
-      </div>
-
       <div className="card panel" style={{ marginBottom: 24 }}>
         <div className="panel-head">
           <h3>Recently worked on</h3>
@@ -107,7 +84,7 @@ export default function Dashboard() {
       </div>
 
       {/* Only when the firm actually has more than one team. On a single-team
-          firm this is the four cards above restated, which is clutter. */}
+          firm it would say nothing new. */}
       {teamRows.length > 1 && (
         <div className="card panel" style={{ marginBottom: 24 }}>
           <div className="panel-head">

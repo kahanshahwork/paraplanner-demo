@@ -239,6 +239,7 @@ def snapshot(team, client_id, case_id, rec: dict) -> dict:
 def _connect(team, client_id, case_id, rec: dict, peer: str, by: str) -> None:
     """Point the case at an adviser. Changing adviser takes it back from the first."""
     state = run(team, "view")["view"]
+    _drop_gone(rec, state["peers"])
     peer = peer or rec["peer"]
     who = next((p for p in state["peers"] if p["id"] == peer and p["status"] == "paired"), None)
     if not who:
@@ -253,13 +254,27 @@ def _connect(team, client_id, case_id, rec: dict, peer: str, by: str) -> None:
     disk.write_json(_home(team) / "cases.json", index)
 
 
+def _forget(rec: dict) -> None:
+    """The case is no longer connected to anyone. What came from them stays."""
+    rec.update(enabled=False, peer="", queries=[], documents=[], progress=False,
+               auto_ccm=False, ccm_sent=0, last={}, sent={})
+
+
+def _drop_gone(rec: dict, peers: list) -> bool:
+    """A case still pointing at an adviser who has since been removed is let go."""
+    if not rec["peer"] or any(p["id"] == rec["peer"] for p in peers):
+        return False
+    _forget(rec)
+    _note(rec, "The adviser this case was connected to has been removed")
+    return True
+
+
 def _stop(team, case_id, rec: dict, by: str) -> None:
     try:
         run(team, "unshare", {"peer": rec["peer"], "case": case_id})
     except ShareError as e:
         log.warning("could not tell the adviser app: %s", e)
-    rec.update(enabled=False, peer="", queries=[], documents=[], progress=False,
-               auto_ccm=False, ccm_sent=0, last={}, sent={})
+    _forget(rec)
     _note(rec, f"{by} stopped sharing")
 
 
@@ -398,6 +413,8 @@ def sync(team) -> dict:
             if not CaseRepo(team).get(client_id, case_id):
                 continue
             rec = record(team, client_id, case_id)
+            if _drop_gone(rec, out["view"]["peers"]):
+                _save(team, client_id, case_id, rec)
             if rec["enabled"] and rec["auto_ccm"]:
                 try:
                     _send_ccm(team, client_id, case_id, rec)
@@ -429,7 +446,11 @@ def add_received(team, client_id, case_id, file_id: str, *, by: str) -> str:
 
 
 def overview(team, client_id, case_id, only: str | None = None) -> dict:
-    rec = record(team, client_id, case_id)
+    with _lock:
+        rec = record(team, client_id, case_id)
+        peers = run(team, "view")["view"]["peers"] if helper() else []
+        if helper() and _drop_gone(rec, peers):
+            _save(team, client_id, case_id, rec)
     saved = disk.read_json(_home(team) / "settings.json", default={}) or {}
     case = CaseRepo(team).get(client_id, case_id)
     out = {"ccm_version": case.ccm_version if case else 0, "available": helper() is not None, "advisers": [], "waiting_to_send": 0, "unconfirmed": 0,
@@ -437,13 +458,47 @@ def overview(team, client_id, case_id, only: str | None = None) -> dict:
            "queries": queries(team, client_id, case_id, only), "documents": documents(team, client_id, case_id),
            "received": rec["received"][::-1], "activity": rec["activity"][::-1][:30]}
     if out["available"]:
-        peers = run(team, "view")["view"]["peers"]
         out["advisers"] = [{k: p[k] for k in ("id", "name", "status", "code")} for p in peers]
         mine = next((p for p in peers if p["id"] == rec["peer"]), None)
         if mine:
             out["waiting_to_send"] = mine["waiting_to_send"]
             out["unconfirmed"] = len(mine["unconfirmed"])
     return out
+
+
+def remove_adviser(team, peer: str, *, by: str) -> None:
+    """Take back every case they hold, then forget them."""
+    with _lock:
+        for case_id, client_id in _index(team).items():
+            if not CaseRepo(team).get(client_id, case_id):
+                continue
+            rec = record(team, client_id, case_id)
+            if rec["peer"] == peer:
+                _stop(team, case_id, rec, by)
+                _save(team, client_id, case_id, rec)
+        run(team, "remove", {"peer": peer})
+
+
+def hub(team) -> dict:
+    """The Sharing page: the advisers, and every case with who it is shared with."""
+    saved = disk.read_json(_home(team) / "settings.json", default={}) or {}
+    available = helper() is not None
+    peers = run(team, "view")["view"]["peers"] if available else []
+    names = {p["id"]: p["name"] for p in peers}
+    cases = []
+    for client in ClientRepo(team).list():
+        for case in CaseRepo(team).list(client.client_id):
+            rec = record(team, client.client_id, case.case_id)
+            shared = bool(rec["enabled"] and rec["peer"] in names)
+            cases.append({"client_id": client.client_id, "case_id": case.case_id, "client": client.display_name,
+                          "title": case.name, "year": case.year, "adviser": names[rec["peer"]] if shared else "",
+                          "waiting": sum(1 for f in rec["received"] if not f["added"] and not f["blocked"]),
+                          "latest": rec["activity"][-1] if rec["activity"] else None})
+    # Shared ones first, the most recently touched at the top.
+    cases.sort(key=lambda c: (c["client"].lower(), c["title"].lower()))
+    cases.sort(key=lambda c: (bool(c["adviser"]), c["latest"]["at"] if c["latest"] else ""), reverse=True)
+    return {"available": available, "store_set": "://" not in saved.get("store", "://"),
+            "advisers": [{k: p[k] for k in ("id", "name", "status", "code")} for p in peers], "cases": cases}
 
 
 def _bucket_link(cloud: dict) -> str:

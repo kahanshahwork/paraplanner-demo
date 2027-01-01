@@ -1,33 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, useParams } from "react-router-dom";
 import { api } from "../../api/client";
 import { stamp } from "../../lib/datetime";
-import "./share.css";
+import { PageHead } from "../../components/ui";
+import "../cases/share.css";
 
-/* SENDING TO AN ADVISER. Nothing goes until Send is pressed (here, or "Send to adviser" on a
- * queries page). The one automatic send is each approved CCM, and its switch starts off.
- * Answers come back onto the case's own query list; files they drop wait below until someone
- * adds them to the documents. */
-
+/** What one case has shared: pick the adviser, tick what goes, press Send. */
 const EMPTY = { peer: "", queries: [], documents: [], progress: null };
 
-const NO_CLOUD = { endpoint: "", bucket: "", key_id: "", secret: "" };
-const CLOUD_BOXES = [["endpoint", "Endpoint (…r2.cloudflarestorage.com)"], ["bucket", "Bucket name"],
-  ["key_id", "Access Key ID"], ["secret", "Secret Access Key"]];
-
-export default function ShareWithAdviser({ clientId, caseId }) {
+export default function CaseSharing() {
+  const { clientId, caseId } = useParams();
   const [data, setData] = useState(null);
-  const [open, setOpen] = useState(false);
+  const [info, setInfo] = useState(null);
   const [pick, setPick] = useState(EMPTY);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const [toast, setToast] = useState("");
-  const [name, setName] = useState("");
-  const [store, setStore] = useState("");
-  const [where, setWhere] = useState("r2");
-  const [cloud, setCloud] = useState(NO_CLOUD);
-  const [code, setCode] = useState("");
   const seen = useRef(null);
-
   const take = useCallback((d) => {
     setData(d);
     // Say what has arrived since this page last looked.
@@ -40,12 +29,11 @@ export default function ShareWithAdviser({ clientId, caseId }) {
     seen.current = latest ? latest.at : "";
   }, []);
 
-  useEffect(() => { api.getShare(clientId, caseId).then(take).catch((e) => setErr(e.message)); }, [clientId, caseId, take]);
-
-  const live = open || data?.share.enabled;
   useEffect(() => {
-    if (!live) return undefined;
     let running = false;
+    setPick(EMPTY); seen.current = null;
+    api.getCase(clientId, caseId).then(setInfo).catch(() => {});
+    api.getShare(clientId, caseId).then(take).catch((e) => setErr(e.message));
     // Once as it opens, then once a minute: each look at the cloud storage costs a little.
     const look = async () => {
       if (running) return;
@@ -56,28 +44,42 @@ export default function ShareWithAdviser({ clientId, caseId }) {
     look();
     const t = setInterval(look, 60_000);
     return () => clearInterval(t);
-  }, [live, clientId, caseId, take]);
+  }, [clientId, caseId, take]);
 
   const run = async (fn) => {
     setBusy(true); setErr("");
     try { await fn(); } catch (e) { setErr(e.message); } finally { setBusy(false); }
   };
 
-  if (!data) return err ? <div className="card share-card"><div className="share-err">{err}</div></div> : null;
+  const head = (sub) => (
+    <>
+      <div className="crumb">
+        <Link to="/sharing">← Sharing</Link> · <Link to={`/clients/${clientId}/cases/${caseId}`}>Open the case</Link>
+      </div>
+      <PageHead title={info ? `Share: ${info.name}` : "Share this case"} sub={sub} />
+    </>
+  );
+  if (!data) return <>{head("")}{err ? <div className="share-err">{err}</div> : <div className="empty">Loading…</div>}</>;
 
   const paired = data.advisers.filter((a) => a.status === "paired");
   const change = (patch) => setPick((p) => ({ ...p, ...patch }));
   const toggle = (key, id) => change({ [key]: pick[key].includes(id) ? pick[key].filter((x) => x !== id) : [...pick[key], id] });
-  const peer = data.share.peer || pick.peer || paired[0]?.id || "";
+  // What was clicked comes first, then who the case is with; only someone still here counts.
+  const peer = [pick.peer, data.share.peer, paired[0]?.id].find((id) => paired.some((a) => a.id === id)) || "";
+  const nameOf = (id) => data.advisers.find((a) => a.id === id)?.name || "the adviser";
+  const moving = data.share.enabled && peer && peer !== data.share.peer;
+  const mayMove = () => !moving || window.confirm(
+    `This case is with ${nameOf(data.share.peer)}. Take it back from them and share it with ${nameOf(peer)}?`);
   const picked = pick.queries.length + pick.documents.length;
   const progressChanged = pick.progress !== null && pick.progress !== data.share.progress;
   const progressOn = progressChanged ? pick.progress : data.share.progress;
-  const send = () => run(async () => {
+  const send = () => mayMove() && run(async () => {
     window.Notification?.requestPermission?.();
     take(await api.sendShare(clientId, caseId, { peer, queries: pick.queries, documents: pick.documents, progress: progressOn }));
     setPick((p) => ({ ...EMPTY, peer: p.peer }));
   });
   const auto = (on) => {
+    if (on && !mayMove()) return;
     if (on && data.ccm_version > 0 &&
         !window.confirm(`The approved CCM (version ${data.ccm_version}) goes to them now, and each new approval after it. Turn this on?`)) return;
     run(async () => take(await api.autoShare(clientId, caseId, { peer, ccm: on })));
@@ -85,86 +87,27 @@ export default function ShareWithAdviser({ clientId, caseId }) {
   const refresh = async () => take(await api.getShare(clientId, caseId));
 
   return (
-    <div className="card share-card">
-      <div className="share-head">
-        <div>
-          <h3>Send to adviser</h3>
-          <p className="muted">
-            {data.share.enabled
-              ? `Connected to ${data.advisers.find((a) => a.id === data.share.peer)?.name || "an adviser"}. They get only what is sent.`
-              : "Nothing from this case has been sent."}
-            {data.share.auto_ccm && " · Each approved CCM goes by itself"}
-            {data.waiting_to_send > 0 && " · Waiting to send"}
-            {data.share.enabled && data.waiting_to_send === 0 && (data.unconfirmed > 0 ? " · Sent, not yet collected" : " · Collected")}
-          </p>
-        </div>
-        <div className="spacer" />
-        <button className="btn" onClick={() => setOpen((o) => !o)}>{open ? "Close" : "Open"}</button>
-      </div>
+    <>
+      {head(data.share.enabled
+        ? `Shared with ${nameOf(data.share.peer)}${data.share.auto_ccm ? " · each approved CCM goes by itself" : ""}` +
+          (data.waiting_to_send > 0 ? " · waiting to send" : data.unconfirmed > 0 ? " · sent, not yet collected" : " · collected")
+        : "Nothing from this case has been sent.")}
       {toast && <div className="share-toast">{toast}</div>}
       {err && <div className="share-err">{err}</div>}
       {data.problems?.map((p) => <div className="share-err" key={p}>{p}</div>)}
+      {!data.available && <p className="share-err">The sharing program isn't installed. Put the paraiq-advisor folder next to this one.</p>}
 
-      {open && !data.available && (
-        <p className="share-err">The sharing program isn't installed. Put the paraiq-advisor folder next to this one.</p>
-      )}
-
-      {open && data.available && (
-        <>
+      {data.available && (
+        <div className="card share-card share-flow">
           <section>
             <h4>Adviser</h4>
-            {data.advisers.map((a) => (
-              <div className="share-row" key={a.id}>
-                <label>
-                  <input type="radio" name="adviser" disabled={a.status !== "paired"} checked={peer === a.id}
-                         onChange={() => change({ peer: a.id })} />
-                  <b>{a.name}</b>
-                </label>
-                {a.status === "invited" && <span className="badge badge-gray">Invite not accepted yet</span>}
-                {a.status === "check" && (
-                  <>
-                    <span>Ask them for their code. It must be</span>
-                    <code className="share-code">{a.code}</code>
-                    <button className="btn btn-sm btn-primary" disabled={busy}
-                            onClick={() => run(async () => { await api.confirmAdviser(a.id); await refresh(); })}>It matches</button>
-                  </>
-                )}
-                {a.status === "paired" && <span className="badge badge-green">Code checked</span>}
-                <div className="spacer" />
-                <button className="btn btn-sm btn-ghost" disabled={busy}
-                        onClick={() => window.confirm(`Remove ${a.name}? They will need a new invite.`) &&
-                          run(async () => { await api.removeAdviser(a.id); await refresh(); })}>Remove</button>
-              </div>
+            {!paired.length && <p className="muted">No adviser is ready yet. <Link to="/sharing">Add one on the Sharing page</Link>.</p>}
+            {paired.map((a) => (
+              <label className="share-pick" key={a.id}>
+                <input type="radio" name="adviser" checked={peer === a.id} onChange={() => change({ peer: a.id })} />
+                <span><b>{a.name}</b></span>
+              </label>
             ))}
-            <div className="share-row">
-              <input className="input" placeholder="Adviser's name" value={name} onChange={(e) => setName(e.target.value)} />
-              <select className="input" value={where} onChange={(e) => setWhere(e.target.value)}>
-                <option value="r2">Through Cloudflare R2</option>
-                <option value="folder">Through a folder on this PC (testing)</option>
-              </select>
-              {where === "folder" && (
-                <input className="input" placeholder={data.store_set ? "Folder: same as last time" : "Folder"}
-                       value={store} onChange={(e) => setStore(e.target.value)} />
-              )}
-              {where === "r2" && CLOUD_BOXES.map(([key, label]) => (
-                <input key={key} className="input" placeholder={label} aria-label={label} autoComplete="new-password"
-                       type={key === "secret" ? "password" : "text"} value={cloud[key]}
-                       onChange={(e) => setCloud({ ...cloud, [key]: e.target.value })} />
-              ))}
-              <button className="btn" disabled={busy || !name.trim() || (where === "r2" && Object.values(cloud).some((v) => !v.trim()))}
-                      onClick={() => run(async () => {
-                        const place = where === "r2" ? cloud : { store: store.trim() };
-                        setCode((await api.inviteAdviser({ adviser: name.trim(), ...place })).invite);
-                        setName(""); setCloud(NO_CLOUD); await refresh();
-                      })}>Make invite</button>
-            </div>
-            {code && (
-              <div className="share-invite">
-                <p>Send this invite to the adviser. With Cloudflare it contains the access key, so send it only to them. Give each adviser their own bucket and key, and delete the key in Cloudflare if you remove them.</p>
-                <textarea className="input" readOnly rows={3} value={code} onFocus={(e) => e.target.select()} />
-                <button className="btn btn-sm" onClick={() => navigator.clipboard.writeText(code)}>Copy invite</button>
-              </div>
-            )}
           </section>
 
           {paired.length > 0 && (
@@ -249,8 +192,8 @@ export default function ShareWithAdviser({ clientId, caseId }) {
               ))}
             </section>
           )}
-        </>
+        </div>
       )}
-    </div>
+    </>
   );
 }

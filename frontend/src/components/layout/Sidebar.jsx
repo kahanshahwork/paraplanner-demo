@@ -18,6 +18,7 @@ const nav = [
       { to: "/strategy", label: "Strategy", icon: "branch" },
       { to: "/compliance", label: "Compliance", icon: "shield" },
       { to: "/chat", label: "Chat", icon: "chat" },
+      { to: "/sharing", label: "Sharing", icon: "send" },
       // Not under Manage: anyone may take a backup of their own team's work,
       // and filing it beside team administration would suggest they need
       // permission they already have.
@@ -58,6 +59,7 @@ const ownerNav = {
 
 const Icon = ({ name }) => {
   const paths = {
+    send: "M22 2 11 13M22 2l-7 20-4-9-9-4z",
     grid: "M3 3h7v7H3zM14 3h7v7h-7zM14 14h7v7h-7zM3 14h7v7H3z",
     users: "M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75",
     user: "M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z",
