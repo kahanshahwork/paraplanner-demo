@@ -4,6 +4,7 @@ import { api } from "../../api/client";
 import Modal from "../../components/Modal";
 import DeleteDialog from "../../components/DeleteDialog";
 import { useAuth } from "../auth/AuthContext";
+import { created } from "../../lib/datetime";
 
 const statusBadge = (s) =>
   s === "active" ? "badge-green" : "badge-gray";
@@ -49,7 +50,7 @@ export default function Clients() {
       <div>
         <div style={{ fontWeight: 600 }}>{c.display_name}</div>
         <div className="muted" style={{ fontSize: 13 }}>
-          {advisorName(c.advisor_id)}{c.mobile ? ` · ${c.mobile}` : ""}
+          {[advisorName(c.advisor_id), c.mobile, created(c.created_at)].filter(Boolean).join(" · ")}
         </div>
       </div>
       <div className="spacer" />

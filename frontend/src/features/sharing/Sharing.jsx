@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../api/client";
-import { stamp } from "../../lib/datetime";
+import { created, stamp } from "../../lib/datetime";
 import { PageHead } from "../../components/ui";
 import Advisers from "./Advisers";
 import "../cases/share.css";
@@ -56,7 +56,7 @@ export default function Sharing() {
             {!cases.length && <p className="muted">{data.cases.length ? "Nothing matches." : "No cases yet."}</p>}
             {cases.map((c) => (
               <Link className="share-case" key={c.case_id} to={`/sharing/${c.client_id}/${c.case_id}`}>
-                <span className="share-case-name"><b>{c.client}</b><span className="muted">{c.title}</span></span>
+                <span className="share-case-name"><b>{c.client}</b><span className="muted">{[c.title, created(c.created_at)].filter(Boolean).join(" · ")}</span></span>
                 {c.waiting > 0 && <span className="badge badge-amber">{c.waiting} file{c.waiting > 1 ? "s" : ""} to look at</span>}
                 {c.latest && <span className="muted share-case-latest">{c.latest.text} · {stamp(c.latest.at)}</span>}
                 <span className={`badge badge-${c.adviser ? "green" : "gray"}`}>{c.adviser ? `Shared with ${c.adviser}` : "Not shared"}</span>

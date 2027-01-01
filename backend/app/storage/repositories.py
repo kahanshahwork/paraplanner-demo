@@ -40,14 +40,14 @@ class ClientRepo:
         for cid in disk.list_dirs(paths.clients_dir(self.firm, self.team)):
             meta = disk.read_json(paths.client_meta(self.firm, self.team, cid))
             if meta:
-                c = Client(**meta)
+                c = Client(**{"created_at": "", **meta})
                 if advisor_id is None or c.advisor_id == advisor_id:
                     out.append(c)
         return sorted(out, key=lambda c: c.created_at)
 
     def get(self, client_id: str) -> Optional[Client]:
         meta = disk.read_json(paths.client_meta(self.firm, self.team, client_id))
-        return Client(**meta) if meta else None
+        return Client(**{"created_at": "", **meta}) if meta else None
 
     def create(self, data: ClientCreate) -> Client:
         client = Client(client_id=_id("cli"), **data.model_dump())
@@ -62,7 +62,7 @@ class ClientRepo:
         meta["updated_at"] = _now()
         # CHECKED BEFORE IT IS WRITTEN. A record that cannot be read back breaks
         # every screen that shows this client; refusing the change is far better.
-        client = Client(**meta)
+        client = Client(**{"created_at": "", **meta})
         disk.write_json(paths.client_meta(self.firm, self.team, client_id), meta)
         return client
 
@@ -85,12 +85,12 @@ class CaseRepo:
         for case_id in disk.list_dirs(paths.cases_dir(self.firm, self.team, client_id)):
             meta = disk.read_json(paths.case_meta(self.firm, self.team, client_id, case_id))
             if meta:
-                out.append(Case(**meta))
+                out.append(Case(**{"created_at": "", **meta}))
         return sorted(out, key=lambda c: (c.year, c.created_at))
 
     def get(self, client_id: str, case_id: str) -> Optional[Case]:
         meta = disk.read_json(paths.case_meta(self.firm, self.team, client_id, case_id))
-        return Case(**meta) if meta else None
+        return Case(**{"created_at": "", **meta}) if meta else None
 
     def create(self, data: CaseCreate) -> Case:
         case = Case(case_id=_id("case"), **data.model_dump())
@@ -118,7 +118,7 @@ class CaseRepo:
             return None
         meta.update({k: v for k, v in patch.items() if v is not None})
         meta["updated_at"] = _now()
-        case = Case(**meta)              # checked before it is written, as for clients
+        case = Case(**{"created_at": "", **meta})   # checked before it is written, as for clients
         disk.write_json(paths.case_meta(self.firm, self.team, client_id, case_id), meta)
         return case
 

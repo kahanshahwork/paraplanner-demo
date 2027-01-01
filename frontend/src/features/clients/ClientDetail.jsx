@@ -4,6 +4,7 @@ import { api } from "../../api/client";
 import Modal from "../../components/Modal";
 import DeleteDialog from "../../components/DeleteDialog";
 import { useAuth } from "../auth/AuthContext";
+import { created } from "../../lib/datetime";
 
 const caseStatusBadge = {
   created: "badge-gray",
@@ -68,7 +69,7 @@ export default function ClientDetail() {
             <h2 style={{ margin: 0, fontSize: 22 }}>{client.display_name}</h2>
             <div className="hstack" style={{ marginTop: 6 }}>
               <span className={`badge badge-${client.status === "active" ? "green" : "gray"}`}>{client.status}</span>
-              <span className="muted">{client.mobile || "No mobile"}</span>
+              <span className="muted">{[client.mobile || "No mobile", created(client.created_at)].filter(Boolean).join(" · ")}</span>
             </div>
           </div>
         </div>
@@ -97,7 +98,7 @@ export default function ClientDetail() {
                   <div>
                     <div style={{ fontWeight: 600 }}>{c.name}</div>
                     <div className="muted" style={{ fontSize: 13 }}>
-                      {c.ccm_version > 0 ? `CCM v${c.ccm_version}` : "No CCM yet"}
+                      {[c.ccm_version > 0 ? `CCM v${c.ccm_version}` : "No CCM yet", created(c.created_at)].filter(Boolean).join(" · ")}
                     </div>
                   </div>
                   <div className="spacer" />

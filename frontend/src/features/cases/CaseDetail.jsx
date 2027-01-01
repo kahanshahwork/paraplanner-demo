@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useParams, Link, useNavigate } from "react-router-dom";
 import { api } from "../../api/client";
 import { openWords } from "../fixes/openWords";
-import { stamp, whenShort } from "../../lib/datetime";
+import { created, stamp, whenShort } from "../../lib/datetime";
 import RoaCase from "./RoaCase";
 import "./casedetail.css";
 
@@ -152,7 +152,7 @@ export default function CaseDetail() {
         <div>
           <h2 className="page-title">{c.name}</h2>
           <p className="page-sub">
-            {c.year} · {hasCCM ? `CCM v${c.ccm_version}` : "No CCM yet"}
+            {[c.year, hasCCM ? `CCM v${c.ccm_version}` : "No CCM yet", created(c.created_at)].filter(Boolean).join(" · ")}
           </p>
         </div>
         <div className="spacer" />

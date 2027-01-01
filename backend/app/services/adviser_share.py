@@ -491,7 +491,7 @@ def hub(team) -> dict:
             rec = record(team, client.client_id, case.case_id)
             shared = bool(rec["enabled"] and rec["peer"] in names)
             cases.append({"client_id": client.client_id, "case_id": case.case_id, "client": client.display_name,
-                          "title": case.name, "year": case.year, "adviser": names[rec["peer"]] if shared else "",
+                          "title": case.name, "year": case.year, "created_at": case.created_at, "adviser": names[rec["peer"]] if shared else "",
                           "waiting": sum(1 for f in rec["received"] if not f["added"] and not f["blocked"]),
                           "latest": rec["activity"][-1] if rec["activity"] else None})
     # Shared ones first, the most recently touched at the top.

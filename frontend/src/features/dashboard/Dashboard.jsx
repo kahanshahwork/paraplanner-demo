@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api } from "../../api/client";
 import { useAuth } from "../auth/AuthContext";
-import { whenShort, stamp } from "../../lib/datetime";
+import { created, whenShort, stamp } from "../../lib/datetime";
 
 export default function Dashboard() {
   const [advisors, setAdvisors] = useState([]);
@@ -70,8 +70,7 @@ export default function Dashboard() {
                   <span className="muted" style={{ fontWeight: 400 }}> · {r.case_name}{r.year ? ` (${r.year})` : ""}</span>
                 </div>
                 <div className="muted" style={{ fontSize: 13 }}>
-                  {r.what}
-                  {teamRows.length > 1 && r.team_name ? ` · ${r.team_name}` : ""}
+                  {[r.what, teamRows.length > 1 && r.team_name, created(r.created_at)].filter(Boolean).join(" · ")}
                 </div>
               </div>
               <div className="spacer" />
@@ -142,7 +141,10 @@ export default function Dashboard() {
             clients.slice(-5).reverse().map((c) => (
               <div key={c.client_id} className="list-row" onClick={() => nav(`/clients/${c.client_id}`)} style={{ cursor: "pointer" }}>
                 <div className="avatar-chip">{c.display_name.slice(0, 2).toUpperCase()}</div>
-                <div style={{ fontWeight: 600 }}>{c.display_name}</div>
+                <div>
+                  <div style={{ fontWeight: 600 }}>{c.display_name}</div>
+                  <div className="muted" style={{ fontSize: 13 }}>{created(c.created_at)}</div>
+                </div>
                 <div className="spacer" />
                 <span className={`badge badge-${c.status === "active" ? "green" : "gray"}`}>{c.status}</span>
               </div>
