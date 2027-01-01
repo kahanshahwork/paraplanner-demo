@@ -128,3 +128,26 @@ button.pin-row { cursor: pointer; }
 .u-tab.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .u-card { border-radius: var(--radius-sm); }
 .chatpage { height: calc(100vh - 222px); min-height: 380px; margin: 0 auto; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+
+/* Shut, the menu is one button, so it covers almost nothing. */
+.dock-open { display: grid; place-items: center; width: 50px; height: 50px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: #fff; cursor: pointer; }
+.dock.shut { padding: 0; gap: 0; }
+.dock-open:hover { background: #26262a; }
+.dock-close { padding: 0 12px; }
+.content { padding-bottom: 84px; }
+@media (max-width: 900px) { .content { padding-bottom: 150px; } }
+.chatpage { height: calc(100vh - 186px); }
+
+/* Settings' save button keeps to the corner, not a strip across the page. */
+.set-savebar { bottom: 22px; width: max-content; max-width: 100%; margin-left: auto; padding: 6px; border-radius: 999px;
+  background: var(--surface); border: 1px solid var(--border); box-shadow: 0 8px 24px rgba(0,0,0,.1); }
+.set-savebar:has(.set-help) { padding-right: 16px; }
+
+/* The search pill over a list. */
+.find { display: flex; align-items: center; gap: 8px; width: min(460px, 100%); height: 40px; margin: 0 0 14px; padding: 0 8px 0 15px;
+  border: 1px solid var(--border-strong); border-radius: 999px; background: var(--surface); color: var(--text-dim); }
+.find:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(10,10,12,.12); }
+.find input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: 14px; color: var(--text); }
+.find button { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: var(--accent-soft); cursor: pointer; }
+.an-list > .find { margin-bottom: 10px; }

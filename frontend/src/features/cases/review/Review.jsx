@@ -13,6 +13,7 @@ import Asks, { FullDetail } from "../../fixes/Asks";
 import { asksOf, confirmAsks, headline, isAnswered } from "../../annotate/asks";
 import { linkedSays } from "./onFile";
 import ReviewOnFile from "./ReviewOnFile";
+import Find, { hit } from "../../annotate/Find";
 import PracticeAnswers from "../../fixes/PracticeAnswers";
 import StrategySection from "./StrategySection";
 import { FileUp, Printer } from "lucide-react";
@@ -43,6 +44,7 @@ export default function Review() {
   const answersFileRef = useRef();
   // the queries that are open (expanded) on screen; all collapsed to start with
   const [openIds, setOpenIds] = useState(() => new Set());
+  const [find, setFind] = useState("");
   const nav = useNavigate();
   const esRef = useRef(null);
   const runIdRef = useRef(null);
@@ -382,16 +384,23 @@ export default function Review() {
             </div>
           )}
 
+          {view === "list" && (
+            <>
+              <Find value={find} onChange={setFind} label="Search the queries" />
+              {find && ![...grouped.blocking, ...grouped.conflicts, ...grouped.unclear, ...openConfirmations, ...(review.candidates || [])].some((x) => hit(find, x)) &&
+                <p className="muted">Nothing matches.</p>}
+            </>
+          )}
           {/* finding groups */}
           {GROUPS.map((g) => (
-            grouped[g.key].length > 0 && (
+            grouped[g.key].some((f) => hit(find, f)) && (
               <div key={g.key} className="card rv-section">
                 <div className="rv-sectionhead">
                   <h3><span className={`rv-dot rv-dot-${g.tone}`} />{g.label}
-                    <span className="rv-count">{grouped[g.key].length}</span></h3>
+                    <span className="rv-count">{grouped[g.key].filter((f) => hit(find, f)).length}</span></h3>
                   <span className="muted">{g.hint}</span>
                 </div>
-                {grouped[g.key].map((f, idx) => (
+                {grouped[g.key].filter((f) => hit(find, f)).map((f, idx) => (
                   <FindingRow key={f.finding_id} f={f} n={idx + 1} onPatch={patch} linked={linkedSays(review, f)}
                     open={openIds.has(f.finding_id)} onToggle={() => toggleOpen(f.finding_id)} />
                 ))}
@@ -400,14 +409,14 @@ export default function Review() {
           ))}
 
           {/* confirmations */}
-          {openConfirmations.length > 0 && (
+          {openConfirmations.some((c) => hit(find, c)) && (
             <div className="card rv-section">
               <div className="rv-sectionhead">
                 <h3><span className="rv-dot rv-dot-purple" />Confirmations
-                  <span className="rv-count">{openConfirmations.length}</span></h3>
+                  <span className="rv-count">{openConfirmations.filter((c) => hit(find, c)).length}</span></h3>
                 <span className="muted">yes/no judgement calls only the adviser can make</span>
               </div>
-              {openConfirmations.map((c, idx) => (
+              {openConfirmations.filter((c) => hit(find, c)).map((c, idx) => (
                 <ConfirmationRow key={c.confirmation_id} c={c} n={idx + 1} onPatch={patch}
                   open={openIds.has(c.confirmation_id)} onToggle={() => toggleOpen(c.confirmation_id)} />
               ))}
@@ -415,7 +424,7 @@ export default function Review() {
           )}
 
           {/* candidates */}
-          {review.candidates?.length > 0 && (
+          {review.candidates?.some((x) => hit(find, x)) && (
             <div className="card rv-section no-print">
               <div className="rv-sectionhead">
                 <h3><span className="rv-dot rv-dot-gray" />Candidate strategies</h3>
@@ -424,7 +433,7 @@ export default function Review() {
                   recommendations; excluded from the exported pack
                 </span>
               </div>
-              {review.candidates.map((x) => (
+              {review.candidates.filter((x) => hit(find, x)).map((x) => (
                 <div key={x.candidate_id} className="rv-candidate">
                   <div>
                     <strong>{x.strategy_id}</strong>{x.strategy_name ? ` — ${x.strategy_name}` : ""}

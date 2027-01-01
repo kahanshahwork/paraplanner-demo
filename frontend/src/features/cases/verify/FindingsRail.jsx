@@ -1,3 +1,4 @@
+import { hit } from "../../annotate/Find";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../../api/client";
@@ -14,7 +15,7 @@ import { api } from "../../../api/client";
 
 const TONE = { blocking: "red", conflicts: "amber", unclear: "blue" };
 
-export default function FindingsRail({ clientId, caseId }) {
+export default function FindingsRail({ clientId, caseId, find = "" }) {
   const [review, setReview] = useState(null);
   const [loaded, setLoaded] = useState(false);
   const [open, setOpen] = useState(true);
@@ -67,7 +68,7 @@ export default function FindingsRail({ clientId, caseId }) {
     );
   }
 
-  const findings = review.findings || [];
+  const findings = (review.findings || []).filter((f) => hit(find, f));
   const openList = findings.filter((f) => f.status === "open");
   const closed = findings.filter((f) => f.status !== "open");
 
