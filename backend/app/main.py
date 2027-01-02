@@ -18,6 +18,11 @@ import logging
 from app.core import logsetup as _logsetup
 _logsetup.install()
 
+# The passphrase lock sits under every file read and write, so it goes in before anything that
+# might touch the data folder. It does nothing until a passphrase has been set.
+from app.storage import vault as _vault
+_vault.install()
+
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -30,10 +35,12 @@ from app.version import APP_VERSION
 
 from app.routers.api import api
 from app.routers.auth import auth_router
+from app.routers.lock import router as lock_router
 from app.routers.extraction import extraction_router
 from app.routers.compliance import compliance_router
 from app.routers.drafting import drafting_router
 from app.routers.readiness import readiness_router
+from app.routers.adviser_share import adviser_share_router
 from app.routers.roa import roa_router
 from app.routers.chat import chat_router
 from app.routers.models import models_router
@@ -64,6 +71,10 @@ _dev_origins = [o.strip() for o in
                 str(_settings.get("PP_DEV_ORIGINS",
                                   "http://localhost:5173,http://127.0.0.1:5173")).split(",")
                 if o.strip()]
+# INNERMOST: while the passphrase lock is closed nothing behind it answers.
+from app.routers.lock import LockGate  # noqa: E402
+app.add_middleware(LockGate)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_dev_origins,
@@ -129,9 +140,11 @@ async def _unsafe_name(request: Request, exc: _security.UnsafeName):
 app.include_router(fleet_router)       # /api/build, /api/client-error
 app.include_router(recovery_router)    # forgotten password/user ID, terms, copyright notice
 app.include_router(auth_router)
+app.include_router(lock_router)        # the passphrase: set, unlock, lock
 app.include_router(api)
 app.include_router(extraction_router)
 app.include_router(readiness_router)   # readiness review — comprehension pass B
+app.include_router(adviser_share_router)  # the shared case space with an adviser
 app.include_router(compliance_router)  # compliance reviews of a finished document
 app.include_router(roa_router)         # what a record of advice stands on
 app.include_router(drafting_router)    # the SoA and RoA section
@@ -149,23 +162,34 @@ def _init_control_db():
     """Create the accounts tables. Safe on every start, required on the first."""
     from app.storage import db
     from app.services import auth
-    db.init_db()
-    db.ensure_columns()
-    # Session tokens are kept only as hashes from 0.7.22. Converts any older row
-    # in place, so everybody who is signed in stays signed in.
-    auth.migrate_sessions()
     # This PC's own names, for the address check. Looked up off the request path.
     _security.start_learning_names()
-    # Expired rows are harmless but accumulate forever on a host that runs for
-    # months; clearing them at boot keeps the sessions table honest.
-    auth.purge_expired_sessions()
+
+    def open_database():
+        db.init_db()
+        db.ensure_columns()
+        # Session tokens are kept only as hashes from 0.7.22. Converts any older row
+        # in place, so everybody who is signed in stays signed in.
+        auth.migrate_sessions()
+        # Expired rows are harmless but accumulate forever on a host that runs for
+        # months; clearing them at boot keeps the sessions table honest.
+        auth.purge_expired_sessions()
+
+    _vault.when_unlocked(open_database)
+
+
+@app.on_event("startup")
+def _start_adviser_share():
+    """Keep cases shared with an adviser in step."""
+    from app.services import adviser_share
+    adviser_share.start_background()
 
 
 @app.on_event("startup")
 def _record_start():
     """Check the install against its manifest before the first check-in is sent."""
     from app.services import fleet
-    fleet.on_startup()
+    _vault.when_unlocked(fleet.on_startup)
 
 
 @app.on_event("startup")
@@ -176,18 +200,18 @@ def _start_telemetry():
     the app coming up, and a firm whose internet is down still needs to work.
     """
     from app.services import telemetry
-    telemetry.start()
+    _vault.when_unlocked(telemetry.start)
 
     # Same reasoning, same thread model: the lease check must never hold up
     # startup. An app that cannot reach its licence service still opens, and
     # stays open for the whole grace period.
     from app.services import lease
-    lease.start()
+    _vault.when_unlocked(lease.start)
 
     # Polls for a signed removal order. Harmless on a channel with no
     # removal_pubkey set — see services/removal.py for why it still starts.
     from app.services import removal
-    removal.start()
+    _vault.when_unlocked(removal.start)
 
 
 @app.on_event("startup")

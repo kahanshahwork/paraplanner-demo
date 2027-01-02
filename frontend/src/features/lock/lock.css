@@ -1,0 +1,5 @@
+.lock-recovery { display: inline-block; font-size: 1.05rem; line-height: 1.7; letter-spacing: .04em; user-select: all; word-break: break-all; font-weight: 700; }
+.lock-keep { display: flex; gap: 8px; align-items: center; }
+.auth-card .lock-keep input { width: auto; margin: 0; }
+.lock-settings .lock-row { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; padding: 12px 0; border-top: 1px solid var(--line, #e5e5e5); }
+.lock-settings input[type="password"] { max-width: 360px; width: 100%; padding: 8px 10px; border: 1px solid var(--line, #ddd); border-radius: 8px; font: inherit; }

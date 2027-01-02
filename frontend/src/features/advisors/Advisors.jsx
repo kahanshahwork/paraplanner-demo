@@ -57,10 +57,12 @@ export default function Advisors() {
         <div style={{ fontWeight: 600 }}>{a.name}</div>
         <div className="muted" style={{ fontSize: 13 }}>{a.email || "No email"}</div>
       </div>
-      <div className="spacer" />
-      <span className="badge badge-blue">{counts[a.advisor_id] || 0} clients</span>
-      <span className="badge badge-green">{a.status}</span>
-      <button className="btn btn-danger btn-sm" onClick={(e) => remove(a.advisor_id, e)}>Delete</button>
+      <div className="tile-pills">
+        <span className="badge badge-blue">{counts[a.advisor_id] || 0} clients</span>
+        <span className="badge badge-green">{a.status}</span>
+        <span className="spacer" />
+        <button className="btn btn-danger btn-sm" onClick={(e) => remove(a.advisor_id, e)}>Delete</button>
+      </div>
     </div>
   );
 
@@ -105,9 +107,9 @@ export default function Advisors() {
                 {g.rows.reduce((n, a) => n + (counts[a.advisor_id] || 0), 0)} clients
               </span>
             </header>
-            <div className="card">{g.rows.map(row)}</div>
+            <div className="tiles">{g.rows.map(row)}</div>
           </section>
-        )) : <div className="card">{advisors.map(row)}</div>
+        )) : <div className="tiles">{advisors.map(row)}</div>
       )}
 
       {adding && (

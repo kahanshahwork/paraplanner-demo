@@ -1,9 +1,11 @@
 import { useEffect, useState } from "react";
+import { FileText } from "lucide-react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { api } from "../../api/client";
 import Modal from "../../components/Modal";
 import DeleteDialog from "../../components/DeleteDialog";
 import { useAuth } from "../auth/AuthContext";
+import { created } from "../../lib/datetime";
 
 const caseStatusBadge = {
   created: "badge-gray",
@@ -68,7 +70,7 @@ export default function ClientDetail() {
             <h2 style={{ margin: 0, fontSize: 22 }}>{client.display_name}</h2>
             <div className="hstack" style={{ marginTop: 6 }}>
               <span className={`badge badge-${client.status === "active" ? "green" : "gray"}`}>{client.status}</span>
-              <span className="muted">{client.mobile || "No mobile"}</span>
+              <span className="muted">{[client.mobile || "No mobile", created(client.created_at)].filter(Boolean).join(" · ")}</span>
             </div>
           </div>
         </div>
@@ -89,27 +91,29 @@ export default function ClientDetail() {
         years.map((year) => (
           <div key={year} style={{ marginBottom: 24 }}>
             <div className="year-head">{year}</div>
-            <div className="card">
+            <div className="tiles">
               {byYear[year].map((c) => (
                 <div key={c.case_id} className="list-row" style={{ cursor: "pointer" }}
                   onClick={() => nav(`/clients/${clientId}/cases/${c.case_id}`)}>
-                  <div className="avatar-chip">📄</div>
+                  <div className="avatar-chip"><FileText size={17} aria-hidden="true" /></div>
                   <div>
                     <div style={{ fontWeight: 600 }}>{c.name}</div>
                     <div className="muted" style={{ fontSize: 13 }}>
-                      {c.ccm_version > 0 ? `CCM v${c.ccm_version}` : "No CCM yet"}
+                      {[c.ccm_version > 0 ? `CCM v${c.ccm_version}` : "No CCM yet", created(c.created_at)].filter(Boolean).join(" · ")}
                     </div>
                   </div>
-                  <div className="spacer" />
+                  <div className="tile-pills">
                   <span className={`badge ${caseStatusBadge[c.status] || "badge-gray"}`}>
                     {c.status.replace("_", " ")}
                   </span>
+                  <span className="spacer" />
                   {/* Owner only. A button that always answers 403 teaches
                       people to distrust the buttons that do work. */}
                   {isOwner && (
                     <button className="btn btn-danger btn-sm"
                             onClick={(e) => removeCase(c, e)}>Delete</button>
                   )}
+                  </div>
                 </div>
               ))}
             </div>

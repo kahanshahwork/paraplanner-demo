@@ -3,6 +3,7 @@ import { FileDown, FileUp } from "lucide-react";
 import { api } from "../../../api/client";
 import { tell } from "../../../lib/ask";
 import AnswersImport from "./AnswersImport";
+import SendToAdviser from "../SendToAdviser";
 
 /** Every open question of the case as one Word file, and the answers read back from it.
     `only="review"` keeps the file to the initial review's own questions. */
@@ -23,6 +24,7 @@ export default function QuestionFile({ clientId, caseId, onApplied, importing: w
       <button type="button" className="btn" onClick={download} disabled={busy}>
         <FileDown size={16} aria-hidden="true" />Questions for the adviser
       </button>
+      <SendToAdviser clientId={clientId} caseId={caseId} only={only} />
       {withImport && (
         <>
           <input ref={file} type="file" accept=".docx" hidden onChange={read} />

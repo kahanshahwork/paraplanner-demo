@@ -3,6 +3,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { CopyButton } from "../fixes/FixBox";
 import { indexText, locate } from "./anchors";
 import { asEmail, byWho, groupTitle, whoOf } from "./queries";
+import Find, { hit } from "./Find";
 import "./annotate.css";
 
 /**
@@ -117,6 +118,7 @@ export default function Annotated({ items, children, extra = null, actions = nul
   const [showDone, setShowDone] = useState(false);
   const [only, setOnly] = useState("all");
   const [group, setGroup] = useState("who");
+  const [find, setFind] = useState("");
   const [layout, setLayout] = useState({ marks: {}, order: [], section: {}, heads: [] });
   const [width, setWidth] = useState(1200);
   const [cardTop, setCardTop] = useState(0);
@@ -278,7 +280,8 @@ export default function Annotated({ items, children, extra = null, actions = nul
   );
 
   const counted = Object.entries(open.reduce((c, i) => ({ ...c, [i.level]: (c[i.level] || 0) + 1 }), {}));
-  const listed = ordered.filter((i) => (only === "all" ? true : only === "open" ? !i.done && !i.answered : i.level === only && !i.done && !i.answered));
+  const listed = ordered.filter((i) => (only === "all" ? true : only === "open" ? !i.done && !i.answered : i.level === only && !i.done && !i.answered))
+    .filter((i) => hit(find, [`Q${number(i)}`, i.title, i.question, i.line, i.about, i.quote, i.heading]));
   const groups = byWho(listed, group === "who" ? whoOf : (i) => layout.section[i.id] || "The document as a whole");
 
   return (
@@ -386,6 +389,7 @@ export default function Annotated({ items, children, extra = null, actions = nul
 
         {on && view === "list" && (
           <div className="an-list">
+            <Find value={find} onChange={setFind} label={`Search these ${noun}`} />
             <div className="an-filters">
               <span className="an-seg" role="group" aria-label="Which to show">
                 {[["all", `All ${live.length}`], ...counted.map(([l, n]) => [l, `${named[l]} ${n}`]), ["open", `Not answered ${open.length}`]]

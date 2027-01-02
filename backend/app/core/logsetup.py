@@ -30,7 +30,56 @@ def log_dir() -> Path:
 
 
 def log_path() -> Path:
-    return log_dir() / LOG_NAME
+    from app.storage import vault
+    return vault.LOG_FILE if vault.enabled() else log_dir() / LOG_NAME
+
+
+class _Handler(logging.handlers.RotatingFileHandler):
+    """The same log, kept locked once a passphrase is set. A locked file can't be added to line
+    by line, so the recent lines are held in memory and the whole file is written again. Lines
+    logged while ParaIQ is locked wait in memory."""
+
+    KEEP = 300_000                                     # characters
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, delay=True, **kwargs)
+        self._text: str | None = None
+        self._waiting: list[str] = []
+
+    def _locked_log(self):
+        from app.storage import vault
+        return vault.LOG_FILE
+
+    def let_go(self):
+        """Close the readable log file, so it can be replaced by the locked one (Windows
+        refuses to replace a file that is open)."""
+        self.acquire()
+        try:
+            if self.stream is not None:
+                self.stream.close()
+                self.stream = None
+        finally:
+            self.release()
+
+    def emit(self, record):
+        from app.storage import vault
+        if not vault.enabled():
+            return super().emit(record)
+        try:
+            self.let_go()
+            line = self.format(record) + "\n"
+            if vault.locked():
+                self._text = None
+                self._waiting = (self._waiting + [line])[-200:]
+                return
+            path = self._locked_log()
+            if self._text is None:
+                self._text = vault.read_plain(path).decode("utf-8", "replace") if path.exists() else ""
+            self._text = (self._text + "".join(self._waiting) + line)[-self.KEEP:]
+            self._waiting = []
+            vault.write_sealed(path, self._text.encode("utf-8"))
+        except Exception:                              # noqa: BLE001
+            self.handleError(record)
 
 
 def install() -> bool:
@@ -39,10 +88,11 @@ def install() -> bool:
     if _installed:
         return True
     try:
+        from app.storage import vault
         folder = log_dir()
-        folder.mkdir(parents=True, exist_ok=True)
-        handler = logging.handlers.RotatingFileHandler(
-            log_path(), maxBytes=1_000_000, backupCount=4, encoding="utf-8")
+        if not vault.enabled():
+            folder.mkdir(parents=True, exist_ok=True)
+        handler = _Handler(folder / LOG_NAME, maxBytes=1_000_000, backupCount=4, encoding="utf-8")
         handler.setFormatter(logging.Formatter(
             "%(asctime)s %(levelname)s %(name)s: %(message)s"))
         handler.setLevel(logging.INFO)

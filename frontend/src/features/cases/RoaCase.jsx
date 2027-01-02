@@ -59,8 +59,8 @@ export default function RoaCase({ clientId, caseId, info }) {
           {found && <Changes found={found} />}
         </section>
       )}
-      <section>
-        <h3>Advice issued to the client</h3>
+      <details className="roacase-issued">
+        <summary>Advice issued to the client{issued.length ? ` (${issued.length})` : ""}</summary>
         {!issued.length && <p className="muted">Nothing recorded yet. Record a draft as issued from its page, or add the signed copy here.</p>}
         <ul>
           {issued.map((e) => (
@@ -81,12 +81,12 @@ export default function RoaCase({ clientId, caseId, info }) {
             <input type="file" accept=".docx,.pdf,.txt,.md" disabled={busy || !copy.dated} onChange={add} />
           </label>
         </div>
-      </section>
       <div className="roacase-row">
         <button type="button" className="btn btn-primary" disabled={busy || !info.ccm_version} onClick={make}>
           Create a record of advice case from this one</button>
         {!info.ccm_version && <span className="muted">Approve the client information first.</span>}
       </div>
+      </details>
       {error && <p className="roacase-error" role="alert">{error}</p>}
     </div>
   );

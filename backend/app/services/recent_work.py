@@ -120,6 +120,7 @@ def recent_cases(teams: Iterable[dict], limit: int = 5, firm: str = DEFAULT_FIRM
                 "case_id": case.case_id,
                 "case_name": case.name,
                 "year": case.year,
+                "created_at": case.created_at,
                 "status": case.status,
                 "what": what,
                 "at": _iso(ts),

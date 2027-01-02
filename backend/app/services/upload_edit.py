@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import io
 import os
-import tempfile
+import uuid
 import zipfile
 from pathlib import Path
 
@@ -90,8 +90,7 @@ def remove_member(archive: Path, parts: list[str]) -> bool:
         skip, repl = _remove_in(src, parts)
         if skip is None and not repl:
             return False
-        fd, tmp = tempfile.mkstemp(suffix=".zip", dir=str(archive.parent))
-        os.close(fd)
+        tmp = str(archive.with_name(f".{uuid.uuid4().hex}.zip"))
         try:
             with zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as dst:
                 _copy_except(src, dst, skip or "", repl)

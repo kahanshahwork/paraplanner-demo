@@ -24,10 +24,10 @@ from __future__ import annotations
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from fastapi.responses import FileResponse
 from typing import Optional
 
 from app.routers.auth import current_user, require_owner
+from app.storage import vault
 from app.services import auth as auth_service
 from app.services import backup as backup_service
 from app.services.backup import BackupError
@@ -121,8 +121,7 @@ def download_backup(backup_id: str, team: Optional[str] = None,
         path = backup_service.get_archive(team_id, backup_id)
     except BackupError as exc:
         raise HTTPException(404, str(exc)) from exc
-    return FileResponse(path, media_type="application/zip",
-                        filename=f"{backup_id}.zip")
+    return vault.file_response(path, f"{backup_id}.zip", "application/zip")
 
 
 @backup_router.post("/backups/{backup_id}/restore")

@@ -77,6 +77,12 @@ export function stamp(iso) {
   return d ? `${dateOf(d)}, ${timeOf(d)}` : "";
 }
 
+/** "Created 3 Mar 2025, 14:32", or nothing where no time was recorded. */
+export function created(iso) {
+  const when = stamp(iso);
+  return when ? `Created ${when}` : "";
+}
+
 /** "14:32:05" — like timeOf, but to the second. For the few places (backups)
  *  where two events close together need telling apart. */
 export function timeOfSec(iso) {

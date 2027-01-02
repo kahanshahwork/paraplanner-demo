@@ -28,6 +28,10 @@ export function setUnauthorizedHandler(fn) { onUnauthorized = fn; }
 let onLocked = null;
 export function setLockedHandler(fn) { onLocked = fn; }
 
+// The passphrase lock (423): the data itself is closed, so the lock screen takes over.
+let onPassphrase = null;
+export function setPassphraseHandler(fn) { onPassphrase = fn; }
+
 /** The sentence a failed response carries: its JSON `detail`, else its text. */
 async function errorText(res) {
   const text = await res.text();
@@ -55,6 +59,7 @@ async function req(method, path, body) {
     if (onUnauthorized) onUnauthorized();
     throw new Error("Your session has ended. Please sign in again.");
   }
+  if (res.status === 423 && onPassphrase) onPassphrase();
   if (!res.ok) {
     const text = await res.text();
     let detail = text;
@@ -90,6 +95,15 @@ export const api = {
   signup: (d) => req("POST", "/api/auth/signup", d),
   login: (d) => req("POST", "/api/auth/login", d),
   logout: () => req("POST", "/api/auth/logout"),
+  lockStatus: () => req("GET", "/api/lock/status"),
+  lockSetup: (passphrase) => req("POST", "/api/lock/setup", { passphrase }),
+  lockUnlock: (passphrase) => req("POST", "/api/lock/unlock", { passphrase }),
+  lockRecover: (recovery, passphrase) => req("POST", "/api/lock/recover", { recovery, passphrase }),
+  lockNow: () => req("POST", "/api/lock/lock"),
+  lockChange: (passphrase, next) => req("POST", "/api/lock/change", { passphrase, new: next }),
+  lockNewRecovery: (passphrase) => req("POST", "/api/lock/new-recovery", { passphrase }),
+  lockOldCopy: () => req("GET", "/api/lock/old-copy"),
+  lockDeleteOldCopy: () => req("DELETE", "/api/lock/old-copy"),
   me: () => req("GET", "/api/auth/me"),
   setActiveTeam: (teamId) => req("POST", "/api/auth/active-team", { team_id: teamId }),
   listTeams: () => req("GET", "/api/auth/teams"),
@@ -249,6 +263,21 @@ export const api = {
   },
   applyAnswers: (clientId, caseId, body) =>
     req("POST", `/api/clients/${clientId}/cases/${caseId}/review/answers/apply`, body),
+
+  // the shared case space with an adviser (ParaIQ Advisor)
+  getShare: (clientId, caseId, only) => req("GET", `/api/clients/${clientId}/cases/${caseId}/share` +
+    (only === undefined ? "" : `?only=${encodeURIComponent(only)}`)),
+  sendShare: (clientId, caseId, body) => req("POST", `/api/clients/${clientId}/cases/${caseId}/share/send`, body),
+  autoShare: (clientId, caseId, body) => req("PUT", `/api/clients/${clientId}/cases/${caseId}/share/auto`, body),
+  stopShare: (clientId, caseId) => req("DELETE", `/api/clients/${clientId}/cases/${caseId}/share`),
+  syncShare: (clientId, caseId) => req("POST", `/api/clients/${clientId}/cases/${caseId}/share/sync`),
+  addShared: (clientId, caseId, fileId) =>
+    req("POST", `/api/clients/${clientId}/cases/${caseId}/share/received/${fileId}/add`),
+  inviteAdviser: (body) => req("POST", "/api/adviser-share/invite", body),
+  getSharing: () => req("GET", "/api/adviser-share"),
+  syncSharing: () => req("POST", "/api/adviser-share/sync"),
+  confirmAdviser: (peer) => req("POST", "/api/adviser-share/confirm", { peer }),
+  removeAdviser: (peer) => req("POST", "/api/adviser-share/remove", { peer }),
 
   // what a record of advice stands on
   roaInputs: (caseId) => req("GET", `/api/roa/cases/${caseId}`),

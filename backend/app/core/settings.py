@@ -78,6 +78,11 @@ def _load() -> dict:
     global _cache
     if _cache is not None:
         return _cache
+    # Before the passphrase is typed the settings file can't be read: give the few values
+    # needed to start (kept beside the lock, never a key), and don't remember the answer.
+    from app.storage import vault
+    if vault.locked():
+        return vault.boot_values()
     with _lock:
         if _cache is None:
             try:

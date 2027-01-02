@@ -11,6 +11,8 @@ import tempfile
 import time
 from typing import Any
 
+from app.storage import vault
+
 
 def read_json(path: Path, default: Any = None) -> Any:
     if not path.exists():
@@ -48,6 +50,9 @@ def write_json(path: Path, data: Any) -> None:
     """Atomic write: write to a temp file in the same dir, then rename. A crash
     mid-write can never leave a half-written (corrupt) JSON file."""
     path.parent.mkdir(parents=True, exist_ok=True)
+    if vault.covered(path):
+        vault.write_sealed(path, json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8"))
+        return
     fd, tmp = tempfile.mkstemp(dir=str(path.parent), suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:

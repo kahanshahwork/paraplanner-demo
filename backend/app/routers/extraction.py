@@ -708,7 +708,7 @@ def preview_prepared(client_id: str, case_id: str, id: str, user=Depends(current
     Opening it can.
     """
     team_id = _team_of(user, team)
-    from fastapi.responses import FileResponse
+    from app.storage import vault
     import mimetypes
 
     if not CaseRepo(team_id).get(client_id, case_id):
@@ -742,8 +742,8 @@ def preview_prepared(client_id: str, case_id: str, id: str, user=Depends(current
     # another script cannot be sent in a header at all (it used to fail the request).
     shown = "".join(c if 32 <= ord(c) < 127 and c != '"' else "_"
                     for c in safe_filename(target.name))
-    return FileResponse(
-        target, media_type=media,
+    return vault.file_response(
+        target, shown, media,
         headers={"Content-Disposition": f'{disposition}; filename="{shown}"'},
     )
 

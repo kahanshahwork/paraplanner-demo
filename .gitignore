@@ -19,3 +19,6 @@ installer/.cache/
 # never committed: this repository is public.
 backend/app/res_local/roa/
 preflight-log.txt
+
+# the sharing program (built from the private paraiq-advisor repository)
+backend/bin/

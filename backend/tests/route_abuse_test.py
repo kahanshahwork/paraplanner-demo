@@ -199,6 +199,9 @@ PUBLIC = {  # answer without a sign-in, by design (the sign-in screen and its he
     "/api/auth/forgot/complete", "/api/legal/notice", "/api/auth/state", "/api/auth/signup",
     "/api/auth/login", "/api/auth/logout", "/api/activation/state", "/api/activation",
     "/health", "/{full_path:path}", "/api/pets/feed", "/api/pets/feed/off", "/api/pets/click",
+    # The passphrase screen is in front of sign-in. status says only whether a lock is set and
+    # closed; unlock and recover are protected by the passphrase or recovery key themselves.
+    "/api/lock/status", "/api/lock/unlock", "/api/lock/recover",
 }
 
 

@@ -13,6 +13,7 @@ import { DocFilter } from "../SourceList";
 import SupportingPanel from "../SupportingPanel";
 import { supplementsOf, supplementAttention } from "../supplements";
 import { inDoc } from "../cites";
+import Find, { hit } from "../../annotate/Find";
 import { stamp } from "../../../lib/datetime";
 import "./verify.css";
 
@@ -57,13 +58,14 @@ function VerifyInner({ clientId, caseId, loaded, nav, switchTo }) {
   const [saving, setSaving] = useState(false);
   const [filter, setFilter] = useState("all");
   const [doc, setDoc] = useState("");
+  const [find, setFind] = useState("");
 
   const { ccm, stats } = editor;
   const from = inDoc(ccm, doc);
-  const shows = (p) => paramMatches(p, filter, marks) && from.param(p);
-  const narrowed = filter !== "all" || doc !== "";
-  const narratives = ccm.narratives.filter(from.narrative);
-  const observations = ccm.observations.filter(from.observation);
+  const shows = (p) => paramMatches(p, filter, marks) && from.param(p) && hit(find, p);
+  const narrowed = filter !== "all" || doc !== "" || find.trim() !== "";
+  const narratives = ccm.narratives.filter((n) => from.narrative(n) && hit(find, n));
+  const observations = ccm.observations.filter((o) => from.observation(o) && hit(find, o));
   // the picture with its attached spreadsheets, for the Tables section and the links
   const withTables = editor.full;
   const tableList = tablesOf(withTables);
@@ -105,7 +107,7 @@ function VerifyInner({ clientId, caseId, loaded, nav, switchTo }) {
     const cur = ccm.areas.find((a) => a.area_id === active);
     if (cur && shownIn(cur) === 0 && visibleAreas.length) setActive(visibleAreas[0].area_id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filter, doc]);
+  }, [filter, doc, find]);
 
   const fixed = [
     { key: "subjects", label: "Subjects", count: ccm.subjects.length },
@@ -173,6 +175,8 @@ function VerifyInner({ clientId, caseId, loaded, nav, switchTo }) {
         </button>
       </div>
 
+      <Find value={find} onChange={setFind} label="Search the queries, values, goals and observations" />
+
       {/* summary cards */}
       <div className="grid-cards" style={{ marginBottom: 20 }}>
         <div className="card stat"><span className="stat-label">PARAMETERS</span><span className="stat-value tone-blue">{stats.total}</span><span className="stat-hint">Across all modules</span></div>
@@ -214,7 +218,7 @@ function VerifyInner({ clientId, caseId, loaded, nav, switchTo }) {
 
       {/* comprehension on the left, phase 1B beside it — one screen, per the
           pipeline: the queries are answered against the very fields they concern */}
-      <FindingsRail clientId={clientId} caseId={caseId} />
+      <FindingsRail clientId={clientId} caseId={caseId} find={find} />
 
       {attention.any && (
         <div className="verify-warn">
@@ -248,7 +252,7 @@ function VerifyInner({ clientId, caseId, loaded, nav, switchTo }) {
         ))}
         {filter === "blanks" && <span className="muted vf-hint">Every value the picture does not hold, acknowledged or not.</span>}
         {filter === "open" && <span className="muted vf-hint">Unresolved conflicts and blanks not yet acknowledged.</span>}
-        {filter !== "all" && hiddenAreas > 0 && (
+        {(filter !== "all" || find) && hiddenAreas > 0 && (
           <span className="muted vf-hint">{hiddenAreas} module{hiddenAreas === 1 ? "" : "s"} with none are hidden.</span>
         )}
       </div>
@@ -302,8 +306,8 @@ function VerifyInner({ clientId, caseId, loaded, nav, switchTo }) {
             filter={narrowed ? "narrowed" : "all"} marks={marks} matches={shows}
             tablesByDoc={tableByDoc(withTables)} onOpenTable={openTable} />}
           {active === "subjects" && <SubjectsPanel subjects={ccm.subjects} editor={editor} />}
-          {active === "narratives" && <NarrativesPanel ccm={ccm} narratives={narratives} subjects={ccm.subjects} editor={editor} filtered={!!doc} />}
-          {active === "observations" && <ObservationsPanel observations={observations} editor={editor} filtered={!!doc} />}
+          {active === "narratives" && <NarrativesPanel ccm={ccm} narratives={narratives} subjects={ccm.subjects} editor={editor} filtered={!!doc || !!find} />}
+          {active === "observations" && <ObservationsPanel observations={observations} editor={editor} filtered={!!doc || !!find} />}
           {active === "documents" && <DocumentsPanel documents={ccm.documents} />}
           {active === "supporting" && (
             <SupportingPanel ccm={withTables} meta={tableMeta} doc={doc} clientId={clientId} caseId={caseId}
